@@ -114,7 +114,7 @@ HLIDAC_DNS_PORT=5353 HLIDAC_WEB_PORT=8080 python -m hlidac --home ./instance
 | Problém | Řešení |
 |---|---|
 | „DNS senzor neběží – nelze otevřít port 53“ | Port drží jiný program (např. sdílení připojení k internetu ve Windows, Hyper-V/WSL DNS proxy, AdGuard). Zjistíš to příkazem `netstat -ano \| findstr :53`. |
-| Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall povoluje port 53 (instalace jako správce, síť je *Soukromá*). Nouzově vrať DNS na automatické / `192.168.1.1`. |
+| Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall povoluje port 53 (instalace jako správce, síť je *Soukromá*). Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
 | Zařízení se v dotazech neobjevuje | Používá šifrované DNS (DoH) nebo pevně nastavený DNS (např. 8.8.8.8). Vypni na něm *Soukromé / zabezpečené DNS*. |
 | Výrobce „Soukromá (náhodná) MAC“ | Telefon používá pro Wi-Fi náhodnou adresu. Zařízení pojmenuj ručně, adresa je pro jednu síť stálá. |
 
