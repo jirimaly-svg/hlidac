@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Zařízení{% endblock %}
+{% block content %}
+<h1>Zařízení</h1>
+<div class="sub">Nalezená ARP skenem sítě a z DNS dotazů. Klikni na zařízení a pojmenuj ho.</div>
+<div class="panel">
+  {% if devices %}
+  <table>
+    <tr><th>Název</th><th>Typ</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
+    {% for d in devices %}
+    <tr>
+      <td><a href="/devices/{{ d.id }}">{{ d|label }}</a>{% if d.hostname and d.name %}<div class="muted small">{{ d.hostname }}</div>{% endif %}</td>
+      <td>{{ DEVICE_TYPES.get(d.type, d.type) }}</td>
+      <td class="mono">{{ d.ip or '—' }}</td>
+      <td class="mono">{{ d.mac or '—' }}</td>
+      <td>{{ d.vendor or '—' }}</td>
+      <td class="num">{{ d.q24 }}</td>
+      <td class="muted">{{ d.last_seen|ago }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Zatím žádná zařízení. První sken proběhne do minuty po spuštění.</div>{% endif %}
+</div>
+<p class="small muted">Výrobce „Soukromá (náhodná) MAC“: telefon nebo počítač používá pro tuto Wi-Fi náhodnou adresu,
+  výrobce z ní nejde poznat. Zařízení si pojmenuj ručně.</p>
+{% endblock %}

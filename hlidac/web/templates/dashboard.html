@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Přehled{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between">
+  <div><h1>Přehled sítě</h1><div class="sub">Posledních {{ hours }} h · DNS dotazy všech zařízení, která používají Hlídač jako DNS</div></div>
+  {{ m.period_tabs('/', hours) }}
+</div>
+
+{% if s.queries == 0 %}
+<div class="info-banner">
+  <strong>Zatím žádná data.</strong> Aby Hlídač viděl provoz, musí se ho zařízení ptát na DNS.
+  Na testovacím zařízení nastav ručně DNS server na IP tohoto počítače, nebo pro celou síť v routeru
+  (Advanced → Network → LAN Settings → Primary DNS). Postup je v README.
+</div>
+{% endif %}
+
+<div class="grid g4">
+  <div class="panel stat"><div class="v">{{ "{:,}".format(s.queries).replace(",", " ") }}</div><div class="l">DNS dotazů</div></div>
+  <div class="panel stat"><div class="v" style="color:var(--tracking)">{{ s.privacy_pct }} %</div><div class="l">reklama, sledování, telemetrie</div></div>
+  <div class="panel stat"><div class="v">{{ s.online }} <span class="muted" style="font-size:16px">/ {{ s.devices }}</span></div><div class="l">zařízení aktivních (15 min) / celkem</div></div>
+  <div class="panel stat"><div class="v">{{ s.new_domains }}</div><div class="l">nových domén v síti</div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel"><h2>Dotazy v čase</h2><div class="chart-box"><canvas id="timeline"></canvas></div></div>
+  <div class="panel"><h2>Kategorie provozu</h2><div class="chart-box"><canvas id="cats"></canvas></div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Zařízení podle aktivity</h2>
+    {% if devices %}
+    <table>
+      <tr><th>Zařízení</th><th class="num">Dotazy</th><th>Podíl reklamy/sledování</th></tr>
+      {% for d in devices %}
+      <tr>
+        <td><a href="/devices/{{ d.id }}">{{ d|label }}</a> <span class="muted small">{{ d.ip }}</span></td>
+        <td class="num">{{ d.n }}</td>
+        <td><div class="row"><div class="bar" style="flex:1"><i style="width:{{ d.privacy_pct }}%"></i></div><span class="small num" style="width:48px">{{ d.privacy_pct }} %</span></div></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">Žádná data.</div>{% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Nepřečtená upozornění</h2>
+    {% if alerts %}
+    <table>
+      {% for a in alerts %}
+      <tr><td>{{ m.sev(a.severity) }}{% if a.device %}<a href="/devices/{{ a.device_id }}">{{ a.device }}</a>: {% endif %}{{ a.title }}</td><td class="muted small num">{{ a.ts|ago }}</td></tr>
+      {% endfor %}
+    </table>
+    <p><a href="/alerts">Všechna upozornění →</a></p>
+    {% else %}<div class="empty">Žádná nepřečtená upozornění.</div>{% endif %}
+  </div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Top domény</h2>
+    {% if domains %}
+    <table>
+      <tr><th>Doména</th><th>Kategorie</th><th class="num">Zařízení</th><th class="num">Dotazy</th></tr>
+      {% for d in domains %}
+      <tr><td class="mono"><a href="/domains?q={{ d.etld1 }}">{{ d.etld1 }}</a>{% if d.vendor %} <span class="muted small">{{ d.vendor }}</span>{% endif %}</td>
+          <td>{{ m.cat(d.category) }}</td><td class="num">{{ d.devices }}</td><td class="num">{{ d.n }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">Žádná data.</div>{% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Reklama, sledování a telemetrie</h2>
+    {% if privacy_domains %}
+    <table>
+      <tr><th>Doména</th><th>Kategorie</th><th class="num">Zařízení</th><th class="num">Dotazy</th></tr>
+      {% for d in privacy_domains %}
+      <tr><td class="mono"><a href="/domains?q={{ d.etld1 }}">{{ d.etld1 }}</a>{% if d.vendor %} <span class="muted small">{{ d.vendor }}</span>{% endif %}</td>
+          <td>{{ m.cat(d.category) }}</td><td class="num">{{ d.devices }}</td><td class="num">{{ d.n }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">Nic nenalezeno. Pokud jsi ještě nestáhl seznamy, udělej to v Nastavení.</div>{% endif %}
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <h2>Nově objevené domény</h2>
+  {% if new_domains %}
+  <table>
+    <tr><th>Doména</th><th>Kategorie</th><th>Poprvé</th></tr>
+    {% for d in new_domains %}
+    <tr><td class="mono"><a href="/domains?q={{ d.etld1 }}">{{ d.etld1 }}</a>{% if d.vendor %} <span class="muted small">{{ d.vendor }}</span>{% endif %}</td>
+        <td>{{ m.cat(d.category) }}</td><td class="muted">{{ d.first_seen|ts }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Za zvolené období žádné nové domény.</div>{% endif %}
+</div>
+
+<script>
+  drawTimeline("timeline", {{ hours if hours <= 168 else 168 }});
+  drawCategories("cats", {{ categories|tojson }});
+</script>
+{% endblock %}

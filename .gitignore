@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+instance/
+*.db
+*.db-wal
+*.db-shm
+*.log
+start-hlidac.bat
+.pytest_cache/

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>První spuštění · Hlídač</title><link rel="stylesheet" href="/static/app.css"></head>
+<body>
+<div class="login panel">
+  <h1>Vítej v Hlídači</h1>
+  <p class="muted">Databáze obsahuje historii provozu celé domácnosti, proto ji chrání heslo.
+     Nastav ho teď (aspoň 8 znaků). Heslo se ukládá jen lokálně, zahashované.</p>
+  {% if error %}<div class="alert-banner">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup">
+    <input type="password" name="password" placeholder="Nové heslo" minlength="8" autofocus required>
+    <input type="password" name="password2" placeholder="Heslo znovu" minlength="8" required>
+    <button class="btn primary" style="width:100%">Uložit a pokračovat</button>
+  </form>
+</div>
+</body></html>

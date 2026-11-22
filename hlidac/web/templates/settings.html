@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Nastavení{% endblock %}
+{% block content %}
+<h1>Nastavení</h1>
+<div class="sub">Konfigurace se mění v souboru <span class="mono">{{ cfg.home }}/hlidac.toml</span> (po změně restartuj aplikaci).</div>
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if job.message %}<div class="info-banner">{{ job.message }}{% if job.running %} (obnov stránku za chvíli){% endif %}</div>{% endif %}
+
+<div class="grid g2">
+  <div class="panel">
+    <h2>Stav</h2>
+    <table>
+      <tr><td>DNS senzor</td><td><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>{{ 'běží' if dns_ok else 'neběží' }} na portu {{ cfg.dns_port }}</td></tr>
+      <tr><td>Přeposílá na</td><td class="mono">{{ cfg.dns_upstream|join(', ') }}</td></tr>
+      <tr><td>Zpracováno dotazů</td><td>{{ rec.processed }}{% if rec.dropped %} <span style="color:var(--high)">(zahozeno {{ rec.dropped }})</span>{% endif %}</td></tr>
+      <tr><td>Sken sítě</td><td>{{ disc.subnet or '—' }} · {{ disc.last_count }} zařízení · {{ disc.last_scan|ago }}
+        <form class="inline" method="post" action="/settings/scan"><button class="btn small">Skenovat teď</button></form></td></tr>
+      {% if disc.error %}<tr><td>Chyba skenu</td><td style="color:var(--high)">{{ disc.error }}</td></tr>{% endif %}
+      <tr><td>Databáze</td><td>{{ size_mb }} MB · {{ db_stats.queries }} dotazů · {{ db_stats.domains }} domén · uchovává {{ cfg.retention_days }} dní</td></tr>
+      <tr><td>Doba učení</td><td>{{ cfg.learning_days }} dní (pak upozorňuje na nové domény)</td></tr>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>Soukromí</h2>
+    <p>Hlídač nemá žádnou telemetrii a nic neodesílá. Navenek komunikuje jen:</p>
+    <ul>
+      <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
+      <li>stažením seznamů domén níže – <strong>jen když klikneš na tlačítko</strong>.</li>
+    </ul>
+    <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
+    <h2 style="margin-top:16px">Změna hesla</h2>
+    <form method="post" action="/settings/password" class="row">
+      <input type="password" name="old" placeholder="Současné heslo" required>
+      <input type="password" name="new" placeholder="Nové heslo (min. 8)" minlength="8" required>
+      <button class="btn">Změnit</button>
+    </form>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <div class="row" style="justify-content:space-between">
+    <h2>Seznamy reklamních a sledovacích domén</h2>
+    <form method="post" action="/settings/lists/update"><button class="btn primary" {% if job.running %}disabled{% endif %}>Aktualizovat všechny zapnuté</button></form>
+  </div>
+  <table>
+    <tr><th>Seznam</th><th>Kategorie</th><th class="num">Domén</th><th>Aktualizováno</th><th></th></tr>
+    {% for s in sources %}
+    <tr {% if not s.enabled %}class="muted"{% endif %}>
+      <td>{{ s.name }}<div class="small muted mono">{{ s.url }}</div>{% if s.last_error %}<div class="small" style="color:var(--high)">{{ s.last_error }}</div>{% endif %}</td>
+      <td>{{ CATEGORIES.get(s.category) }}</td>
+      <td class="num">{{ s.entries }}</td>
+      <td class="small">{{ s.last_updated|ts if s.last_updated else 'nikdy' }}</td>
+      <td class="num" style="white-space:nowrap">
+        <form class="inline" method="post" action="/settings/lists/update"><input type="hidden" name="source_id" value="{{ s.id }}"><button class="btn small" {% if job.running or not s.enabled %}disabled{% endif %}>Stáhnout</button></form>
+        <form class="inline" method="post" action="/settings/lists/{{ s.id }}/toggle"><button class="btn small">{{ 'Vypnout' if s.enabled else 'Zapnout' }}</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Vedle seznamů používá Hlídač vlastní přibalená pravidla (Smart TV, Google, Apple, Microsoft…), ta fungují i bez stahování.</p>
+</div>
+{% endblock %}

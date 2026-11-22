@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Domény{% endblock %}
+{% block content %}
+<h1>Domény</h1>
+<div class="sub">{{ total }} domén celkem · zobrazeno max. 300. Kategorii lze ručně opravit – ruční volba má přednost před seznamy.</div>
+<form class="row panel" method="get" action="/domains" style="margin-bottom:16px">
+  <input name="q" value="{{ q }}" placeholder="Hledat doménu…" style="flex:1">
+  <select name="category">
+    <option value="">Všechny kategorie</option>
+    <option value="privacy" {% if category == 'privacy' %}selected{% endif %}>Reklama + sledování + telemetrie</option>
+    {% for k, v in CATEGORIES.items() %}<option value="{{ k }}" {% if category == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="sort">
+    {% for k, v in [('last','Naposledy viděné'), ('first','Nejnovější'), ('count','Nejvíc dotazů'), ('name','Abecedně')] %}
+    <option value="{{ k }}" {% if sort == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <button class="btn primary">Filtrovat</button>
+</form>
+<div class="panel">
+  {% if domains %}
+  <table>
+    <tr><th>Doména</th><th>Kategorie</th><th>Zdroj</th><th class="num">Zařízení</th><th class="num">Dotazy</th><th>Poprvé</th><th>Naposledy</th></tr>
+    {% for d in domains %}
+    <tr>
+      <td class="mono">{{ d.name }}{% if d.vendor %} <span class="muted small">{{ d.vendor }}</span>{% endif %}</td>
+      <td>
+        <form class="inline" method="post" action="/domains/{{ d.id }}/category">
+          <select name="category" onchange="this.form.submit()" class="small">
+            {% for k, v in CATEGORIES.items() %}<option value="{{ k }}" {% if d.category == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            <option value="auto">↺ automaticky</option>
+          </select>
+        </form>
+      </td>
+      <td class="small muted">{{ {'rule':'pravidlo','manual':'ručně','none':'—'}.get(d.category_source, (d.category_source or '—').replace('list:','')) }}</td>
+      <td class="num">{{ d.devices }}</td>
+      <td class="num">{{ d.queries }}</td>
+      <td class="muted small">{{ d.first_seen|ts }}</td>
+      <td class="muted small">{{ d.last_seen|ago }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Nic nenalezeno.</div>{% endif %}
+</div>
+{% endblock %}

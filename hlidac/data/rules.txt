@@ -1,0 +1,199 @@
+# Vlastní pravidla kategorizace domén (mají přednost před staženými seznamy).
+# Formát:  kategorie  doména  [výrobce/služba]
+# Doména platí i pro všechny subdomény (samsungacr.com => *.samsungacr.com).
+# Kategorie: ads tracking telemetry cloud cdn social streaming update os malware local
+# Ruční úprava kategorie v GUI má vždy nejvyšší prioritu.
+
+# --- Místní síť ---
+local     local
+local     lan
+local     home.arpa
+local     in-addr.arpa
+local     ip6.arpa
+local     tplinkmodem.net             TP-Link
+
+# --- Smart TV: telemetrie a ACR (rozpoznávání obsahu obrazovky) ---
+telemetry samsungacr.com              Samsung
+telemetry samsungads.com              Samsung
+ads       ads.samsung.com             Samsung
+telemetry samsungcloudsolution.com    Samsung
+telemetry samsungotn.net              Samsung
+os        samsungcloud.com            Samsung
+os        samsungapps.com             Samsung
+update    samsungosp.com              Samsung
+telemetry lgtvsdp.com                 LG
+telemetry lgsmartad.com               LG
+ads       lgad.cjpowercast.com        LG
+telemetry lgappstv.com                LG
+update    lge.com                     LG
+telemetry alphonso.tv                 Alphonso (ACR)
+telemetry samba.tv                    Samba TV (ACR)
+telemetry cognitivenetworks.com       Vizio Inscape (ACR)
+telemetry tvinteractive.tv            Vizio Inscape (ACR)
+telemetry logs.roku.com               Roku
+ads       ads.roku.com                Roku
+telemetry hisensehitachi.com          Hisense
+telemetry xiaomi.com                  Xiaomi
+telemetry tracking.miui.com           Xiaomi
+telemetry data.mistat.xiaomi.com      Xiaomi
+telemetry tvsideview.sony.net         Sony
+cloud     meethue.com                 Philips Hue
+
+# --- Google / Android ---
+ads       doubleclick.net             Google
+ads       googlesyndication.com       Google
+ads       googleadservices.com        Google
+ads       adservice.google.com        Google
+tracking  google-analytics.com        Google
+tracking  googletagmanager.com        Google
+tracking  googletagservices.com       Google
+tracking  app-measurement.com         Google (Firebase)
+tracking  crashlytics.com             Google (Firebase)
+telemetry firebaselogging-pa.googleapis.com  Google
+telemetry play.googleapis.com         Google
+os        connectivitycheck.gstatic.com Google
+os        android.clients.google.com  Google
+os        mtalk.google.com            Google
+cdn       gstatic.com                 Google
+cdn       googleusercontent.com       Google
+cdn       gvt1.com                    Google
+update    gvt2.com                    Google
+streaming youtube.com                 Google
+streaming googlevideo.com             Google
+streaming ytimg.com                   Google
+cloud     googleapis.com              Google
+os        google.com                  Google
+
+# --- Apple ---
+telemetry metrics.icloud.com          Apple
+telemetry metrics.apple.com           Apple
+telemetry xp.apple.com                Apple
+tracking  iadsdk.apple.com            Apple
+os        push.apple.com              Apple
+update    mesu.apple.com              Apple
+update    swcdn.apple.com             Apple
+cloud     icloud.com                  Apple
+cloud     icloud-content.com          Apple
+cdn       aaplimg.com                 Apple
+os        apple.com                   Apple
+
+# --- Microsoft / Windows ---
+telemetry vortex.data.microsoft.com   Microsoft
+telemetry events.data.microsoft.com   Microsoft
+telemetry telemetry.microsoft.com     Microsoft
+telemetry watson.microsoft.com        Microsoft
+telemetry settings-win.data.microsoft.com Microsoft
+ads       ads.msn.com                 Microsoft
+tracking  clarity.ms                  Microsoft
+tracking  bat.bing.com                Microsoft
+update    windowsupdate.com           Microsoft
+update    update.microsoft.com        Microsoft
+update    delivery.mp.microsoft.com   Microsoft
+os        msftconnecttest.com         Microsoft
+os        msftncsi.com                Microsoft
+cloud     live.com                    Microsoft
+cloud     office.com                  Microsoft
+cloud     office.net                  Microsoft
+cloud     onedrive.com                Microsoft
+cloud     sharepoint.com              Microsoft
+cloud     azure.com                   Microsoft
+cloud     windows.net                 Microsoft
+os        microsoft.com               Microsoft
+cdn       msedge.net                  Microsoft
+cdn       azureedge.net               Microsoft
+
+# --- Amazon ---
+ads       amazon-adsystem.com         Amazon
+telemetry device-metrics-us.amazon.com Amazon
+telemetry device-metrics-us-2.amazon.com Amazon
+telemetry unagi.amazon.com            Amazon
+cloud     amazonaws.com               Amazon AWS
+cdn       cloudfront.net              Amazon
+streaming primevideo.com              Amazon
+
+# --- Meta / sociální sítě ---
+tracking  connect.facebook.net        Meta
+tracking  graph.facebook.com          Meta
+social    facebook.com                Meta
+social    fbcdn.net                   Meta
+social    instagram.com               Meta
+social    cdninstagram.com            Meta
+social    whatsapp.net                Meta
+social    whatsapp.com                Meta
+social    tiktok.com                  TikTok
+social    tiktokcdn.com               TikTok
+tracking  analytics.tiktok.com        TikTok
+social    twitter.com                 X
+social    x.com                       X
+social    twimg.com                   X
+social    linkedin.com                LinkedIn
+social    reddit.com                  Reddit
+
+# --- Reklamní a trackingové sítě ---
+ads       adnxs.com                   Xandr
+ads       criteo.com                  Criteo
+ads       criteo.net                  Criteo
+ads       taboola.com                 Taboola
+ads       outbrain.com                Outbrain
+ads       pubmatic.com                PubMatic
+ads       rubiconproject.com          Magnite
+ads       openx.net                   OpenX
+ads       smartadserver.com           Equativ
+ads       adform.net                  Adform
+ads       casalemedia.com             Index Exchange
+ads       unityads.unity3d.com        Unity
+ads       applovin.com                AppLovin
+ads       inmobi.com                  InMobi
+ads       sklik.cz                    Seznam
+ads       imedia.cz                   Seznam
+tracking  scorecardresearch.com       Comscore
+tracking  hotjar.com                  Hotjar
+tracking  mixpanel.com                Mixpanel
+tracking  segment.io                  Segment
+tracking  amplitude.com               Amplitude
+tracking  branch.io                   Branch
+tracking  appsflyer.com               AppsFlyer
+tracking  adjust.com                  Adjust
+tracking  kochava.com                 Kochava
+tracking  newrelic.com                New Relic
+tracking  nr-data.net                 New Relic
+tracking  sentry.io                   Sentry
+tracking  gemius.pl                   Gemius
+tracking  toplist.cz                  TOPlist
+
+# --- Streaming ---
+streaming netflix.com                 Netflix
+streaming nflxvideo.net               Netflix
+streaming nflximg.net                 Netflix
+streaming nflxso.net                  Netflix
+streaming spotify.com                 Spotify
+streaming scdn.co                     Spotify
+streaming disneyplus.com              Disney
+streaming hbomax.com                  HBO
+streaming max.com                     HBO
+streaming voyo.cz                     Voyo
+streaming ivysilani.cz                ČT
+streaming ceskatelevize.cz            ČT
+streaming twitch.tv                   Twitch
+
+# --- CDN a cloud ---
+cdn       akamaized.net               Akamai
+cdn       akamaiedge.net              Akamai
+cdn       akamai.net                  Akamai
+cdn       edgekey.net                 Akamai
+cdn       edgesuite.net               Akamai
+cdn       fastly.net                  Fastly
+cdn       cloudflare.com              Cloudflare
+cdn       cloudflare.net              Cloudflare
+cdn       jsdelivr.net                jsDelivr
+cloud     digitaloceanspaces.com      DigitalOcean
+cloud     tuyaeu.com                  Tuya (IoT)
+cloud     tuyaus.com                  Tuya (IoT)
+cloud     ewelink.cc                  eWeLink (IoT)
+
+# --- Šifrované DNS (DoH/DoT) – zařízení může obcházet monitoring ---
+os        dns.google                  Google DoH
+os        cloudflare-dns.com          Cloudflare DoH
+os        mozilla.cloudflare-dns.com  Firefox DoH
+os        dns.quad9.net               Quad9 DoH
+os        doh.opendns.com             OpenDNS DoH

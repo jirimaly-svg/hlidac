@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Upozornění{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between">
+  <div><h1>Upozornění</h1><div class="sub">Nová zařízení a nově objevené domény. V prvních dnech po objevení zařízení se jeho domény jen „učí“ a neupozorňuje se na ně.</div></div>
+  <div class="row">
+    <a class="btn small {% if not show_all %}on{% endif %}" href="/alerts">Nepřečtená</a>
+    <a class="btn small {% if show_all %}on{% endif %}" href="/alerts?all=1">Všechna</a>
+    <button class="btn small" onclick="enableNotifications()" title="Upozornění v prohlížeči (funguje na http://localhost)">Zapnout notifikace</button>
+    <form class="inline" method="post" action="/alerts/ack-all"><button class="btn small">Označit vše jako přečtené</button></form>
+  </div>
+</div>
+<div class="panel">
+  {% if alerts %}
+  <table>
+    <tr><th>Čas</th><th>Upozornění</th><th>Detail</th><th></th></tr>
+    {% for a in alerts %}
+    <tr {% if a.acknowledged %}class="muted"{% endif %}>
+      <td class="small" style="white-space:nowrap">{{ a.ts|ts }}</td>
+      <td>{{ m.sev(a.severity) }}{% if a.device_id %}<a href="/devices/{{ a.device_id }}">{{ a.device }}</a>: {% endif %}{{ a.title }}</td>
+      <td class="small">
+        {% if a.detail_obj.domain %}<span class="mono">{{ a.detail_obj.domain }}</span> {{ m.cat(a.detail_obj.category) }}{% endif %}
+        {% if a.detail_obj.mac %}<span class="mono">{{ a.detail_obj.mac }}</span>{% endif %}
+      </td>
+      <td class="num">{% if not a.acknowledged %}<form class="inline" method="post" action="/alerts/{{ a.id }}/ack"><button class="btn small">Přečteno</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Žádná upozornění.</div>{% endif %}
+</div>
+{% endblock %}

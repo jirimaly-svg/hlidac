@@ -1,0 +1,15 @@
+{% macro cat(c) -%}
+<span class="cat cat-{{ c }}">{{ CATEGORIES.get(c, c) }}</span>
+{%- endmacro %}
+
+{% macro sev(s) -%}
+<span class="sev sev-{{ s }}" title="{{ {'info':'informace','warn':'pozor','high':'vysoká závažnost'}.get(s, s) }}"></span>
+{%- endmacro %}
+
+{% macro period_tabs(base, hours) -%}
+<span class="tabs">
+  {% for h, l in [(1,'1 h'), (24,'24 h'), (168,'7 dní'), (720,'30 dní')] %}
+  <a class="btn small {% if hours == h %}on{% endif %}" href="{{ base }}?hours={{ h }}">{{ l }}</a>
+  {% endfor %}
+</span>
+{%- endmacro %}

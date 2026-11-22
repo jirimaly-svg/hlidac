@@ -1,0 +1,268 @@
+"""Zápis do databáze: zařízení, domény, DNS dotazy a upozornění.
+
+Volá se z jednoho zapisovacího vlákna (Recorder) a z discovery vlákna;
+všechny funkce dostávají otevřené spojení a běží v jeho transakci.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import threading
+import time
+from dataclasses import dataclass
+
+from . import netutil
+from .categorize import Categorizer, etld1, normalize
+from .config import Config
+from .db import Database, now
+
+log = logging.getLogger(__name__)
+
+SELF_IPS = {"127.0.0.1", "::1"}
+MAX_DOMAIN_ALERTS_PER_HOUR = 20
+
+
+# ---------------------------------------------------------------- upozornění
+
+def add_alert(conn, type_: str, severity: str, title: str, device_id: int | None = None,
+              detail: dict | None = None, ts: int | None = None) -> int:
+    cur = conn.execute(
+        "INSERT INTO alerts(ts, device_id, type, severity, title, detail) VALUES(?,?,?,?,?,?)",
+        (ts or now(), device_id, type_, severity, title,
+         json.dumps(detail, ensure_ascii=False) if detail else None),
+    )
+    return cur.lastrowid
+
+
+# ---------------------------------------------------------------- zařízení
+
+def device_label(row) -> str:
+    return row["name"] or row["hostname"] or row["vendor"] or row["ip"] or row["key"]
+
+
+def upsert_device(conn, ip: str, mac: str | None, ts: int, is_self: bool = False,
+                  alert_new: bool = True) -> int:
+    """Najde nebo založí zařízení podle MAC (případně podle IP, když MAC neznáme)."""
+    key = mac or f"ip-{ip}"
+    row = conn.execute("SELECT * FROM devices WHERE key=?", (key,)).fetchone()
+    if row:
+        conn.execute("UPDATE devices SET ip=?, last_seen=MAX(last_seen, ?) WHERE id=?", (ip, ts, row["id"]))
+        dev_id = row["id"]
+    else:
+        vendor = netutil.vendor_for_mac(mac) if mac else None
+        cur = conn.execute(
+            "INSERT INTO devices(key, mac, vendor, ip, is_self, random_mac, first_seen, last_seen, name) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (key, mac, vendor, ip, int(is_self), int(bool(mac and netutil.is_random_mac(mac))),
+             ts, ts, "Tento počítač (Hlídač)" if is_self else None),
+        )
+        dev_id = cur.lastrowid
+        if alert_new and not is_self:
+            add_alert(conn, "new_device", "warn",
+                      f"Nové zařízení v síti ({ip})",
+                      dev_id, {"ip": ip, "mac": mac, "vendor": vendor}, ts)
+    conn.execute(
+        "INSERT INTO device_ips(device_id, ip, first_seen, last_seen) VALUES(?,?,?,?) "
+        "ON CONFLICT(device_id, ip) DO UPDATE SET last_seen=excluded.last_seen",
+        (dev_id, ip, ts, ts),
+    )
+    if mac:
+        _merge_ip_placeholder(conn, ip, dev_id)
+    return dev_id
+
+
+def _merge_ip_placeholder(conn, ip: str, real_id: int) -> None:
+    """Pokud jsme dřív zařízení znali jen podle IP, převedeme jeho data na MAC záznam."""
+    ph = conn.execute("SELECT id, first_seen FROM devices WHERE key=?", (f"ip-{ip}",)).fetchone()
+    if not ph or ph["id"] == real_id:
+        return
+    pid = ph["id"]
+    conn.execute("UPDATE dns_queries SET device_id=? WHERE device_id=?", (real_id, pid))
+    conn.execute("UPDATE alerts SET device_id=? WHERE device_id=?", (real_id, pid))
+    conn.execute(
+        "INSERT INTO device_domains(device_id, domain_id, first_seen, last_seen, queries) "
+        "SELECT ?, domain_id, first_seen, last_seen, queries FROM device_domains WHERE device_id=? "
+        "ON CONFLICT(device_id, domain_id) DO UPDATE SET "
+        "first_seen=MIN(first_seen, excluded.first_seen), last_seen=MAX(last_seen, excluded.last_seen), "
+        "queries=queries+excluded.queries",
+        (real_id, pid),
+    )
+    conn.execute("UPDATE devices SET first_seen=MIN(first_seen, ?) WHERE id=?", (ph["first_seen"], real_id))
+    conn.execute("DELETE FROM devices WHERE id=?", (pid,))
+
+
+# ---------------------------------------------------------------- DNS dotazy
+
+@dataclass
+class QueryEvent:
+    ts: int
+    client_ip: str
+    qname: str
+    qtype: str
+    rcode: str | None
+    latency_ms: int | None
+
+
+class Recorder:
+    """Fronta DNS událostí + zapisovací vlákno (dávkový zápis do SQLite)."""
+
+    def __init__(self, db: Database, cfg: Config, categorizer: Categorizer):
+        self.db = db
+        self.cfg = cfg
+        self.categorizer = categorizer
+        self.queue: queue.Queue[QueryEvent] = queue.Queue(maxsize=100_000)
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._arp: dict[str, str] = {}
+        self._arp_ts = 0.0
+        self._own_ip = netutil.local_ip()
+        self._own_mac = netutil.own_mac()
+        self._alert_budget: dict[tuple[int, int], int] = {}  # (device, hodina) -> počet
+        self.processed = 0
+        self.dropped = 0
+
+    # -- veřejné API pro DNS senzor
+    def submit(self, ev: QueryEvent) -> None:
+        try:
+            self.queue.put_nowait(ev)
+        except queue.Full:
+            self.dropped += 1
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="recorder", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=5)
+
+    def update_arp(self, table: dict[str, str]) -> None:
+        self._arp = dict(table)
+        self._arp_ts = time.monotonic()
+
+    # -- vnitřek
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            batch: list[QueryEvent] = []
+            try:
+                batch.append(self.queue.get(timeout=1.0))
+                while len(batch) < 5000:
+                    batch.append(self.queue.get_nowait())
+            except queue.Empty:
+                pass
+            if batch:
+                try:
+                    self.process(batch)
+                except Exception:
+                    log.exception("Zápis dávky DNS dotazů selhal")
+
+    def _mac_for(self, ip: str) -> str | None:
+        mac = self._arp.get(ip)
+        if mac is None and time.monotonic() - self._arp_ts > 30:
+            self.update_arp(netutil.read_arp_table())
+            mac = self._arp.get(ip)
+        return mac
+
+    def process(self, batch: list[QueryEvent]) -> None:
+        with self.db.session() as conn:
+            dev_cache: dict[str, int] = {}
+            for ev in batch:
+                is_self = ev.client_ip in SELF_IPS or ev.client_ip == self._own_ip
+                if ev.client_ip not in dev_cache:
+                    mac = self._own_mac if is_self else self._mac_for(ev.client_ip)
+                    ip = self._own_ip if is_self else ev.client_ip
+                    dev_cache[ev.client_ip] = upsert_device(conn, ip, mac, ev.ts, is_self=is_self)
+                self._record(conn, dev_cache[ev.client_ip], ev)
+                self.processed += 1
+
+    def _record(self, conn, device_id: int, ev: QueryEvent) -> None:
+        name = normalize(ev.qname)
+        if not name:
+            return
+        row = conn.execute("SELECT id, etld1, category FROM domains WHERE name=?", (name,)).fetchone()
+        if row:
+            dom_id, dom_etld1, category = row["id"], row["etld1"], row["category"]
+            conn.execute("UPDATE domains SET last_seen=? WHERE id=?", (ev.ts, dom_id))
+        else:
+            m = self.categorizer.categorize(name)
+            dom_etld1, category = etld1(name), m.category
+            cur = conn.execute(
+                "INSERT INTO domains(name, etld1, category, category_source, vendor, first_seen, last_seen) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (name, dom_etld1, category, m.source, m.vendor, ev.ts, ev.ts),
+            )
+            dom_id = cur.lastrowid
+
+        dd = conn.execute(
+            "SELECT 1 FROM device_domains WHERE device_id=? AND domain_id=?", (device_id, dom_id)
+        ).fetchone()
+        if dd:
+            conn.execute(
+                "UPDATE device_domains SET last_seen=?, queries=queries+1 WHERE device_id=? AND domain_id=?",
+                (ev.ts, device_id, dom_id),
+            )
+        else:
+            # Je to pro zařízení nová *registrovatelná* doména (samsungacr.com)?
+            known_etld1 = conn.execute(
+                "SELECT 1 FROM device_domains dd JOIN domains d ON d.id = dd.domain_id "
+                "WHERE dd.device_id=? AND d.etld1=? LIMIT 1",
+                (device_id, dom_etld1),
+            ).fetchone()
+            conn.execute(
+                "INSERT INTO device_domains(device_id, domain_id, first_seen, last_seen, queries) "
+                "VALUES(?,?,?,?,1)",
+                (device_id, dom_id, ev.ts, ev.ts),
+            )
+            if not known_etld1:
+                self._maybe_alert_new_domain(conn, device_id, name, dom_etld1, category, ev.ts)
+
+        conn.execute(
+            "INSERT INTO dns_queries(ts, device_id, client_ip, domain_id, qtype, rcode, latency_ms) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (ev.ts, device_id, ev.client_ip, dom_id, ev.qtype, ev.rcode, ev.latency_ms),
+        )
+
+    def _maybe_alert_new_domain(self, conn, device_id, name, dom_etld1, category, ts) -> None:
+        if category == "local":
+            return
+        dev = conn.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
+        learning = ts - dev["first_seen"] < self.cfg.learning_days * 86400
+        if category == "malware":
+            severity = "high"            # škodlivé hlásíme vždy, i v době učení
+        elif learning:
+            return
+        elif category in ("ads", "tracking", "telemetry"):
+            if not self.cfg.notify_ads_tracking:
+                return
+            severity = "info"
+        elif category == "unknown":
+            severity = "warn"
+        else:
+            severity = "info"
+
+        hour = ts // 3600
+        budget_key = (device_id, hour)
+        used = self._alert_budget.get(budget_key, 0)
+        if used >= MAX_DOMAIN_ALERTS_PER_HOUR and severity != "high":
+            return
+        self._alert_budget[budget_key] = used + 1
+        if len(self._alert_budget) > 1000:
+            self._alert_budget = {k: v for k, v in self._alert_budget.items() if k[1] >= hour - 1}
+
+        add_alert(
+            conn, "new_domain", severity,
+            f"Nová doména {dom_etld1}",
+            device_id, {"domain": name, "etld1": dom_etld1, "category": category}, ts,
+        )
+
+
+# ---------------------------------------------------------------- údržba
+
+def apply_retention(db: Database, days: int) -> int:
+    cutoff = now() - days * 86400
+    with db.session() as conn:
+        cur = conn.execute("DELETE FROM dns_queries WHERE ts < ?", (cutoff,))
+        conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 1", (cutoff,))
+        return cur.rowcount

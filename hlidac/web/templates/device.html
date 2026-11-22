@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ d|label }}{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between">
+  <div><h1>{{ d|label }}</h1>
+    <div class="sub">{{ DEVICE_TYPES.get(d.type, d.type) }} · {{ d.ip or '' }} · <span class="mono">{{ d.mac or 'MAC neznámá' }}</span> · {{ d.vendor or 'neznámý výrobce' }} · poprvé {{ d.first_seen|ts }}</div></div>
+  {{ m.period_tabs('/devices/' ~ d.id, hours) }}
+</div>
+
+<div class="grid g2">
+  <div class="panel"><h2>Aktivita v čase</h2><div class="chart-box"><canvas id="timeline"></canvas></div></div>
+  <div class="panel"><h2>Kategorie</h2><div class="chart-box"><canvas id="cats"></canvas></div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Top domény</h2>
+    {% if a.top_domains %}
+    <table>
+      <tr><th>Doména</th><th>Kategorie</th><th class="num">Dotazy</th></tr>
+      {% for x in a.top_domains %}
+      <tr><td class="mono">{{ x.etld1 }}{% if x.vendor %} <span class="muted small">{{ x.vendor }}</span>{% endif %}</td><td>{{ m.cat(x.category) }}</td><td class="num">{{ x.n }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">Za zvolené období žádné dotazy.</div>{% endif %}
+  </div>
+  <div class="panel">
+    <h2>Nové domény zařízení</h2>
+    {% if a.new_domains %}
+    <table>
+      {% for x in a.new_domains %}
+      <tr><td class="mono">{{ x.etld1 }}</td><td>{{ m.cat(x.category) }}</td><td class="muted small">{{ x.first_seen|ts }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">Žádné nové domény.</div>{% endif %}
+  </div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Pojmenování</h2>
+    <form method="post" action="/devices/{{ d.id }}">
+      <div class="row" style="margin-bottom:10px">
+        <input name="name" value="{{ d.name or '' }}" placeholder="např. Televize obývák" style="flex:1">
+        <select name="type">{% for k, v in DEVICE_TYPES.items() %}<option value="{{ k }}" {% if d.type == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      </div>
+      <textarea name="notes" rows="2" style="width:100%" placeholder="Poznámka">{{ d.notes or '' }}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn primary">Uložit</button></div>
+    </form>
+    {% if d.hostname %}<p class="small muted">Jméno zjištěné ze sítě: <span class="mono">{{ d.hostname }}</span></p>{% endif %}
+    <p class="small muted">Historie IP: {% for i in ips %}<span class="mono">{{ i.ip }}</span> ({{ i.last_seen|ago }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% if not d.is_self %}
+    <form method="post" action="/devices/{{ d.id }}/delete" onsubmit="return confirm('Smazat zařízení i s jeho historií?')">
+      <button class="btn small">Smazat zařízení</button></form>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <h2>Upozornění</h2>
+    {% if a.alerts %}
+    <table>{% for x in a.alerts[:10] %}<tr><td>{{ m.sev(x.severity) }}{{ x.title }}</td><td class="muted small num">{{ x.ts|ago }}</td></tr>{% endfor %}</table>
+    {% else %}<div class="empty">Žádná upozornění.</div>{% endif %}
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <h2>Posledních 100 dotazů</h2>
+  {% if recent %}
+  <table>
+    <tr><th>Čas</th><th>Doména</th><th>Typ</th><th>Kategorie</th><th>Výsledek</th></tr>
+    {% for q in recent %}
+    <tr><td class="muted small">{{ q.ts|ts('%d.%m. %H:%M:%S') }}</td><td class="mono">{{ q.domain }}</td><td class="small">{{ q.qtype }}</td><td>{{ m.cat(q.category) }}</td><td class="small muted">{{ q.rcode }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Žádné dotazy. Používá toto zařízení Hlídač jako DNS server?</div>{% endif %}
+</div>
+
+<script>
+  drawTimeline("timeline", {{ hours if hours <= 168 else 168 }}, {{ d.id }});
+  drawCategories("cats", {{ a.categories|tojson }});
+</script>
+{% endblock %}

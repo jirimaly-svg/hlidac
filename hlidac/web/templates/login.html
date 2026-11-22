@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Přihlášení · Hlídač</title><link rel="stylesheet" href="/static/app.css"></head>
+<body>
+<div class="login panel">
+  <h1>Hlí<span style="color:var(--accent)">dač</span></h1>
+  <p class="muted">Lokální monitor domácí sítě</p>
+  {% if error %}<div class="alert-banner">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="password" name="password" placeholder="Heslo" autofocus required>
+    <button class="btn primary" style="width:100%">Přihlásit</button>
+  </form>
+</div>
+</body></html>
