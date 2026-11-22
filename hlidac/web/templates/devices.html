@@ -1,5 +1,7 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block title %}Zařízení{% endblock %}
+{% block autorefresh %}{{ m.refresh_control(30) }}{% endblock %}
 {% block content %}
 <h1>Zařízení</h1>
 <div class="sub">Nalezená ARP skenem sítě a z DNS dotazů. Klikni na zařízení a pojmenuj ho.</div>

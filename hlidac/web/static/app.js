@@ -77,3 +77,24 @@ function drawCategories(canvasId, breakdown) {
 function enableNotifications() {
   if ("Notification" in window) Notification.requestPermission();
 }
+
+// Automatická obnova stránky (přehled, zařízení, upozornění).
+// Neobnovuje, když je karta skrytá nebo když uživatel právě něco vyplňuje.
+document.addEventListener("DOMContentLoaded", () => {
+  const box = document.getElementById("autorefresh");
+  if (!box) return;
+  const at = document.getElementById("refreshed-at");
+  if (at) at.textContent = "aktualizováno " + new Date().toLocaleTimeString("cs-CZ");
+  let enabled = true;
+  try { enabled = localStorage.getItem("hlidac_autorefresh") !== "0"; } catch (e) {}
+  box.checked = enabled;
+  box.addEventListener("change", () => {
+    try { localStorage.setItem("hlidac_autorefresh", box.checked ? "1" : "0"); } catch (e) {}
+  });
+  const seconds = Number(box.dataset.seconds || 30);
+  setInterval(() => {
+    const typing = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)
+      && document.activeElement !== box;
+    if (box.checked && document.visibilityState === "visible" && !typing) location.reload();
+  }, seconds * 1000);
+});

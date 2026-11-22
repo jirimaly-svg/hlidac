@@ -13,3 +13,10 @@
   {% endfor %}
 </span>
 {%- endmacro %}
+
+{% macro refresh_control(seconds=30) -%}
+<label class="small muted refresh-ctl" title="Stránka se sama obnovuje, dokud je otevřená">
+  <input type="checkbox" id="autorefresh" data-seconds="{{ seconds }}" checked>
+  obnovovat každých {{ seconds }} s · <span id="refreshed-at"></span>
+</label>
+{%- endmacro %}

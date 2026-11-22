@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
 {% block title %}Přehled{% endblock %}
+{% block autorefresh %}{{ m.refresh_control(30) }}{% endblock %}
 {% block content %}
 <div class="row" style="justify-content:space-between">
   <div><h1>Přehled sítě</h1><div class="sub">Posledních {{ hours }} h · DNS dotazy všech zařízení, která používají Hlídač jako DNS</div></div>

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
 {% block title %}{{ d|label }}{% endblock %}
+{% block autorefresh %}{{ m.refresh_control(30) }}{% endblock %}
 {% block content %}
 <div class="row" style="justify-content:space-between">
   <div><h1>{{ d|label }}</h1>
