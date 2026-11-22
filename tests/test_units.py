@@ -70,3 +70,19 @@ def test_categorize_rules_and_lists():
                 "evil.example": Match("malware", "list:test")}
     assert c.categorize("weird.tracker.google.com").category == "tracking"
     assert c.categorize("x.evil.example").category == "malware"
+
+
+def test_seed_sources_updates_url(tmp_path):
+    from hlidac.db import Database
+    from hlidac.lists import seed_sources
+    db = Database(tmp_path / "t.db")
+    db.init()
+    seed_sources(db)
+    with db.session() as conn:
+        conn.execute("UPDATE list_sources SET url='https://old.example/x', last_error='HTTP 410', enabled=0 "
+                     "WHERE name LIKE 'URLhaus%'")
+    seed_sources(db)
+    with db.session() as conn:
+        row = conn.execute("SELECT url, last_error, enabled FROM list_sources WHERE name LIKE 'URLhaus%'").fetchone()
+    assert row["url"].startswith("https://malware-filter.gitlab.io/")
+    assert row["last_error"] is None and row["enabled"] == 0

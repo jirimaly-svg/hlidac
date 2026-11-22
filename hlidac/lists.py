@@ -48,8 +48,12 @@ def seed_sources(db: Database) -> None:
     sources = json.loads((DATA_DIR / "lists.json").read_text(encoding="utf-8"))
     with db.session() as conn:
         for s in sources:
+            # Při nové verzi aplikace se aktualizuje i URL/kategorie existujícího seznamu
+            # (zapnutí/vypnutí uživatelem zůstává zachováno).
             conn.execute(
-                "INSERT OR IGNORE INTO list_sources(name, url, category) VALUES(?, ?, ?)",
+                "INSERT INTO list_sources(name, url, category) VALUES(?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET url=excluded.url, category=excluded.category, "
+                "last_error=CASE WHEN list_sources.url != excluded.url THEN NULL ELSE list_sources.last_error END",
                 (s["name"], s["url"], s["category"]),
             )
 
