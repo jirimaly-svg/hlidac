@@ -47,8 +47,10 @@ Data (databáze, konfigurace, log) jsou v `%LOCALAPPDATA%\Hlidac`.
 Router zůstane beze změny. Na testovaném zařízení ručně nastav DNS server na IP adresu notebooku
 (instalační skript ji vypíše):
 
-- **Android:** Wi-Fi → podrobnosti sítě → Nastavení IP: *Statické* → DNS 1 = IP notebooku.
-  Zároveň vypni *Soukromé DNS* (Nastavení → Síť → Soukromé DNS → Vypnuto).
+- **Android (Samsung):** Wi-Fi → ozubené kolečko u sítě → Zobrazit více → Nastavení IP: *Statické*.
+  IP zvol mimo rozsah DHCP routeru (u MR600 je výchozí .100–.199, tedy např. `192.168.1.50`),
+  brána `192.168.1.1`, prefix `24`, DNS 1 = IP notebooku. Zároveň vypni *Soukromé DNS*
+  (Nastavení → Připojení → Další nastavení připojení → Soukromé DNS → Vypnuto).
 - **iPhone:** Nastavení → Wi-Fi → (i) → Konfigurovat DNS → *Ručně* → přidej IP notebooku a ostatní smaž.
 - **Televize:** Nastavení sítě → ruční (statické) nastavení IP → DNS = IP notebooku.
 
@@ -64,7 +66,7 @@ Když notebook vypneš nebo usne, internet přestane fungovat jen tomuto zaříz
 
 ⚠️ **Dokud notebook neběží, nefunguje internet v celé síti.** Vypni uspávání
 (Nastavení → Napájení → Při napájení ze sítě přejít do režimu spánku: *Nikdy*).
-**Jak to vrátit:** v routeru nastav Primary DNS zpět na `192.168.1.1`.
+**Jak to vrátit:** v routeru nastav Primary DNS zpět na `0.0.0.0` (původní hodnota = DNS dělá router sám).
 Tahle varianta dává smysl hlavně na stále zapnutém počítači (plánovaný linuxový box).
 
 ## Upozornění
