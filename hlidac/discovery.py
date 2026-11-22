@@ -64,6 +64,11 @@ class Discovery:
                 upsert_device(conn, ip, mac, ts, is_self=(ip == own_ip), alert_new=not first_run)
                 found += 1
             upsert_device(conn, own_ip, netutil.own_mac(), ts, is_self=True)
+            # Router (upstream DNS / brána) pojmenujeme, pokud ho uživatel nepřejmenoval
+            gw = self.cfg.dns_upstream[0].split(":")[0] if self.cfg.dns_upstream else None
+            if gw:
+                conn.execute("UPDATE devices SET name='Router', type='router' "
+                             "WHERE ip=? AND name IS NULL AND is_self=0", (gw,))
             missing = conn.execute(
                 "SELECT id, ip FROM devices WHERE hostname IS NULL AND ip IS NOT NULL AND last_seen >= ?",
                 (ts - 3600,),

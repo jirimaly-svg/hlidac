@@ -72,6 +72,17 @@ def upsert_device(conn, ip: str, mac: str | None, ts: int, is_self: bool = False
     return dev_id
 
 
+def fix_self_device(conn, mac: str, ip: str) -> None:
+    """Starší verze mohla u 'Tento počítač' uložit MAC jiné síťové karty - opravíme ji."""
+    row = conn.execute("SELECT id, key FROM devices WHERE is_self=1 ORDER BY id LIMIT 1").fetchone()
+    if not row or row["key"] == mac:
+        return
+    if conn.execute("SELECT 1 FROM devices WHERE key=?", (mac,)).fetchone():
+        return  # záznam se správnou MAC už existuje, nic nepřepisujeme
+    conn.execute("UPDATE devices SET key=?, mac=?, vendor=?, ip=?, random_mac=? WHERE id=?",
+                 (mac, mac, netutil.vendor_for_mac(mac), ip, int(netutil.is_random_mac(mac)), row["id"]))
+
+
 def _merge_ip_placeholder(conn, ip: str, real_id: int) -> None:
     """Pokud jsme dřív zařízení znali jen podle IP, převedeme jeho data na MAC záznam."""
     ph = conn.execute("SELECT id, first_seen FROM devices WHERE key=?", (f"ip-{ip}",)).fetchone()

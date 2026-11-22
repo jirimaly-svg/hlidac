@@ -86,3 +86,24 @@ def test_seed_sources_updates_url(tmp_path):
         row = conn.execute("SELECT url, last_error, enabled FROM list_sources WHERE name LIKE 'URLhaus%'").fetchone()
     assert row["url"].startswith("https://malware-filter.gitlab.io/")
     assert row["last_error"] is None and row["enabled"] == 0
+
+
+def test_own_mac_matches_local_interface():
+    from hlidac import netutil
+    mac = netutil.own_mac()
+    assert netutil._MAC_RE.fullmatch(mac)
+    found = netutil.mac_for_local_ip(netutil.local_ip())
+    if found:  # v kontejneru bez sítě nemusí existovat
+        assert mac == found
+
+
+def test_fix_self_device(tmp_path):
+    from hlidac.db import Database
+    from hlidac.store import fix_self_device, upsert_device
+    db = Database(tmp_path / "t.db")
+    db.init()
+    with db.session() as conn:
+        upsert_device(conn, "192.168.1.100", "00:e0:4c:68:36:9a", 1, is_self=True)
+        fix_self_device(conn, "ec:4c:8c:75:97:2f", "192.168.1.100")
+        row = conn.execute("SELECT * FROM devices WHERE is_self=1").fetchone()
+    assert row["mac"] == "ec:4c:8c:75:97:2f" and row["name"] == "Tento počítač (Hlídač)"

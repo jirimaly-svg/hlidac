@@ -75,7 +75,28 @@ def local_ip() -> str:
         s.close()
 
 
+def mac_for_local_ip(ip: str) -> str | None:
+    """MAC adresa síťové karty, která má danou IP (Wi-Fi vs. Ethernet vs. virtuální)."""
+    try:
+        import psutil
+    except ImportError:
+        return None
+    for addrs in psutil.net_if_addrs().values():
+        if any(a.family == socket.AF_INET and a.address == ip for a in addrs):
+            for a in addrs:
+                if a.family == psutil.AF_LINK and a.address:
+                    mac = normalize_mac(a.address)
+                    if _MAC_RE.fullmatch(mac) and mac != "00:00:00:00:00:00":
+                        return mac
+    return None
+
+
 def own_mac() -> str:
+    """MAC karty, přes kterou jde provoz do sítě (tu vidí i router).
+    uuid.getnode() vrací libovolnou kartu, proto jen jako záloha."""
+    mac = mac_for_local_ip(local_ip())
+    if mac:
+        return mac
     n = uuid.getnode()
     return ":".join(f"{(n >> s) & 0xff:02x}" for s in range(40, -1, -8))
 

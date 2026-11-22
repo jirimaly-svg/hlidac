@@ -15,7 +15,8 @@ from .db import Database
 from .discovery import Discovery
 from .dns_sensor import DNSSensor
 from .lists import seed_sources
-from .store import Recorder, apply_retention
+from . import netutil
+from .store import Recorder, apply_retention, fix_self_device
 from .web.app import create_app
 
 log = logging.getLogger("hlidac")
@@ -27,6 +28,8 @@ class Services:
         self.db = Database(self.cfg.db_path)
         self.db.init()
         seed_sources(self.db)
+        with self.db.session() as conn:
+            fix_self_device(conn, netutil.own_mac(), netutil.local_ip())
         self.categorizer = Categorizer()
         with self.db.session() as conn:
             n = self.categorizer.load_lists(conn)
