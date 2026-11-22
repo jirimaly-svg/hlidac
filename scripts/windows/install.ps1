@@ -1,7 +1,6 @@
-﻿# Instalace Hlídače na Windows 10/11.
-# Spusť v PowerShellu JAKO SPRÁVCE ve složce s rozbaleným projektem:
-#   powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1
-# Volitelně:  -Autostart   (spouštět Hlídač automaticky po přihlášení)
+﻿# Instalace / aktualizace Hlídače na Windows 10/11.
+# Nejjednodušší: dvojklik na Instalovat.bat v kořeni projektu (o práva správce si řekne sám).
+# Ručně:  powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1 [-Autostart]
 
 param([switch]$Autostart)
 
@@ -37,13 +36,18 @@ if (-not $py) {
 }
 Write-Host "Python: $py ($v)"
 
-# 2) Virtuální prostředí a závislosti
+# 2) Běžící Hlídač ukončit (při aktualizaci by držel soubory)
+Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
+    Where-Object { $_.CommandLine -match "hlidac" } |
+    ForEach-Object { Write-Host "Ukončuji běžící Hlídač (PID $($_.ProcessId))"; Stop-Process -Id $_.ProcessId -Force }
+
+# 3) Virtuální prostředí a závislosti
 if (-not (Test-Path ".venv")) { & cmd /c "$py -m venv .venv" }
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip --quiet
 & .\.venv\Scripts\python.exe -m pip install -e . --quiet
 Write-Host "Závislosti nainstalovány." -ForegroundColor Green
 
-# 3) Firewall: povolit DNS (53) a GUI jen z místní sítě
+# 4) Firewall: povolit DNS (53) a GUI jen z místní sítě
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($isAdmin) {
@@ -64,7 +68,7 @@ if ($isAdmin) {
     Write-Host "Nespuštěno jako správce – pravidla firewallu NEBYLA přidána. Spusť skript znovu jako správce." -ForegroundColor Yellow
 }
 
-# 4) Datový adresář a spouštěč
+# 5) Datový adresář a spouštěč
 $Data = Join-Path $env:LOCALAPPDATA "Hlidac"
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
 $start = @"
@@ -74,18 +78,43 @@ cd /d "$Root"
 pause
 "@
 Set-Content -Path (Join-Path $Root "start-hlidac.bat") -Value $start -Encoding OEM
-Write-Host "Spouštěč: $Root\start-hlidac.bat   Data: $Data" -ForegroundColor Green
+Write-Host "Data: $Data   (start-hlidac.bat = spuštění s oknem konzole pro ladění)" -ForegroundColor Green
 
-# 5) Volitelný autostart po přihlášení
+# 6) Ikona a zástupci "Hlídač" (plocha + nabídka Start) -> aplikace v oznamovací oblasti
+$Pyw = Join-Path $Root ".venv\Scripts\pythonw.exe"
+$Ico = Join-Path $Data "hlidac.ico"
+& .\.venv\Scripts\python.exe -m hlidac.tray --write-icon "$Ico"
+$TrayArgs = "-m hlidac.tray --home `"$Data`""
+$wsh = New-Object -ComObject WScript.Shell
+$links = @(
+    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Hlídač.lnk"),
+    (Join-Path ([Environment]::GetFolderPath("Programs")) "Hlídač.lnk")
+)
+foreach ($l in $links) {
+    $sc = $wsh.CreateShortcut($l)
+    $sc.TargetPath = $Pyw
+    $sc.Arguments = $TrayArgs
+    $sc.WorkingDirectory = "$Root"
+    $sc.IconLocation = $Ico
+    $sc.Description = "Hlídač – monitor domácí sítě"
+    $sc.Save()
+}
+Write-Host "Zástupce 'Hlídač' vytvořen na ploše a v nabídce Start." -ForegroundColor Green
+
+# 7) Spouštění po přihlášení (zástupce ve složce Po spuštění; staré naplánované úlohy odstraníme)
+if (Get-ScheduledTask -TaskName "Hlidac" -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName "Hlidac" -Confirm:$false
+}
 if ($Autostart) {
-    $action = New-ScheduledTaskAction -Execute "$Root\.venv\Scripts\pythonw.exe" -Argument "-m hlidac --home `"$Data`"" -WorkingDirectory $Root
-    $trigger = New-ScheduledTaskTrigger -AtLogOn
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
-    Register-ScheduledTask -TaskName "Hlidac" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-    Write-Host "Autostart nastaven (Plánovač úloh: 'Hlidac')." -ForegroundColor Green
+    & .\.venv\Scripts\python.exe -m hlidac.tray --home "$Data" --autostart on
+    Write-Host "Hlídač se bude spouštět po přihlášení (lze vypnout v menu ikony)." -ForegroundColor Green
 }
 
-$ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in "Dhcp","Manual" -and $_.IPAddress -notlike "169.*" } | Select-Object -First 1).IPAddress
+# 8) Spustit aplikaci (přes Průzkumník = bez práv správce, jako při dvojkliku)
 Write-Host ""
-Write-Host "Hotovo. Spusť start-hlidac.bat a otevři http://localhost:8080" -ForegroundColor Cyan
-Write-Host "IP tohoto počítače: $ip  -> tuto adresu zadej jako DNS server na testovaném zařízení."
+Write-Host "Hotovo. Hlídač se spouští - ikona se objeví vpravo dole vedle hodin a otevře se prohlížeč." -ForegroundColor Cyan
+Write-Host "Příště ho spustíš ikonou 'Hlídač' na ploše. Ukončení: pravé tlačítko na ikoně -> Ukončit Hlídač."
+$ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in "Dhcp","Manual" -and $_.IPAddress -notlike "169.*" } | Select-Object -First 1).IPAddress
+Write-Host "IP tohoto počítače: $ip  (tuto adresu zadej jako DNS server)"
+Start-Process explorer.exe -ArgumentList "`"$($links[0])`""
+Start-Sleep -Seconds 3

@@ -23,23 +23,29 @@ To přinese režim brány (gateway) na Linuxu ve fázi 3. Zařízení, která po
 
 ## Instalace na Windows 11
 
-1. Na stránce repozitáře klikni na **Code → Download ZIP** a ZIP rozbal do `C:\Hlidac`.
-   Vznikne složka `C:\Hlidac\hlidac-main`, se kterou se dál pracuje.
-2. Pokud nemáš Python 3.11 nebo novější, nainstaluj ho z [python.org](https://www.python.org/downloads/)
-   (zaškrtni *Add python.exe to PATH*), nebo příkazem `winget install Python.Python.3.12`.
-3. Otevři PowerShell, přejdi do složky projektu a spusť instalaci (o práva správce si řekne sám):
-   ```powershell
-   cd C:\Hlidac\hlidac-main
-   powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1
-   ```
-   Skript nainstaluje závislosti, povolí ve firewallu port 53 jen pro místní síť
-   a vytvoří spouštěč `start-hlidac.bat`.
-   S parametrem `-Autostart` se Hlídač spustí automaticky po každém přihlášení.
-4. Spusť `start-hlidac.bat` a otevři http://localhost:8080. Při prvním spuštění nastavíš heslo.
-5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*. Přibalená pravidla
-   (Smart TV, Google, Apple, Microsoft…) fungují i bez toho.
+1. Pokud nemáš Python 3.11 nebo novější, nainstaluj ho z [python.org](https://www.python.org/downloads/)
+   (zaškrtni *Add python.exe to PATH*).
+2. Na stránce repozitáře klikni na **Code → Download ZIP** a ZIP rozbal do `C:\Hlidac`
+   (vznikne `C:\Hlidac\hlidac-main`).
+3. Ve složce `C:\Hlidac\hlidac-main` dvakrát klikni na **`Instalovat.bat`** a potvrď dotaz Windows
+   (práva správce jsou potřeba jen kvůli pravidlu firewallu pro port 53).
+4. Instalace vytvoří na ploše a v nabídce Start ikonu **Hlídač** a aplikaci rovnou spustí:
+   vpravo dole vedle hodin se objeví ikona oka a otevře se prohlížeč s přehledem.
+   Při prvním spuštění si nastavíš heslo.
+5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
 
-Data (databáze, konfigurace, log) jsou v `%LOCALAPPDATA%\Hlidac`.
+### Ovládání
+
+- **Spuštění:** ikona *Hlídač* na ploše nebo v nabídce Start. Okno konzole se neotevírá.
+- **Ikona vedle hodin** (případně schovaná pod šipkou ^): dvojklikem otevřeš přehled, pravým tlačítkem
+  menu: stav, *Spouštět po přihlášení*, složka s daty, **Ukončit Hlídač**.
+  Zelená tečka = DNS senzor běží, červená = problém.
+- **Upozornění** (nové zařízení, nová doména) chodí jako notifikace Windows.
+- **Aktualizace:** stáhni nový ZIP, rozbal ho přes starý (*Nahradit soubory*) a znovu spusť `Instalovat.bat`.
+  Běžící Hlídač se sám ukončí a po instalaci znovu spustí. Data a heslo zůstávají.
+- `start-hlidac.bat` spouští Hlídač s oknem konzole, což se hodí při hledání chyb.
+
+Data (databáze, konfigurace, log, ikona) jsou v `%LOCALAPPDATA%\Hlidac`.
 
 ## Jak do Hlídače poslat provoz
 
