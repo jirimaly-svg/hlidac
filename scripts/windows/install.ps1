@@ -6,6 +6,17 @@
 param([switch]$Autostart)
 
 $ErrorActionPreference = "Stop"
+
+# Bez práv správce nejde přidat pravidlo firewallu -> spustíme se znovu jako správce
+$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host "Instalace potřebuje práva správce, otevírám nové okno (potvrď dotaz Windows)..." -ForegroundColor Yellow
+    $argList = @("-NoExit", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"")
+    if ($Autostart) { $argList += "-Autostart" }
+    Start-Process powershell -Verb RunAs -ArgumentList $argList
+    exit 0
+}
+
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $Root
 Write-Host "Hlídač – instalace do $Root" -ForegroundColor Cyan

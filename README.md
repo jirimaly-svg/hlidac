@@ -23,12 +23,13 @@ To přinese režim brány (gateway) na Linuxu ve fázi 3. Zařízení, která po
 
 ## Instalace na Windows 11
 
-1. Na stránce repozitáře klikni na **Code → Download ZIP** a ZIP rozbal (např. do `C:\Hlidac`).
+1. Na stránce repozitáře klikni na **Code → Download ZIP** a ZIP rozbal do `C:\Hlidac`.
+   Vznikne složka `C:\Hlidac\hlidac-main`, se kterou se dál pracuje.
 2. Pokud nemáš Python 3.11 nebo novější, nainstaluj ho z [python.org](https://www.python.org/downloads/)
    (zaškrtni *Add python.exe to PATH*), nebo příkazem `winget install Python.Python.3.12`.
-3. Otevři **PowerShell jako správce**, přejdi do složky projektu a spusť:
+3. Otevři PowerShell, přejdi do složky projektu a spusť instalaci (o práva správce si řekne sám):
    ```powershell
-   cd C:\Hlidac
+   cd C:\Hlidac\hlidac-main
    powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1
    ```
    Skript nainstaluje závislosti, povolí ve firewallu port 53 jen pro místní síť
