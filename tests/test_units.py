@@ -107,3 +107,19 @@ def test_fix_self_device(tmp_path):
         fix_self_device(conn, "ec:4c:8c:75:97:2f", "192.168.1.100")
         row = conn.execute("SELECT * FROM devices WHERE is_self=1").fetchone()
     assert row["mac"] == "ec:4c:8c:75:97:2f" and row["name"] == "Tento počítač (Hlídač)"
+
+
+def test_categorize_precedence_real_cases():
+    c = Categorizer()
+    c._lists = {
+        "googleads.g.doubleclick.net": Match("telemetry", "list:Perflyst – Smart TV"),
+        "incoming.telemetry.mozilla.org": Match("ads", "list:StevenBlack"),
+        "eu-mobile.events.data.microsoft.com": Match("tracking", "list:EasyPrivacy"),
+        "bad.google.com": Match("malware", "list:URLhaus"),
+    }
+    assert c.categorize("googleads.g.doubleclick.net").category == "ads"           # pravidlo doubleclick.net
+    assert c.categorize("incoming.telemetry.mozilla.org").category == "telemetry"  # heuristika
+    assert c.categorize("eu-mobile.events.data.microsoft.com").category == "telemetry"  # pravidlo
+    assert c.categorize("bad.google.com").category == "malware"                    # malware vždy
+    assert c.categorize("uploads.example.org").category == "unknown"               # 'ads' jen jako celá část
+    assert c.categorize("metrics.somevendor.example").category == "telemetry"      # heuristika pro neznámé

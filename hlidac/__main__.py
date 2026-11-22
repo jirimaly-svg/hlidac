@@ -9,12 +9,12 @@ from logging.handlers import RotatingFileHandler
 import uvicorn
 
 from . import __version__
-from .categorize import Categorizer
+from .categorize import CATEGORIZER_VERSION, Categorizer
 from .config import load_config
 from .db import Database
 from .discovery import Discovery
 from .dns_sensor import DNSSensor
-from .lists import seed_sources
+from .lists import recategorize_all, seed_sources
 from . import netutil
 from .store import Recorder, apply_retention, fix_self_device
 from .web.app import create_app
@@ -34,6 +34,10 @@ class Services:
         with self.db.session() as conn:
             n = self.categorizer.load_lists(conn)
         log.info("Načteno %d domén ze seznamů", n)
+        if self.db.get_setting("categorizer_version") != CATEGORIZER_VERSION:
+            changed = recategorize_all(self.db, self.categorizer)
+            self.db.set_setting("categorizer_version", CATEGORIZER_VERSION)
+            log.info("Nová verze kategorizace: překategorizováno %d domén", changed)
         self.recorder = Recorder(self.db, self.cfg, self.categorizer)
         self.dns = DNSSensor(self.cfg, self.recorder)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)

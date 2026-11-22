@@ -8,6 +8,7 @@ Priorita (první shoda vyhrává):
 """
 from __future__ import annotations
 
+import re
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,14 @@ CATEGORIES: dict[str, str] = {
 
 # Kategorie, které považujeme za "nežádoucí" (sledování soukromí)
 PRIVACY_CATEGORIES = ("ads", "tracking", "telemetry", "malware")
+
+# Zvýšit při změně logiky kategorizace -> při startu se domény překategorizují
+CATEGORIZER_VERSION = "2"
+
+# Heuristika podle částí názvu domény (celé části, ne podřetězce: "ads" ne "uploads")
+TELEMETRY_WORDS = {"telemetry", "metrics", "metric", "diagnostics", "crashreport", "crashlytics"}
+TRACKING_WORDS = {"analytics", "tracking", "tracker", "pixel", "beacon"}
+ADS_WORDS = {"ads", "adserver", "adservice", "advertising", "adsystem"}
 
 # Při shodě ve více seznamech vyhrává kategorie s nižším číslem
 LIST_PRIORITY = {"malware": 0, "telemetry": 1, "tracking": 2, "ads": 3}
@@ -103,14 +112,44 @@ class Categorizer:
         return len(lists)
 
     def categorize(self, name: str) -> Match:
+        """Pořadí rozhodování:
+          1. seznam říká malware -> malware (bezpečnost má přednost)
+          2. vlastní pravidlo s kategorií soukromí (reklama/sledování/telemetrie)
+             -> pravidlo (je přesnější než obecné seznamy)
+          3. přesnější shoda vyhrává: konkrétní záznam ze seznamu
+             (ads.x.google.com) přebije obecné pravidlo (google.com = os)
+          4. heuristika podle názvu (telemetry, metrics…) zpřesní seznamy,
+             které nerozlišují druh (StevenBlack = vše 'reklama')
+        """
         name = normalize(name)
         with self._lock:
             rules, lists = self._rules, self._lists
-        # Od nejspecifičtější přípony; na stejné úrovni má pravidlo přednost
-        # před seznamem. Konkrétní záznam v seznamu (ads.x.google.com) tak
-        # přebije obecné pravidlo (google.com = os).
-        for suf in suffixes(name):
-            m = rules.get(suf) or lists.get(suf)
-            if m:
-                return m
-        return Match("unknown", "none")
+        rule = rule_depth = lst = lst_depth = None
+        for depth, suf in enumerate(suffixes(name)):  # depth 0 = nejpřesnější
+            if rule is None and suf in rules:
+                rule, rule_depth = rules[suf], depth
+            if lst is None and suf in lists:
+                lst, lst_depth = lists[suf], depth
+        if lst and lst.category == "malware":
+            return lst
+        if rule and rule.category in PRIVACY_CATEGORIES:
+            return rule
+        if lst and (rule is None or lst_depth < rule_depth):
+            return self._refine(name, lst)
+        if rule:
+            return rule
+        return self._refine(name, Match("unknown", "none"))
+
+    @staticmethod
+    def _refine(name: str, m: Match) -> Match:
+        """Zpřesnění podle názvu domény - jen pro záznamy ze seznamů a neznámé."""
+        if m.category not in ("ads", "tracking", "unknown"):
+            return m
+        labels = set(re.split(r"[.\-]", name))
+        if labels & TELEMETRY_WORDS:
+            return Match("telemetry", m.source if m.category != "unknown" else "heuristic", m.vendor)
+        if m.category == "unknown" and labels & TRACKING_WORDS:
+            return Match("tracking", "heuristic", m.vendor)
+        if m.category == "unknown" and labels & ADS_WORDS:
+            return Match("ads", "heuristic", m.vendor)
+        return m
