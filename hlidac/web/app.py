@@ -9,8 +9,8 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -18,6 +18,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .. import __version__, queries
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
+from .. import lte
 
 WEB_DIR = Path(__file__).parent
 DEVICE_TYPES = {
@@ -273,6 +274,7 @@ def create_app(svc) -> FastAPI:
             }
         size_mb = round(Path(db.path).stat().st_size / 1e6, 1) if Path(db.path).exists() else 0
         return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
+                      lte_on=db.get_setting("lte_enabled") == "1",
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
                       size_mb=size_mb)
 
@@ -322,6 +324,101 @@ def create_app(svc) -> FastAPI:
                                     status_code=303)
         db.set_setting("password_hash", hash_password(new))
         return RedirectResponse("/settings?msg=Heslo+změněno", status_code=303)
+
+    # ------------------------------------------------------------ LTE signál
+    def _redirect_lte(msg: str | None = None):
+        from urllib.parse import quote
+        return RedirectResponse("/lte" + (f"?msg={quote(msg)}" if msg else ""), status_code=303)
+
+    @app.get("/lte", response_class=HTMLResponse)
+    def lte_page(request: Request, hours: int = 24, msg: str | None = None):
+        hours = max(1, min(hours, 24 * 30))
+        st = lte.LteSettings.load(db)
+        with db.session() as conn:
+            ctx = dict(
+                hours=hours, st=st, msg=msg, mon=svc.lte,
+                client=db.get_setting("lte_client"),
+                latest=queries.lte_latest(conn),
+                s=queries.lte_summary(conn, hours),
+                hourly=queries.lte_hourly(conn, 30),
+                places=queries.lte_places(conn),
+                known_places=queries.lte_known_places(conn),
+                total=conn.execute("SELECT COUNT(*) FROM lte_samples").fetchone()[0],
+            )
+        return render(request, "lte.html", **ctx)
+
+    @app.post("/lte/settings")
+    def lte_settings(enabled: str = Form(""), router_url: str = Form(""), password: str = Form(""),
+                     interval: int = Form(60), speed_every: int = Form(30), speed_mb: int = Form(10)):
+        db.set_setting("lte_enabled", "1" if enabled else "0")
+        url = lte.normalize_url(router_url)
+        if url != db.get_setting("lte_router_url"):
+            db.set_setting("lte_client", "")   # jiný router -> znovu rozpoznat model
+        db.set_setting("lte_router_url", url)
+        if password:
+            db.set_setting("lte_password", lte.protect(password))
+        db.set_setting("lte_interval", str(max(15, min(interval, 3600))))
+        db.set_setting("lte_speed_every", str(max(0, min(speed_every, 1440))))
+        db.set_setting("lte_speed_mb", str(max(1, min(speed_mb, 100))))
+        svc.lte.wake(speedtest=True)
+        return _redirect_lte("Nastavení uloženo" + (", měření běží" if enabled else ", měření je vypnuté"))
+
+    @app.post("/lte/place")
+    def lte_place(place: str = Form("")):
+        place = place.strip()[:60]
+        db.set_setting("lte_place", place)
+        svc.lte.wake()
+        return _redirect_lte(f"Měří se na místě: {place}" if place else "Místo zrušeno, měření je bez označení")
+
+    @app.post("/lte/measure")
+    def lte_measure():
+        svc.lte.wake(speedtest=True)
+        return _redirect_lte("Měřím… výsledek se objeví do minuty")
+
+    @app.post("/lte/import")
+    async def lte_import(file: UploadFile = File(...)):
+        raw = await file.read()
+        try:
+            n = lte.import_csv(db, raw.decode("utf-8-sig", errors="replace"))
+        except ValueError as e:
+            return _redirect_lte(str(e))
+        return _redirect_lte(f"Načteno {n} měření ze souboru")
+
+    @app.get("/lte/export.csv")
+    def lte_export():
+        import csv
+        import io
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["time", "place", "rsrp", "rsrq", "snr", "network", "latency_ms", "download_mbps", "error"])
+        with db.session() as conn:
+            for r in conn.execute("SELECT * FROM lte_samples ORDER BY ts"):
+                vals = [r[c] for c in ("place", "rsrp", "rsrq", "snr", "network", "latency_ms",
+                                       "download_mbps", "error")]
+                w.writerow([datetime.fromtimestamp(r["ts"]).isoformat(timespec="seconds")]
+                           + ["" if v is None else v for v in vals])
+        return Response(buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=hlidac_lte.csv"})
+
+    @app.get("/api/lte/latest")
+    def api_lte_latest():
+        with db.session() as conn:
+            return queries.lte_latest(conn) or {}
+
+    @app.get("/api/lte/series")
+    def api_lte_series(hours: int = 24):
+        with db.session() as conn:
+            return queries.lte_series(conn, max(1, min(hours, 24 * 30)))
+
+    @app.get("/api/lte/hourly")
+    def api_lte_hourly(days: int = 30, place: str | None = None):
+        with db.session() as conn:
+            return queries.lte_hourly(conn, max(1, min(days, 365)), place)
+
+    @app.get("/api/lte/places")
+    def api_lte_places():
+        with db.session() as conn:
+            return queries.lte_places(conn)
 
     # ------------------------------------------------------------ JSON API
     @app.get("/api/summary")

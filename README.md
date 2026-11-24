@@ -6,6 +6,7 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 - **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi.
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
   se chování sítě nemění). Seznamy domén stahuje jen tehdy, když na to klikneš v Nastavení.
+  Volitelné měření LTE (ping, test rychlosti) běží jen když ho zapneš.
 - Python · FastAPI · SQLite · MIT licence
 
 > Stav: **MVP (fáze 1)**: inventář zařízení, DNS monitoring, kategorizace, dashboard
@@ -75,6 +76,20 @@ Když notebook vypneš nebo usne, internet přestane fungovat jen tomuto zaříz
 (Nastavení → Napájení → Při napájení ze sítě přejít do režimu spánku: *Nikdy*).
 **Jak to vrátit:** v routeru nastav Primary DNS zpět na `0.0.0.0` (původní hodnota = DNS dělá router sám).
 Tahle varianta dává smysl hlavně na stále zapnutém počítači (plánovaný linuxový box).
+
+## LTE signál (volitelné)
+
+Stránka **LTE signál** měří připojení přes LTE router TP-Link (Archer MR, TL-MR):
+
+- každou minutu načte z routeru **RSRP, RSRQ a SNR** a změří **odezvu** pingem,
+- každých 30 minut změří **rychlost stahování** (10 MB ze `speed.cloudflare.com`, asi 0,5 GB denně; dá se změnit nebo vypnout),
+- ukáže grafy v čase a **podle hodiny dne** (kdy je síť nejvolnější a kdy plánovat velká stahování),
+- umí **porovnat umístění routeru**: napíšeš, kde router právě je (parapet, mezi okny…), a měření se označí,
+- načte data ze samostatného skriptu `lte_monitor.py` (soubor `lte_log.csv`) a umí všechno vyexportovat do CSV.
+
+Měření je ve výchozím stavu **vypnuté**. Zapneš ho na stránce LTE signál zadáním hesla do administrace routeru.
+Hlídač se do routeru přihlásí jen na okamžik a hned se odhlásí; když router heslo odmítne, další pokusy pozastaví,
+aby se administrace nezamkla. Heslo k routeru je na Windows uložené zašifrované (DPAPI) pro tvůj účet.
 
 ## Upozornění
 

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}LTE signál{% endblock %}
+{% block autorefresh %}{% if st.enabled %}{{ m.refresh_control(60) }}{% endif %}{% endblock %}
+
+{% macro snr_rate(v) -%}
+{%- if v is none -%}<span class="muted">—</span>
+{%- elif v >= 20 -%}<span class="rate rate-good">výborné</span>
+{%- elif v >= 10 -%}<span class="rate rate-good">dobré</span>
+{%- elif v >= 5 -%}<span class="rate rate-mid">slabší</span>
+{%- else -%}<span class="rate rate-bad">slabé</span>{%- endif -%}
+{%- endmacro %}
+{% macro rsrp_rate(v) -%}
+{%- if v is none -%}<span class="muted">—</span>
+{%- elif v >= -80 -%}<span class="rate rate-good">výborný</span>
+{%- elif v >= -90 -%}<span class="rate rate-good">dobrý</span>
+{%- elif v >= -100 -%}<span class="rate rate-mid">průměrný</span>
+{%- else -%}<span class="rate rate-bad">slabý</span>{%- endif -%}
+{%- endmacro %}
+{% macro n(v, d=1) -%}{{ '—' if v is none else ('%.' ~ d ~ 'f') | format(v) }}{%- endmacro %}
+
+{% block content %}
+<div class="row" style="justify-content:space-between">
+  <div><h1>LTE signál</h1><div class="sub">Síla a kvalita signálu z routeru, odezva a rychlost připojení{% if st.place %} · místo: <strong>{{ st.place }}</strong>{% endif %}</div></div>
+  {{ m.period_tabs('/lte', hours) }}
+</div>
+
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if st.enabled and mon.error %}<div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.error }}</div>{% endif %}
+{% if not st.enabled %}
+<div class="info-banner">
+  <strong>Měření je vypnuté.</strong> Níže v <a href="#nastaveni">Nastavení měření</a> zadej heslo do administrace routeru
+  a zaškrtni <em>Měřit</em>. Pokud už máš data ze skriptu <span class="mono">lte_monitor.py</span>, můžeš je
+  <a href="#import">načíst</a>.
+</div>
+{% endif %}
+
+<div class="grid g4">
+  <div class="panel stat">
+    <div class="v">{{ n(latest.signal.snr if latest and latest.signal else none) }} <span class="muted" style="font-size:16px">dB</span></div>
+    <div class="l">SNR – kvalita signálu · {{ snr_rate(latest.signal.snr if latest and latest.signal else none) }}</div>
+  </div>
+  <div class="panel stat">
+    <div class="v">{{ n(latest.signal.rsrp if latest and latest.signal else none, 0) }} <span class="muted" style="font-size:16px">dBm</span></div>
+    <div class="l">RSRP – síla signálu · {{ rsrp_rate(latest.signal.rsrp if latest and latest.signal else none) }}</div>
+  </div>
+  <div class="panel stat">
+    <div class="v">{{ n(latest.latency_ms if latest else none, 0) }} <span class="muted" style="font-size:16px">ms</span></div>
+    <div class="l">odezva (ping) · {{ latest.ts|ago if latest else '—' }}</div>
+  </div>
+  <div class="panel stat">
+    <div class="v">{{ n(latest.speed.download_mbps if latest and latest.speed else none) }} <span class="muted" style="font-size:16px">Mbit/s</span></div>
+    <div class="l">rychlost stahování · {{ latest.speed.ts|ago if latest and latest.speed else '—' }}</div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <div class="row" style="justify-content:space-between">
+    <h2>Za posledních {{ hours }} h (mediány)</h2>
+    <form class="inline" method="post" action="/lte/measure"><button class="btn small" {% if not st.enabled %}disabled{% endif %}>Změřit teď</button></form>
+  </div>
+  {% if s.samples %}
+  <table>
+    <tr><th>Měření</th><th class="num">SNR</th><th class="num">SNR min – max</th><th class="num">RSRP</th><th class="num">RSRQ</th><th class="num">Odezva</th><th class="num">Rychlost</th><th class="num">Bez internetu</th></tr>
+    <tr><td>{{ s.samples }}</td><td class="num">{{ n(s.snr) }} dB</td><td class="num">{{ n(s.snr_min) }} – {{ n(s.snr_max) }}</td>
+        <td class="num">{{ n(s.rsrp, 0) }} dBm</td><td class="num">{{ n(s.rsrq, 0) }} dB</td><td class="num">{{ n(s.latency_ms, 0) }} ms</td>
+        <td class="num">{{ n(s.download_mbps) }} Mbit/s</td><td class="num">{{ s.outages }}×</td></tr>
+  </table>
+  {% else %}<div class="empty">Za zvolené období žádná měření.</div>{% endif %}
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel"><h2>Signál v čase</h2><div class="chart-box"><canvas id="lte-signal"></canvas></div></div>
+  <div class="panel"><h2>Rychlost a odezva v čase</h2><div class="chart-box"><canvas id="lte-speed"></canvas></div></div>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <h2>Podle hodiny dne (posledních 30 dní)</h2>
+  {% if hourly.fastest %}
+  <p>Nejrychlejší: <strong>{% for h in hourly.fastest %}{{ h }}:00{{ ', ' if not loop.last }}{% endfor %}</strong> ·
+     nejpomalejší: <strong>{% for h in hourly.slowest %}{{ h }}:00{{ ', ' if not loop.last }}{% endfor %}</strong>
+     <span class="muted small">– velká stahování (hry, aktualizace) plánuj do rychlých hodin.</span></p>
+  {% else %}<p class="muted small">Až bude víc měření rychlosti, ukáže se tu, kdy je síť nejvolnější.</p>{% endif %}
+  <div class="chart-box" style="height:280px"><canvas id="lte-hourly"></canvas></div>
+  <p class="small muted">Rychlost a odezva ukazují hlavně vytížení vysílače (večer bývá horší). SNR a RSRP ukazují kvalitu signálu v místě routeru.</p>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Kde je router</h2>
+    <p class="small muted">Když zkoušíš různá umístění (parapet, mezi okny, s polystyrenem…), napiš sem, kde router právě je.
+      Měření se tím označí a níže se místa porovnají. Po přesunu nech měřit aspoň 30–60 minut.</p>
+    <form method="post" action="/lte/place" class="row">
+      <input name="place" value="{{ st.place }}" placeholder="např. mezi okny" list="known-places" maxlength="60" style="flex:1">
+      <datalist id="known-places">{% for p in known_places %}<option value="{{ p }}">{% endfor %}</datalist>
+      <button class="btn primary">Uložit místo</button>
+    </form>
+    {% if st.place %}<form method="post" action="/lte/place" style="margin-top:8px"><input type="hidden" name="place" value=""><button class="btn small">Měřit bez označení</button></form>{% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Porovnání míst</h2>
+    {% if places %}
+    <table>
+      <tr><th>Místo</th><th class="num">SNR</th><th class="num">min – max</th><th class="num">RSRP</th><th class="num">Odezva</th><th class="num">Mbit/s</th></tr>
+      {% for p in places %}
+      <tr>
+        <td>{{ p.place }}{% if loop.first and places|length > 1 %} <span class="rate rate-good">nejlepší</span>{% endif %}
+            <div class="small muted">{{ p.samples }} měření · {{ p.first|ts }} – {{ p.last|ts('%H:%M') }}</div></td>
+        <td class="num">{{ n(p.snr) }}</td><td class="num small">{{ n(p.snr_min) }} – {{ n(p.snr_max) }}</td>
+        <td class="num">{{ n(p.rsrp, 0) }}</td><td class="num">{{ n(p.latency_ms, 0) }}</td><td class="num">{{ n(p.download_mbps) }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <p class="small muted">Seřazeno podle SNR. Rozhoduje SNR a RSRP; rychlost a odezvu porovnávej jen u míst měřených ve stejnou denní dobu.
+      První 2 minuty po přesunu se nepočítají.</p>
+    {% else %}<div class="empty">Zatím žádná označená místa.</div>{% endif %}
+  </div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel" id="nastaveni">
+    <h2>Nastavení měření</h2>
+    <form method="post" action="/lte/settings">
+      <table>
+        <tr><td>Měřit</td><td><label><input type="checkbox" name="enabled" value="1" {% if st.enabled %}checked{% endif %}> zapnuto</label>
+          {% if st.enabled %}<span class="small muted">· {{ 'běží' if mon.running else 'NEBĚŽÍ' }}{% if mon.last_ts %}, naposledy {{ mon.last_ts|ago }}{% endif %}</span>{% endif %}</td></tr>
+        <tr><td>Adresa routeru</td><td><input name="router_url" value="{{ st.router_url }}" style="width:100%"></td></tr>
+        <tr><td>Heslo do administrace</td><td><input type="password" name="password" autocomplete="new-password" style="width:100%"
+             placeholder="{{ 'uloženo – vyplň jen pro změnu' if st.password else 'heslo k routeru' }}">
+             {% if client %}<div class="small muted">Router rozpoznán jako {{ client }}</div>{% endif %}</td></tr>
+        <tr><td>Signál a ping</td><td>každých <input type="number" name="interval" value="{{ st.interval }}" min="15" max="3600" style="width:80px"> s</td></tr>
+        <tr><td>Test rychlosti</td><td>každých <input type="number" name="speed_every" value="{{ st.speed_every }}" min="0" max="1440" style="width:80px"> min
+          (0 = vypnuto), stáhne <input type="number" name="speed_mb" value="{{ st.speed_mb }}" min="1" max="100" style="width:70px"> MB</td></tr>
+      </table>
+      <p class="small muted">Spotřeba dat testem rychlosti: asi {{ ((st.speed_mb * 1440 / st.speed_every) / 1000)|round(1) if st.speed_every else 0 }} GB denně.
+        Hlídač se do routeru přihlásí jen na okamžik a hned se odhlásí. Když router odmítne heslo, další pokusy se pozastaví,
+        aby se administrace nezamkla. Heslo je uložené zašifrované pro tvůj účet Windows.</p>
+      <button class="btn primary">Uložit</button>
+    </form>
+  </div>
+
+  <div class="panel" id="import">
+    <h2>Data</h2>
+    <p>V databázi je <strong>{{ total }}</strong> měření (uchovávají se rok).</p>
+    <form method="post" action="/lte/import" enctype="multipart/form-data" class="row">
+      <input type="file" name="file" accept=".csv,text/csv" required>
+      <button class="btn">Načíst lte_log.csv</button>
+    </form>
+    <p class="small muted">Načte měření ze samostatného skriptu <span class="mono">lte_monitor.py</span>. Už načtené řádky se nezdvojí.</p>
+    <p><a class="btn" href="/lte/export.csv">Stáhnout všechna data (CSV)</a></p>
+    <p class="small muted">Soukromí: měření kontaktuje jen tvůj router, pinguje <span class="mono">{{ st.ping_host }}</span>
+      a test rychlosti stahuje soubor ze <span class="mono">speed.cloudflare.com</span>. Když je měření vypnuté, nedělá nic.</p>
+  </div>
+</div>
+
+<script>
+  drawLteSeries("lte-signal", "lte-speed", {{ hours }});
+  drawLteHourly("lte-hourly", {{ hourly|tojson }});
+</script>
+{% endblock %}

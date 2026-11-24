@@ -36,6 +36,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `categorize.py` | kategorie domén: ruční volba > nejspecifičtější shoda (pravidlo > seznam) > neznámé |
 | `lists.py` | stahování a parsování seznamů (hosts / prosté domény / Adblock), jen na pokyn uživatele |
 | `queries.py` | čtecí dotazy pro GUI, API a budoucí AI |
+| `lte.py` | volitelné měření LTE: signál z TP-Link routeru (tplinkrouterc6u), ping, test rychlosti; tabulka `lte_samples` |
 | `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně |
 
 ## Datový model

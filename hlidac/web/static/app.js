@@ -98,3 +98,74 @@ document.addEventListener("DOMContentLoaded", () => {
     if (box.checked && document.visibilityState === "visible" && !typing) location.reload();
   }, seconds * 1000);
 });
+
+// ---------------------------------------------------------------- LTE signál
+function _lteLabels(ts, hours) {
+  return ts.map((t) => {
+    const d = new Date(t * 1000);
+    const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return hours > 24 ? `${d.getDate()}.${d.getMonth() + 1}. ${hm}` : hm;
+  });
+}
+
+async function drawLteSeries(signalId, speedId, hours) {
+  if (!window.Chart) return;
+  const res = await fetch("/api/lte/series?hours=" + hours);
+  if (!res.ok) return;
+  const d = await res.json();
+  if (!d.ts.length) return;
+  const labels = _lteLabels(d.ts, hours);
+  const common = {
+    maintainAspectRatio: false, animation: false, spanGaps: true,
+    interaction: { mode: "index", intersect: false },
+    elements: { point: { radius: 0 }, line: { borderWidth: 1.5 } },
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
+    scales: { x: { ticks: { maxTicksLimit: 10, autoSkip: true }, grid: { display: false } } },
+  };
+  const sig = document.getElementById(signalId);
+  if (sig) new Chart(sig, {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "SNR (dB)", data: d.snr, borderColor: "#7048e8", yAxisID: "y" },
+      { label: "RSRP (dBm)", data: d.rsrp, borderColor: "#2b8a3e", yAxisID: "y1" },
+    ] },
+    options: { ...common, scales: { ...common.scales,
+      y: { position: "left", title: { display: true, text: "SNR dB" } },
+      y1: { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "RSRP dBm" } } } },
+  });
+  const spd = document.getElementById(speedId);
+  if (spd) new Chart(spd, {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "Rychlost (Mbit/s)", data: d.download_mbps, borderColor: "#2563eb", backgroundColor: "#2563eb",
+        yAxisID: "y", showLine: false, pointRadius: 3 },
+      { label: "Odezva (ms)", data: d.latency_ms, borderColor: "#e67700", yAxisID: "y1" },
+    ] },
+    options: { ...common, scales: { ...common.scales,
+      y: { position: "left", beginAtZero: true, title: { display: true, text: "Mbit/s" } },
+      y1: { position: "right", beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: "ms" } } } },
+  });
+}
+
+function drawLteHourly(canvasId, h) {
+  const el = document.getElementById(canvasId);
+  if (!el || !window.Chart || !h.samples.some((n) => n)) return;
+  const labels = [...Array(24).keys()].map((x) => `${x}:00`);
+  new Chart(el, {
+    data: { labels, datasets: [
+      { type: "bar", label: "Rychlost (Mbit/s, medián)", data: h.download_mbps, backgroundColor: "#2563eb", yAxisID: "y" },
+      { type: "line", label: "Odezva (ms)", data: h.latency_ms, borderColor: "#e67700", yAxisID: "y1", pointRadius: 2, spanGaps: true },
+      { type: "line", label: "SNR (dB)", data: h.snr, borderColor: "#7048e8", yAxisID: "y2", pointRadius: 2, spanGaps: true },
+    ] },
+    options: {
+      maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { position: "left", beginAtZero: true, title: { display: true, text: "Mbit/s" } },
+        y1: { position: "right", beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: "ms" } },
+        y2: { display: false },
+      },
+    },
+  });
+}

@@ -172,3 +172,117 @@ def device_activity(conn, device_id: int, hours: int = 24) -> dict:
         "alerts": alerts(conn, limit=30, device_id=device_id),
         "hours": hours,
     }
+
+
+# ---------------------------------------------------------------- LTE signál
+
+LTE_METRICS = ("rsrp", "rsrq", "snr", "latency_ms", "download_mbps")
+
+
+def _median(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    m = len(vals) // 2
+    v = vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2
+    return round(v, 1)
+
+
+def lte_latest(conn) -> dict | None:
+    row = conn.execute("SELECT * FROM lte_samples ORDER BY ts DESC LIMIT 1").fetchone()
+    if not row:
+        return None
+    out = dict(row)
+    sig = conn.execute("SELECT ts, rsrp, rsrq, snr, network FROM lte_samples "
+                       "WHERE snr IS NOT NULL ORDER BY ts DESC LIMIT 1").fetchone()
+    spd = conn.execute("SELECT ts, download_mbps FROM lte_samples "
+                       "WHERE download_mbps IS NOT NULL ORDER BY ts DESC LIMIT 1").fetchone()
+    out["signal"] = dict(sig) if sig else None
+    out["speed"] = dict(spd) if spd else None
+    return out
+
+
+def lte_summary(conn, hours: int = 24) -> dict:
+    since = now() - hours * 3600
+    rows = conn.execute("SELECT * FROM lte_samples WHERE ts>=?", (since,)).fetchall()
+    out = {m: _median(r[m] for r in rows) for m in LTE_METRICS}
+    out["samples"] = len(rows)
+    out["outages"] = sum(1 for r in rows if r["latency_ms"] is None)
+    out["snr_min"] = min((r["snr"] for r in rows if r["snr"] is not None), default=None)
+    out["snr_max"] = max((r["snr"] for r in rows if r["snr"] is not None), default=None)
+    return out
+
+
+def lte_series(conn, hours: int = 24) -> dict:
+    """Časová řada pro graf. Delší období se průměruje do ~720 bodů."""
+    since = now() - hours * 3600
+    step = max(60, (hours * 3600) // 720)
+    rows = conn.execute(
+        "SELECT (ts/?)*? AS b, AVG(rsrp) AS rsrp, AVG(snr) AS snr, AVG(latency_ms) AS latency_ms, "
+        "AVG(download_mbps) AS download_mbps FROM lte_samples WHERE ts>=? GROUP BY b ORDER BY b",
+        (step, step, since),
+    ).fetchall()
+    r1 = lambda v: round(v, 1) if v is not None else None  # noqa: E731
+    return {
+        "ts": [r["b"] for r in rows],
+        "rsrp": [r1(r["rsrp"]) for r in rows],
+        "snr": [r1(r["snr"]) for r in rows],
+        "latency_ms": [r1(r["latency_ms"]) for r in rows],
+        "download_mbps": [r1(r["download_mbps"]) for r in rows],
+    }
+
+
+def lte_hourly(conn, days: int = 30, place: str | None = None) -> dict:
+    """Mediány podle hodiny dne (místní čas) - kdy je síť nejvolnější a signál nejlepší."""
+    from datetime import datetime
+
+    params: list = [now() - days * 86400]
+    where = "ts>=?"
+    if place:
+        where += " AND place=?"
+        params.append(place)
+    rows = conn.execute(f"SELECT * FROM lte_samples WHERE {where}", params).fetchall()
+    by_hour: dict[int, list] = {h: [] for h in range(24)}
+    for r in rows:
+        by_hour[datetime.fromtimestamp(r["ts"]).hour].append(r)
+    out = {m: [_median(r[m] for r in by_hour[h]) for h in range(24)] for m in LTE_METRICS}
+    out["samples"] = [len(by_hour[h]) for h in range(24)]
+    out["speed_samples"] = [sum(1 for r in by_hour[h] if r["download_mbps"] is not None) for h in range(24)]
+    ranked = sorted((v, h) for h, v in enumerate(out["download_mbps"]) if v is not None)
+    out["fastest"] = [h for _, h in reversed(ranked[-3:])]
+    out["slowest"] = [h for _, h in ranked[:3]]
+    return out
+
+
+def lte_places(conn, settle_seconds: int = 120) -> list[dict]:
+    """Porovnání označených umístění routeru. Měření do 2 minut po změně místa
+    se vynechávají - router se po přesunu ještě chytá na vysílač."""
+    rows = conn.execute("SELECT * FROM lte_samples WHERE place IS NOT NULL AND place<>'' "
+                        "ORDER BY ts").fetchall()
+    groups: dict[str, list] = {}
+    prev_place, changed_at, prev_ts = None, 0, 0
+    for r in rows:
+        # nové sezení: jiné místo, nebo dlouhá pauza (router se mohl přesunout)
+        if r["place"] != prev_place or r["ts"] - prev_ts > 15 * 60:
+            prev_place, changed_at = r["place"], r["ts"]
+        prev_ts = r["ts"]
+        if r["ts"] - changed_at < settle_seconds:
+            continue
+        groups.setdefault(r["place"], []).append(r)
+    out = []
+    for place, rs in groups.items():
+        snrs = [r["snr"] for r in rs if r["snr"] is not None]
+        out.append({
+            "place": place, "samples": len(rs), "first": rs[0]["ts"], "last": rs[-1]["ts"],
+            **{m: _median(r[m] for r in rs) for m in LTE_METRICS},
+            "snr_min": min(snrs, default=None), "snr_max": max(snrs, default=None),
+            "speed_samples": sum(1 for r in rs if r["download_mbps"] is not None),
+        })
+    out.sort(key=lambda p: (p["snr"] is None, -(p["snr"] or 0)))
+    return out
+
+
+def lte_known_places(conn) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT place FROM lte_samples WHERE place IS NOT NULL AND place<>'' "
+        "GROUP BY place ORDER BY MAX(ts) DESC LIMIT 20")]

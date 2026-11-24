@@ -75,3 +75,7 @@ form.inline { display: inline; }
 .empty { color: var(--muted); padding: 12px 0; }
 .refresh-ctl { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; cursor: pointer; }
 .refresh-ctl input { padding: 0; margin: 0; }
+.rate { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 12px; }
+.rate-good { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.rate-mid { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.rate-bad { background: color-mix(in srgb, var(--high) 16%, transparent); color: var(--high); }

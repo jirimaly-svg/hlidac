@@ -276,4 +276,6 @@ def apply_retention(db: Database, days: int) -> int:
     with db.session() as conn:
         cur = conn.execute("DELETE FROM dns_queries WHERE ts < ?", (cutoff,))
         conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 1", (cutoff,))
+        # měření LTE je malé, drží se rok
+        conn.execute("DELETE FROM lte_samples WHERE ts < ?", (now() - 365 * 86400,))
         return cur.rowcount
