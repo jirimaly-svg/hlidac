@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, lte, queries
+from .. import __version__, lte, queries, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -83,6 +83,8 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["ago"] = ago
     templates.env.filters["label"] = device_label
     templates.env.filters["grade_of"] = lambda v, kind: lte.grade(kind, v)
+    templates.env.globals["CONN_LABELS"] = wifi.CONN_LABELS
+    templates.env.globals["EVENT_LABELS"] = wifi.EVENT_LABELS
     templates.env.filters["num"] = lambda v, d=0: "—" if v is None else (f"{v:.{d}f}".replace(".", ","))
     templates.env.globals.update(CATEGORIES=CATEGORIES, DEVICE_TYPES=DEVICE_TYPES,
                                  PRIVACY=PRIVACY_CATEGORIES, version=__version__)
@@ -173,11 +175,17 @@ def create_app(svc) -> FastAPI:
     def devices_page(request: Request):
         with db.session() as conn:
             rows = conn.execute(
-                "SELECT v.*, (SELECT COUNT(*) FROM dns_queries q WHERE q.device_id=v.id AND q.ts>=?) AS q24 "
-                "FROM devices v ORDER BY v.is_self DESC, v.last_seen DESC",
+                "SELECT v.*, (SELECT COUNT(*) FROM dns_queries q WHERE q.device_id=v.id AND q.ts>=?) AS q24, "
+                "rc.conn AS rc_conn, rc.online AS rc_online, rc.since AS rc_since, rc.last_seen AS rc_last "
+                "FROM devices v LEFT JOIN router_clients rc ON rc.device_id = v.id "
+                "ORDER BY v.is_self DESC, COALESCE(rc.online, 0) DESC, v.last_seen DESC",
                 (int(datetime.now().timestamp()) - 86400,),
             ).fetchall()
-        return render(request, "devices.html", devices=[dict(r) for r in rows])
+            online = wifi.current(conn)
+            events = wifi.events(conn, 40)
+            has_router = conn.execute("SELECT COUNT(*) FROM router_clients").fetchone()[0] > 0
+        return render(request, "devices.html", devices=[dict(r) for r in rows], online=online,
+                      events=events, has_router=has_router)
 
     @app.get("/devices/{device_id}", response_class=HTMLResponse)
     def device_page(request: Request, device_id: int, hours: int = 24):
@@ -189,8 +197,11 @@ def create_app(svc) -> FastAPI:
             ips = conn.execute("SELECT * FROM device_ips WHERE device_id=? ORDER BY last_seen DESC",
                                (device_id,)).fetchall()
             recent = queries.recent_queries(conn, device_id, 100)
+            rc = conn.execute("SELECT * FROM router_clients WHERE device_id=? ORDER BY last_seen DESC LIMIT 1",
+                              (device_id,)).fetchone()
+            wev = wifi.events(conn, 30, device_id=device_id)
         return render(request, "device.html", a=act, d=act["device"], hours=hours,
-                      ips=[dict(r) for r in ips], recent=recent)
+                      ips=[dict(r) for r in ips], recent=recent, rc=dict(rc) if rc else None, wifi_events=wev)
 
     @app.post("/devices/{device_id}")
     def device_update(device_id: int, name: str = Form(""), type: str = Form("other"), notes: str = Form("")):
@@ -371,6 +382,16 @@ def create_app(svc) -> FastAPI:
             msg = f"Import selhal: {exc}"
         from urllib.parse import quote
         return RedirectResponse("/connection?hours=720&msg=" + quote(msg), status_code=303)
+
+    @app.get("/api/router/clients")
+    def api_router_clients():
+        with db.session() as conn:
+            return wifi.current(conn)
+
+    @app.get("/api/router/events")
+    def api_router_events(limit: int = 100):
+        with db.session() as conn:
+            return wifi.events(conn, max(1, min(limit, 1000)))
 
     @app.get("/api/lte/summary")
     def api_lte_summary(hours: int = 24):

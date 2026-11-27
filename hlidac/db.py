@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -125,6 +125,33 @@ CREATE TABLE IF NOT EXISTS lte_measurements (
     source        TEXT NOT NULL,             -- hlidac | lte_monitor (import)
     place         TEXT                       -- označení místa z lte_monitor.py
 );
+
+CREATE TABLE IF NOT EXISTS router_clients (   -- kdo je podle routeru připojený
+    mac              TEXT PRIMARY KEY,
+    device_id        INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+    ip               TEXT,
+    hostname         TEXT,                  -- jméno, které zařízení poslalo routeru (DHCP)
+    conn             TEXT,                  -- wifi_2g | wifi_5g | guest_* | wired | unknown
+    online           INTEGER NOT NULL DEFAULT 0,
+    since            INTEGER,               -- připojeno od (podle prvního měření, kdy bylo vidět)
+    first_seen       INTEGER NOT NULL,
+    last_seen        INTEGER NOT NULL,
+    packets_sent     INTEGER,
+    packets_received INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS wifi_events (       -- historie připojení/odpojení
+    id        INTEGER PRIMARY KEY,
+    ts        INTEGER NOT NULL,
+    mac       TEXT NOT NULL,
+    device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+    event     TEXT NOT NULL,                  -- connect | disconnect | present | band
+    conn      TEXT,
+    ip        TEXT,
+    hostname  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_wifi_events_ts ON wifi_events(ts);
+CREATE INDEX IF NOT EXISTS idx_wifi_events_dev ON wifi_events(device_id, ts);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,

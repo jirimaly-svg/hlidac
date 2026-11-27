@@ -202,7 +202,9 @@ class RouterSignal:
                 continue
         raise RuntimeError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)")
 
-    def read(self) -> tuple[int | None, int | None, float | None]:
+    def read(self, with_clients: bool = False):
+        """Jedno přihlášení: (rsrp, rsrq, snr) a s with_clients i seznam připojených zařízení
+        (None, když ho router nevydá). Méně přihlášení = méně záznamů v logu routeru."""
         if self._cls is None:
             self._cls = self._find_client()
             self.model = self._cls.__name__
@@ -211,7 +213,14 @@ class RouterSignal:
         try:
             lte = client.get_lte_status()
             snr = lte.snr / 10 if lte.snr is not None else None  # router hlásí desetiny dB
-            return lte.rsrp, lte.rsrq, snr
+            clients = None
+            if with_clients:
+                try:
+                    from .wifi import read_clients
+                    clients = read_clients(client)
+                except Exception as exc:
+                    log.warning("Seznam zařízení z routeru nejde přečíst: %s", exc)
+            return lte.rsrp, lte.rsrq, snr, clients
         finally:
             try:
                 client.logout()  # ať se do routeru můžeš přihlásit i ty
@@ -309,6 +318,8 @@ class LteMonitor:
         self._last_speedtest = 0.0
         self.last: dict | None = None
         self.last_error: str | None = None
+        self.clients_count: int | None = None
+        self.wifi_events: list = []
 
     @property
     def router_model(self) -> str | None:
@@ -343,11 +354,12 @@ class LteMonitor:
         ts = now()
         errors: list[str] = []
         vals: dict = {}
+        clients = None
         if st.password:
             if self._signal is None or (self._signal.url, self._signal.password) != (st.router_url, st.password):
                 self._signal = RouterSignal(st.router_url, st.password)
             try:
-                vals["rsrp"], vals["rsrq"], vals["snr"] = self._signal.read()
+                vals["rsrp"], vals["rsrq"], vals["snr"], clients = self._signal.read(with_clients=True)
             except ImportError:
                 errors.append("chybí knihovna tplinkrouterc6u")
             except Exception as exc:
@@ -375,6 +387,15 @@ class LteMonitor:
         err = "; ".join(errors)
         with self.db.session() as conn:
             save(conn, ts, vals, err, local_down=local_down)
+            if clients is not None:
+                from . import netutil, wifi
+                try:
+                    if not getattr(self, "_own_mac", None):
+                        self._own_mac = netutil.own_mac()
+                    self.wifi_events = wifi.sync(conn, clients, ts, own_mac=self._own_mac)
+                    self.clients_count = len(clients)
+                except Exception:
+                    log.exception("Uložení zařízení z routeru selhalo")
         self.last = vals | {"ts": ts, "error": err, "verdict": "BEZ SÍTĚ" if local_down else
                             verdict(vals.get("snr"), lat, vals.get("download_mbps"), loss, jit)}
         self.last_error = err or None
