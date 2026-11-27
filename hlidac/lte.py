@@ -348,6 +348,8 @@ class LteMonitor:
         self.last: dict | None = None
         self.last_error: str | None = None
         self.clients_count: int | None = None
+        self._pending_own = 0
+        self._outage_start: int | None = None
         self.wifi_events: list = []
 
     @property
@@ -417,7 +419,13 @@ class LteMonitor:
         if local_down:
             errors = ["počítač není v síti (neodpovídá ani router) – nepočítá se jako výpadek LTE"]
         err = "; ".join(errors)
-        own = st.speedtest_mb * 1_000_000 if vals.get("download_mbps") is not None else 0
+        # Počítadlo routeru se čte PŘED testem rychlosti, takže stažená data testu se objeví
+        # až v přírůstku příštího měření - tam je také odečteme.
+        own, self._pending_own = self._pending_own, (
+            st.speedtest_mb * 1_000_000 if vals.get("download_mbps") is not None else 0)
+        v = "BEZ SÍTĚ" if local_down else verdict(vals.get("snr"), lat, vals.get("download_mbps"), loss, jit)
+        from . import notify
+        nst = notify.load_settings(self.db)
         with self.db.session() as conn:
             save(conn, ts, vals, err, local_down=local_down)
             from . import traffic
@@ -433,7 +441,7 @@ class LteMonitor:
                     log.exception("Uložení zařízení z routeru selhalo")
             if router.get("stats"):
                 traffic.record_devices(conn, ts, router["stats"])
-        self.last = vals | {"ts": ts, "error": err, "verdict": "BEZ SÍTĚ" if local_down else
-                            verdict(vals.get("snr"), lat, vals.get("download_mbps"), loss, jit)}
+            notify.check_measure(conn, self, ts, v, nst)
+        self.last = vals | {"ts": ts, "error": err, "verdict": v}
         self.last_error = err or None
         return self.last

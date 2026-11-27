@@ -92,7 +92,8 @@ def test_measure_stores_traffic_in_same_login(svc, monkeypatch):
     svc.lte.measure(st)
     with svc.db.session() as conn:
         rows = conn.execute("SELECT * FROM lte_traffic ORDER BY ts").fetchall()
-        assert [r["own_bytes"] for r in rows] == [10_000_000, 0] and rows[1]["delta_bytes"] == 144176
+        # test rychlosti při 1. měření se v počítadle projeví až ve 2. měření
+        assert [r["own_bytes"] for r in rows] == [0, 10_000_000] and rows[1]["delta_bytes"] == 144176
         assert conn.execute("SELECT COUNT(*) FROM device_traffic").fetchone()[0] == 1
 
     from hlidac.web.app import create_app

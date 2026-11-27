@@ -120,6 +120,19 @@ a nepočítá se jako výpadek LTE.
 Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
 `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).
 
+## Upozornění do mobilu
+
+V **Nastavení → Upozornění do mobilu** se vybere kanál:
+
+- **ntfy** – aplikace ntfy (Android/iOS, zdarma, bez účtu). Hlídač vytvoří náhodné téma
+  (`https://ntfy.sh/hlidac-…`), v aplikaci se k němu přihlásíš tlačítkem „+“.
+- **Telegram** – vlastní bot od @BotFather; po první zprávě botovi najde Hlídač chat ID sám.
+
+Posílá se: nové zařízení v síti, škodlivá doména, výpadek internetu delší než N minut (ohlásí se po obnovení
+spojení) a denní spotřeba dat nad hranicí; ostatní nové domény volitelně. Starší upozornění se po zapnutí
+neposílají, víc upozornění najednou přijde jako jedna zpráva, nejvýš 20 zpráv za hodinu. Stručný režim
+neposílá jména zařízení ani domény. Bez nastaveného kanálu Hlídač nic neodesílá.
+
 ## API
 
 Všechna data jsou dostupná i jako JSON (po přihlášení), dokumentace je na http://localhost:8080/api/docs.
