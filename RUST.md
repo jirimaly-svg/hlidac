@@ -1,8 +1,11 @@
 # Hlídač v Rustu (rozpracováno)
 
+> **Archiv (27. 11. 2026):** rozhodnuto pokračovat v Python verzi na `main`.
+> Hlavní důvod: měření kvality LTE čte signál z routeru TP-Link přes knihovnu
+> `tplinkrouterc6u`, která existuje jen pro Python (přihlášení k routeru je
+> šifrované a v Rustu by se muselo napsat znovu). Větev zůstává pro případný návrat.
+
 Tahle větev (`rust`) obsahuje rozpracovaný přepis Hlídače do Rustu.
-Funkční Python verze je beze změny ve větvi `main`. Rozhodnutí, kterou verzi
-používat, padne až po zprovoznění linuxového počítače.
 
 ## Stav
 
