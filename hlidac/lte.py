@@ -19,6 +19,7 @@ import csv
 import json
 import io
 import logging
+import math
 import random
 import re
 import socket
@@ -69,7 +70,8 @@ COLUMNS = ("rsrp", "rsrq", "snr", "latency_ms", "loss_pct", "jitter_ms", "router
 
 
 def _missing(x) -> bool:
-    return x is None or x == "" or (isinstance(x, float) and x != x)
+    """Chybějící hodnota: None, prázdný text, nan i nekonečno (z importu CSV)."""
+    return x is None or x == "" or (isinstance(x, float) and not math.isfinite(x))
 
 
 def grade(kind: str, value) -> str:
@@ -302,7 +304,7 @@ def import_csv(db: Database, text: str) -> tuple[int, int]:
                         (ts, int(float(total)), _intornone(r.get("lte_rx_speed")), _intornone(r.get("lte_tx_speed")),
                          IMPORT_SPEEDTEST_MB * 1_000_000 if vals.get("download_mbps") is not None else 0))
                     has_traffic = True
-                except ValueError:
+                except (ValueError, OverflowError):   # vadné číslo, nan, inf
                     pass
         if has_traffic:
             from .traffic import recompute_lte
@@ -313,7 +315,7 @@ def import_csv(db: Database, text: str) -> tuple[int, int]:
 def _intornone(x):
     try:
         return int(float(x))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -410,8 +412,9 @@ class LteMonitor:
         clients = None
         router: dict = {}
         if st.password:
-            if self._signal is None or (self._signal.url, self._signal.password) != (st.router_url, st.password):
-                self._signal = RouterSignal(st.router_url, st.password)
+            sig = self._signal  # reload() z webového vlákna může self._signal kdykoli vynulovat
+            if sig is None or (sig.url, sig.password) != (st.router_url, st.password):
+                sig = self._signal = RouterSignal(st.router_url, st.password)
             try:
                 want_cfg = self._config_now or time.time() - self._config_ts >= CONFIG_INTERVAL
                 probe = None
@@ -420,7 +423,7 @@ class LteMonitor:
                         probe = json.loads(self.db.get_setting("router_probe") or "{}")
                     except ValueError:
                         probe = {}
-                router = self._signal.read(with_clients=True, config_state=probe)
+                router = sig.read(with_clients=True, config_state=probe)
                 if want_cfg:
                     self._config_now, self._config_ts = False, time.time()
                     self.db.set_setting("router_probe", json.dumps(probe))
@@ -429,7 +432,7 @@ class LteMonitor:
             except ImportError:
                 errors.append("chybí knihovna tplinkrouterc6u")
             except Exception as exc:
-                self._signal._cls = None  # příště zkusíme model rozpoznat znovu
+                sig._cls = None  # příště zkusíme model rozpoznat znovu
                 errors.append(f"router: {exc}")
         lat, loss, jit = ping(st.ping_host, 10)
         vals.update(latency_ms=lat, loss_pct=loss, jitter_ms=jit)

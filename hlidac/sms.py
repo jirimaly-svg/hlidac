@@ -29,7 +29,11 @@ def read(client) -> list[dict]:
 def sync(conn, messages: list[dict], ts: int) -> int:
     """Uloží nové SMS a vytvoří upozornění. Při úplně prvním načtení jen souhrn. Vrací počet nových."""
     from .store import add_alert
-    first = conn.execute("SELECT COUNT(*) FROM sms").fetchone()[0] == 0
+    # "První načtení" je jen jednou: i když je schránka tehdy prázdná, další SMS už jsou nové.
+    synced = conn.execute("SELECT 1 FROM settings WHERE key='sms_synced'").fetchone() is not None
+    first = not synced and conn.execute("SELECT COUNT(*) FROM sms").fetchone()[0] == 0
+    if not synced:
+        conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES('sms_synced', '1')")
     new = []
     for m in sorted(messages, key=lambda x: x["received_at"] or 0):
         cur = conn.execute(

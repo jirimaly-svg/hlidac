@@ -24,7 +24,7 @@ IMPORT_SPEEDTEST_MB = 10  # lte_monitor.py stahuje při testu rychlosti 10 MB
 def _int(x):
     try:
         return int(float(x))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
