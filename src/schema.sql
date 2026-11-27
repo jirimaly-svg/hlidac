@@ -1,18 +1,3 @@
-"""SQLite databáze: schéma a pomocné funkce.
-
-Časy jsou ukládány jako unixové sekundy (UTC). Každé vlákno si otevírá
-vlastní spojení; WAL režim umožňuje souběžné čtení GUI a zápis senzorů.
-"""
-from __future__ import annotations
-
-import sqlite3
-import time
-from contextlib import contextmanager
-from pathlib import Path
-
-SCHEMA_VERSION = 1
-
-SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
     id            INTEGER PRIMARY KEY,
     key           TEXT NOT NULL UNIQUE,      -- MAC (aa:bb:..) nebo 'ip-<adresa>' pokud MAC neznáme
@@ -113,49 +98,3 @@ CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT
 );
-"""
-
-
-def now() -> int:
-    return int(time.time())
-
-
-class Database:
-    def __init__(self, path: Path | str):
-        self.path = str(path)
-
-    def connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        return conn
-
-    @contextmanager
-    def session(self):
-        conn = self.connect()
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
-
-    def init(self) -> None:
-        with self.session() as conn:
-            conn.executescript(SCHEMA)
-            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-
-    # --- nastavení (klíč/hodnota) ---
-    def get_setting(self, key: str, default: str | None = None) -> str | None:
-        with self.session() as conn:
-            row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
-            return row["value"] if row else default
-
-    def set_setting(self, key: str, value: str) -> None:
-        with self.session() as conn:
-            conn.execute(
-                "INSERT INTO settings(key, value) VALUES(?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (key, value),
-            )

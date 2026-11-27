@@ -1,5 +1,7 @@
 # Hlídač
 
+
+> **Větev `rust`:** rozpracovaný přepis do Rustu, viz [RUST.md](RUST.md). Funkční verze je na `main`.
 Lokální monitor domácí sítě. Zjistí, na jaké servery se ptají televize, telefony, notebooky
 a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 
