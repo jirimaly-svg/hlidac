@@ -1,0 +1,274 @@
+"""Upozornění do mobilu přes ntfy nebo Telegram.
+
+Na Linuxu běží Hlídač jako služba bez ikony v oznamovací oblasti, takže upozornění
+by jinak nikdo neviděl. Odesílá se jen to, co je v nastavení zapnuté, a jen když je
+nějaký kanál nastavený - jinak Hlídač nic navenek neposílá.
+
+Jak to funguje: vlákno každých pár sekund projde nová upozornění v tabulce `alerts`
+(od posledního odeslaného id), vybere ta, která mají jít do mobilu, a pošle je.
+Při prvním zapnutí se starší upozornění neposílají.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime
+from urllib.parse import urlsplit
+
+from .db import Database, now
+
+log = logging.getLogger(__name__)
+
+DEFAULTS = {
+    "notify_channel": "",              # "" | ntfy | telegram
+    "notify_ntfy_url": "",             # https://ntfy.sh/<tajné-téma>
+    "notify_ntfy_token": "",
+    "notify_tg_token": "",
+    "notify_tg_chat": "",
+    "notify_detail": "full",           # full | short (bez jmen zařízení a domén)
+    "notify_new_device": "1",
+    "notify_malware": "1",
+    "notify_domains": "0",             # ostatní nové domény (bývá jich hodně)
+    "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
+    "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
+}
+MAX_PER_HOUR = 20
+BATCH_SUMMARY = 5                       # víc upozornění najednou -> jedna souhrnná zpráva
+PRIORITY = {"high": 5, "warn": 4, "info": 3}
+
+
+@dataclass
+class NotifySettings:
+    channel: str
+    ntfy_url: str
+    ntfy_token: str
+    tg_token: str
+    tg_chat: str
+    detail: str
+    new_device: bool
+    malware: bool
+    domains: bool
+    outage_min: int
+    data_daily_mb: int
+
+    @property
+    def ready(self) -> bool:
+        if self.channel == "ntfy":
+            return self.ntfy_url.startswith(("http://", "https://")) and len(urlsplit(self.ntfy_url).path) > 1
+        if self.channel == "telegram":
+            return bool(self.tg_token and self.tg_chat)
+        return False
+
+
+def load_settings(db: Database) -> NotifySettings:
+    def g(k):
+        v = db.get_setting(k)
+        return DEFAULTS[k] if v is None else v
+
+    def num(k):
+        try:
+            return max(0, int(float(g(k))))
+        except ValueError:
+            return int(DEFAULTS[k])
+    return NotifySettings(
+        channel=g("notify_channel"), ntfy_url=g("notify_ntfy_url").strip(), ntfy_token=g("notify_ntfy_token").strip(),
+        tg_token=g("notify_tg_token").strip(), tg_chat=g("notify_tg_chat").strip(), detail=g("notify_detail"),
+        new_device=g("notify_new_device") == "1", malware=g("notify_malware") == "1", domains=g("notify_domains") == "1",
+        outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
+    )
+
+
+def new_ntfy_url() -> str:
+    """Náhodné téma - kdo ho nezná, zprávy neuvidí (ntfy.sh je veřejný server)."""
+    return "https://ntfy.sh/hlidac-" + secrets.token_urlsafe(12).replace("_", "").replace("-", "")[:16].lower()
+
+
+def wanted(alert: dict, st: NotifySettings) -> bool:
+    t = alert["type"]
+    if t == "new_device":
+        return st.new_device
+    if t == "new_domain":
+        return st.malware if alert["severity"] == "high" else st.domains
+    if t == "lte_outage":
+        return st.outage_min > 0
+    if t == "data_usage":
+        return st.data_daily_mb > 0
+    return alert["severity"] == "high"
+
+
+SHORT_TITLES = {
+    "new_device": "Nové zařízení v síti",
+    "new_domain": "Nová doména",
+    "lte_outage": "Výpadek internetu",
+    "data_usage": "Spotřeba dat",
+}
+
+
+def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
+    """(nadpis, text). V režimu 'short' bez jmen zařízení, IP a domén."""
+    when = datetime.fromtimestamp(a["ts"]).strftime("%d.%m. %H:%M")
+    if st.detail == "short":
+        return "Hlídač", f"{SHORT_TITLES.get(a['type'], 'Upozornění')} ({when}). Podrobnosti v Hlídači."
+    body = a["title"]
+    if a.get("device"):
+        body += f"\nZařízení: {a['device']}"
+    try:
+        d = json.loads(a.get("detail") or "{}")
+    except ValueError:
+        d = {}
+    if d.get("vendor"):
+        body += f"\nVýrobce: {d['vendor']}"
+    if d.get("category"):
+        body += f"\nKategorie: {d['category']}"
+    return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
+
+
+# ---------------------------------------------------------------- odeslání
+
+def _post(url: str, data: bytes, headers: dict, timeout: float = 15) -> None:
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (URL z nastavení)
+        r.read()
+
+
+def send(st: NotifySettings, title: str, message: str, severity: str = "warn") -> None:
+    """Odešle jednu zprávu. Při chybě vyhodí výjimku."""
+    if st.channel == "ntfy":
+        parts = urlsplit(st.ntfy_url)
+        payload = {"topic": parts.path.strip("/"), "title": title, "message": message,
+                   "priority": PRIORITY.get(severity, 3), "tags": ["shield"]}
+        headers = {"Content-Type": "application/json"}
+        if st.ntfy_token:
+            headers["Authorization"] = f"Bearer {st.ntfy_token}"
+        _post(f"{parts.scheme}://{parts.netloc}/", json.dumps(payload).encode(), headers)
+    elif st.channel == "telegram":
+        payload = {"chat_id": st.tg_chat, "text": f"{title}\n{message}", "disable_web_page_preview": True}
+        _post(f"https://api.telegram.org/bot{st.tg_token}/sendMessage", json.dumps(payload).encode(),
+              {"Content-Type": "application/json"})
+    else:
+        raise RuntimeError("Není nastavený kanál upozornění")
+
+
+def telegram_chat_id(token: str) -> str | None:
+    """Najde chat ID z poslední zprávy, kterou uživatel poslal svému botovi."""
+    with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/getUpdates", timeout=15) as r:  # noqa: S310
+        data = json.loads(r.read().decode())
+    for upd in reversed(data.get("result", [])):
+        msg = upd.get("message") or upd.get("channel_post") or {}
+        if msg.get("chat", {}).get("id") is not None:
+            return str(msg["chat"]["id"])
+    return None
+
+
+# ---------------------------------------------------------------- vlákno
+
+class Notifier:
+    def __init__(self, db: Database):
+        self.db = db
+        self._stop = threading.Event()
+        self._sent: list[float] = []
+        self._retry_after = 0.0
+        self.last_sent: int | None = None
+        self.last_error: str | None = None
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, name="notify", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def mark_current(self) -> None:
+        """Při zapnutí: starší upozornění už neposílat."""
+        with self.db.session() as conn:
+            last = conn.execute("SELECT COALESCE(MAX(id), 0) FROM alerts").fetchone()[0]
+        self.db.set_setting("notify_last_id", str(last))
+
+    def _run(self) -> None:
+        while not self._stop.wait(15):
+            try:
+                self.process()
+            except Exception:
+                log.exception("Odesílání upozornění selhalo")
+
+    def process(self) -> int:
+        """Projde nová upozornění a pošle vybraná. Vrací počet odeslaných zpráv."""
+        st = load_settings(self.db)
+        if not st.ready or time.time() < self._retry_after:
+            return 0
+        last_id = int(self.db.get_setting("notify_last_id") or 0)
+        with self.db.session() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT a.*, COALESCE(v.name, v.hostname, v.vendor, v.ip) AS device FROM alerts a "
+                "LEFT JOIN devices v ON v.id = a.device_id WHERE a.id > ? ORDER BY a.id LIMIT 200", (last_id,))]
+        if not rows:
+            return 0
+        todo = [a for a in rows if wanted(a, st)]
+        self._sent = [t for t in self._sent if t > time.time() - 3600]
+        sent = 0
+        try:
+            if len(todo) > BATCH_SUMMARY:
+                lines = [format_alert(a, st)[1].split("\n")[0] for a in todo[:10]]
+                more = f"\n… a dalších {len(todo) - 10}" if len(todo) > 10 else ""
+                sev = "high" if any(a["severity"] == "high" for a in todo) else "warn"
+                self._send(st, f"Hlídač: {len(todo)} upozornění", "\n".join(lines) + more, sev)
+                sent = 1
+            else:
+                for a in todo:
+                    if len(self._sent) >= MAX_PER_HOUR and a["severity"] != "high":
+                        continue  # limit za hodinu (škodlivé jdou vždy); upozornění zůstanou v Hlídači
+                    title, msg = format_alert(a, st)
+                    self._send(st, title, msg, a["severity"])
+                    sent += 1
+        except Exception as exc:
+            self.last_error = f"{datetime.now():%d.%m. %H:%M}: {exc}"
+            self._retry_after = time.time() + 300   # zkusíme znovu za 5 minut, nic se neztratí
+            log.warning("Upozornění nejde odeslat: %s", exc)
+            return sent
+        self.db.set_setting("notify_last_id", str(rows[-1]["id"]))
+        self.last_error = None
+        return sent
+
+    def _send(self, st, title, msg, severity) -> None:
+        send(st, title, msg, severity)
+        self._sent.append(time.time())
+        self.last_sent = now()
+
+
+# ---------------------------------------------------------------- upozornění z měření
+
+def check_measure(conn, mon, ts: int, verdict: str, st: NotifySettings | None = None) -> None:
+    """Volá se z měření LTE: zapíše upozornění na delší výpadek (po jeho skončení -
+    během výpadku se stejně nic odeslat nedá) a na překročení denní spotřeby."""
+    from .store import add_alert
+    if verdict == "VÝPADEK":
+        if getattr(mon, "_outage_start", None) is None:
+            mon._outage_start = ts
+        return
+    if verdict == "BEZ SÍTĚ":
+        return
+    start = getattr(mon, "_outage_start", None)
+    mon._outage_start = None
+    limit = st.outage_min if st else int(DEFAULTS["notify_outage_min"])
+    if start is not None and limit > 0:
+        minutes = max(1, round((ts - start) / 60))
+        if minutes >= limit:
+            add_alert(conn, "lte_outage", "warn",
+                      f"Výpadek internetu {minutes} min (od {datetime.fromtimestamp(start):%H:%M})",
+                      detail={"start": start, "end": ts, "minutes": minutes}, ts=ts)
+    if st and st.data_daily_mb > 0:
+        from .traffic import _midnight, _sum
+        today = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+        used = _sum(conn, _midnight(ts))["household"]
+        done = conn.execute("SELECT value FROM settings WHERE key='notify_data_alerted'").fetchone()
+        if used >= st.data_daily_mb * 1_000_000 and (not done or done[0] != today):
+            from .traffic import fmt_bytes
+            add_alert(conn, "data_usage", "warn",
+                      f"Dnešní spotřeba dat {fmt_bytes(used)} (hranice {st.data_daily_mb} MB)",
+                      detail={"bytes": used, "limit_mb": st.data_daily_mb}, ts=ts)
+            conn.execute("INSERT INTO settings(key, value) VALUES('notify_data_alerted', ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (today,))

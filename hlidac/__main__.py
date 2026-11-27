@@ -43,6 +43,8 @@ class Services:
         self.dns = DNSSensor(self.cfg, self.recorder)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)
         self.lte = LteMonitor(self.db)
+        from .notify import Notifier
+        self.notifier = Notifier(self.db)
         self._stop = threading.Event()
 
     def start(self) -> None:
@@ -50,6 +52,7 @@ class Services:
         self.dns.start()
         self.discovery.start()
         self.lte.start()
+        self.notifier.start()
         threading.Thread(target=self._maintenance, name="maintenance", daemon=True).start()
 
     def stop(self) -> None:
@@ -57,6 +60,7 @@ class Services:
         self.dns.stop()
         self.discovery.stop()
         self.lte.stop()
+        self.notifier.stop()
         self.recorder.stop()
 
     def _maintenance(self) -> None:

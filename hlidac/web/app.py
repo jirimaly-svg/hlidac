@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, lte, queries, traffic, wifi
+from .. import __version__, lte, notify, queries, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -294,7 +294,72 @@ def create_app(svc) -> FastAPI:
         size_mb = round(Path(db.path).stat().st_size / 1e6, 1) if Path(db.path).exists() else 0
         return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
-                      size_mb=size_mb)
+                      size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier)
+
+    def _back(msg: str):
+        from urllib.parse import quote
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#notify", status_code=303)
+
+    @app.post("/settings/notify")
+    def notify_settings(channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
+                        tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
+                        new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
+                        outage_min: int = Form(3), data_daily_mb: int = Form(0)):
+        old = notify.load_settings(db)
+        channel = channel if channel in ("ntfy", "telegram") else ""
+        if channel == "ntfy" and not (ntfy_url.strip() or old.ntfy_url):
+            ntfy_url = notify.new_ntfy_url()
+        sets = {
+            "notify_channel": channel,
+            "notify_ntfy_url": ntfy_url.strip() or old.ntfy_url,
+            "notify_tg_chat": tg_chat.strip() or old.tg_chat,
+            "notify_detail": "short" if detail == "short" else "full",
+            "notify_new_device": "1" if new_device else "0",
+            "notify_malware": "1" if malware else "0",
+            "notify_domains": "1" if domains else "0",
+            "notify_outage_min": str(max(0, min(outage_min, 1440))),
+            "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
+        }
+        if ntfy_token.strip():
+            sets["notify_ntfy_token"] = ntfy_token.strip()
+        if tg_token.strip():
+            sets["notify_tg_token"] = tg_token.strip()
+        for k, v in sets.items():
+            db.set_setting(k, v)
+        if channel and not old.channel:
+            svc.notifier.mark_current()   # starší upozornění už neposílat
+        return _back("Nastavení upozornění uloženo")
+
+    @app.post("/settings/notify/test")
+    def notify_test():
+        st = notify.load_settings(db)
+        if not st.ready:
+            return _back("Nejdřív vyber a vyplň kanál upozornění")
+        try:
+            notify.send(st, "Hlídač: zkušební upozornění", "Upozornění do mobilu fungují.", "info")
+        except Exception as exc:
+            return _back(f"Zkušební upozornění se nepodařilo odeslat: {exc}")
+        return _back("Zkušební upozornění odesláno – zkontroluj mobil")
+
+    @app.post("/settings/notify/telegram-chat")
+    def notify_tg_chat(tg_token: str = Form("")):
+        token = tg_token.strip() or notify.load_settings(db).tg_token
+        if not token:
+            return _back("Vlož nejdřív token bota")
+        try:
+            chat = notify.telegram_chat_id(token)
+        except Exception as exc:
+            return _back(f"Telegram neodpověděl: {exc}")
+        if not chat:
+            return _back("Chat nenalezen – pošli svému botovi v Telegramu libovolnou zprávu a zkus to znovu")
+        db.set_setting("notify_tg_token", token)
+        db.set_setting("notify_tg_chat", chat)
+        return _back(f"Chat nalezen ({chat})")
+
+    @app.post("/settings/notify/new-topic")
+    def notify_new_topic():
+        db.set_setting("notify_ntfy_url", notify.new_ntfy_url())
+        return _back("Vytvořeno nové téma ntfy – v aplikaci ntfy se přihlas k novému")
 
     def _run_list_update(ids: list[int]):
         list_job["running"] = True

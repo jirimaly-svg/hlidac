@@ -28,6 +28,7 @@
       <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
       <li>stažením seznamů domén níže – <strong>jen když klikneš na tlačítko</strong>.</li>
       <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/connection">Připojení</a>.</li>
+      <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> níže.</li>
     </ul>
     <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
     <h2 style="margin-top:16px">Změna hesla</h2>
@@ -37,6 +38,57 @@
       <button class="btn">Změnit</button>
     </form>
   </div>
+</div>
+
+<div class="panel" style="margin-top:16px" id="notify">
+  <h2>Upozornění do mobilu</h2>
+  <form method="post" action="/settings/notify">
+    <div class="grid g2">
+      <div>
+        <table>
+          <tr><td>Kanál</td><td>
+            <label><input type="radio" name="channel" value="" {% if not ns.channel %}checked{% endif %}> vypnuto</label>&nbsp;
+            <label><input type="radio" name="channel" value="ntfy" {% if ns.channel == 'ntfy' %}checked{% endif %}> ntfy</label>&nbsp;
+            <label><input type="radio" name="channel" value="telegram" {% if ns.channel == 'telegram' %}checked{% endif %}> Telegram</label></td></tr>
+          <tr><td>ntfy téma</td><td>
+            <input name="ntfy_url" value="{{ ns.ntfy_url }}" placeholder="vytvoří se samo po uložení" style="width:100%">
+            <div class="small muted">V aplikaci <strong>ntfy</strong> (Android/iOS, zdarma, bez účtu) dej „+“ a zadej tuhle adresu.
+              Název tématu je náhodný – kdo ho nezná, zprávy neuvidí.</div></td></tr>
+          <tr><td>Telegram</td><td>
+            <input type="password" name="tg_token" placeholder="{{ 'token bota uložen' if ns.tg_token else 'token bota od @BotFather' }}" autocomplete="off" style="width:100%">
+            <input name="tg_chat" value="{{ ns.tg_chat }}" placeholder="chat ID" style="width:100%;margin-top:4px">
+            <div class="small muted">Bota vytvoříš v Telegramu u @BotFather, pošli mu libovolnou zprávu
+              a klikni na „Najít chat ID“.</div></td></tr>
+          <tr><td>Obsah zpráv</td><td>
+            <label><input type="radio" name="detail" value="full" {% if ns.detail != 'short' %}checked{% endif %}> podrobný (zařízení, doména)</label><br>
+            <label><input type="radio" name="detail" value="short" {% if ns.detail == 'short' %}checked{% endif %}> stručný (jen „nové zařízení v síti“, podrobnosti v Hlídači)</label></td></tr>
+        </table>
+      </div>
+      <div>
+        <table>
+          <tr><td colspan="2"><strong>Co posílat</strong></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="new_device" value="1" {% if ns.new_device %}checked{% endif %}> nové zařízení v síti</label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="malware" value="1" {% if ns.malware %}checked{% endif %}> škodlivá doména</label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="domains" value="1" {% if ns.domains %}checked{% endif %}> ostatní nové domény <span class="muted small">(bývá jich hodně)</span></label></td></tr>
+          <tr><td>Výpadek internetu delší než</td><td><input type="number" name="outage_min" min="0" max="1440" value="{{ ns.outage_min }}" style="width:70px"> min <span class="muted small">0 = ne</span></td></tr>
+          <tr><td>Denní spotřeba dat nad</td><td><input type="number" name="data_daily_mb" min="0" value="{{ ns.data_daily_mb }}" style="width:90px"> MB <span class="muted small">0 = ne</span></td></tr>
+        </table>
+        <p class="small muted">Výpadek se ohlásí až po obnovení spojení (během výpadku se zpráva poslat nedá).
+          Výpadky a spotřeba vyžadují zapnuté měření na stránce <a href="/connection">Připojení</a>.
+          Nejvýš {{ 20 }} zpráv za hodinu, víc upozornění najednou přijde jako jedna souhrnná zpráva.</p>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary">Uložit</button>
+      {% if ns.ready %}<button class="btn" formaction="/settings/notify/test">Poslat zkušební upozornění</button>{% endif %}
+      <button class="btn" formaction="/settings/notify/telegram-chat">Najít chat ID (Telegram)</button>
+      {% if ns.ntfy_url %}<button class="btn small" formaction="/settings/notify/new-topic" formnovalidate>Nové téma ntfy</button>{% endif %}
+    </div>
+  </form>
+  <p class="small muted">
+    {% if notifier.last_sent %}Naposledy odesláno {{ notifier.last_sent|ts }}. {% endif %}
+    {% if notifier.last_error %}<span style="color:var(--high)">Chyba: {{ notifier.last_error }} (zkusí se znovu za 5 minut)</span>{% endif %}
+    Zprávy jdou přes server ntfy.sh nebo Telegram; ve stručném režimu neobsahují jména zařízení ani domény.</p>
 </div>
 
 <div class="panel" style="margin-top:16px">
