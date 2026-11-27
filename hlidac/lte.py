@@ -20,6 +20,7 @@ import json
 import io
 import logging
 import math
+import os
 import random
 import re
 import socket
@@ -123,11 +124,15 @@ def ping(host: str, count: int = 10) -> tuple[float | None, int | None, float | 
         cmd = ["ping", "-n", str(count), "-w", "1000", host]
         kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
     else:
-        cmd = ["ping", "-c", str(count), "-i", "0.2", "-W", "1", host]
-        kw = {}
+        cmd = ["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "1", host]
+        # anglický výstup s desetinnou tečkou bez ohledu na jazyk systému
+        kw = {"env": {**os.environ, "LC_ALL": "C"}}
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=count * 3 + 10,
                              errors="ignore", **kw).stdout
+    except FileNotFoundError:
+        log.error("Chybí program ping (na Linuxu: sudo apt install iputils-ping)")
+        return None, None, None
     except (OSError, subprocess.SubprocessError):
         return None, None, None
     vals = parse_ping(out)

@@ -21,7 +21,8 @@ DEFAULT_TOML = """\
 # Konfigurace Hlídače. Po změně aplikaci restartuj.
 
 [dns]
-# Na jaké adrese poslouchá DNS senzor. 0.0.0.0 = všechna rozhraní.
+# Na jaké adrese poslouchá DNS senzor. 0.0.0.0 = všechna rozhraní,
+# "auto" = IP adresa tohoto počítače v místní síti (na Linuxu nutné kvůli systemd-resolved).
 listen = "0.0.0.0"
 port = 53
 # Kam se dotazy přeposílají. Výchozí je router (Archer MR600 = 192.168.1.1),
@@ -81,12 +82,30 @@ class Config:
         return self.home / "hlidac.db"
 
 
+def secure_home(home: Path) -> None:
+    """Na Linuxu/macOS: datový adresář jen pro vlastníka (0700), soubory 0600.
+    Databáze obsahuje heslo k routeru a token Telegramu - Windows verze spoléhá na to,
+    že je v profilu uživatele (%LOCALAPPDATA%), tady to zajistí práva souborů."""
+    if os.name != "posix":
+        return
+    try:
+        if home.stat().st_uid != os.geteuid():
+            return  # cizí adresář (např. root spouští import) - práva neměníme
+        home.chmod(0o700)
+        for f in home.iterdir():
+            if f.is_file() and not f.is_symlink():
+                f.chmod(0o600)
+    except OSError:
+        pass
+
+
 def load_config(home: str | os.PathLike | None = None) -> Config:
     home_path = Path(home or os.environ.get("HLIDAC_HOME", "instance")).resolve()
     home_path.mkdir(parents=True, exist_ok=True)
     toml_path = home_path / "hlidac.toml"
     if not toml_path.exists():
         toml_path.write_text(DEFAULT_TOML, encoding="utf-8")
+    secure_home(home_path)
     data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
 
     dns = data.get("dns", {})

@@ -6,12 +6,16 @@ Odpověď se vrací tak, jak přišla - monitoring nic neblokuje ani nemění.
 """
 from __future__ import annotations
 
+import errno
 import logging
+import sys
+import threading
 import time
 
 from dnslib import DNSRecord, QTYPE, RCODE
 from dnslib.server import BaseResolver, DNSHandler, DNSLogger, DNSServer
 
+from . import netutil
 from .config import Config
 from .store import QueryEvent, Recorder
 
@@ -73,34 +77,109 @@ class _QuietLogger(DNSLogger):
 
 
 class DNSSensor:
+    """Spouští UDP+TCP server. ``listen = "auto"`` znamená IP adresu tohoto počítače v místní
+    síti (rozhraní s výchozí cestou). Na Linuxu tak Hlídač nekoliduje se systemd-resolved,
+    který drží 127.0.0.53:53. Hlídací vlákno server spustí, až síť naběhne (po startu PC),
+    a přesune ho, když počítač dostane jinou IP."""
+
+    WATCH_SECONDS = 30
+
     def __init__(self, cfg: Config, recorder: Recorder):
         self.cfg = cfg
         self.resolver = ForwardingResolver(cfg.dns_upstream, cfg.dns_timeout, recorder)
         self.servers: list[DNSServer] = []
         self.error: str | None = None
+        self.address: str | None = None
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._watch: threading.Thread | None = None
+
+    @property
+    def auto(self) -> bool:
+        return self.cfg.dns_listen.strip().lower() == "auto"
+
+    def wanted_address(self) -> str | None:
+        if not self.auto:
+            return self.cfg.dns_listen
+        ip = netutil.local_ip()
+        return None if ip == "127.0.0.1" else ip  # local_ip() bez sítě vrací 127.0.0.1
 
     def start(self) -> None:
+        self._stop.clear()
+        self.check()
+        if self._watch is None:
+            self._watch = threading.Thread(target=self._watchdog, name="dns-watch", daemon=True)
+            self._watch.start()
+
+    def _watchdog(self) -> None:
+        while not self._stop.wait(self.WATCH_SECONDS):
+            try:
+                self.check()
+            except Exception:
+                log.exception("Kontrola DNS senzoru selhala")
+
+    def check(self) -> None:
+        """Spustí server, pokud neběží, nebo ho přesune na novou IP (listen = "auto")."""
+        with self._lock:
+            if self._stop.is_set():
+                return
+            addr = self.wanted_address()
+            if addr is None:
+                self._close()
+                self.error = "Čekám na připojení k síti (počítač zatím nemá IP adresu v místní síti)."
+                return
+            if self.servers and addr == self.address and self.running:
+                return
+            if self.servers:
+                log.info("DNS senzor: adresa se změnila %s -> %s, přesouvám", self.address, addr)
+            self._close()
+            self._open(addr)
+
+    def _open(self, addr: str) -> None:
         logger = _QuietLogger()
         try:
             for tcp in (False, True):
-                srv = DNSServer(self.resolver, address=self.cfg.dns_listen, port=self.cfg.dns_port,
-                                tcp=tcp, logger=logger)
+                srv = DNSServer(self.resolver, address=addr, port=self.cfg.dns_port, tcp=tcp, logger=logger)
                 srv.start_thread()
                 self.servers.append(srv)
+            self.address = addr
+            self.error = None
             log.info("DNS senzor poslouchá na %s:%s (upstream %s)",
-                     self.cfg.dns_listen, self.cfg.dns_port, ", ".join(self.cfg.dns_upstream))
+                     addr, self.cfg.dns_port, ", ".join(self.cfg.dns_upstream))
         except OSError as exc:
-            self.error = (f"Nelze otevřít port {self.cfg.dns_port}: {exc}. "
-                          "Běží aplikace jako správce? Neobsazuje port jiný program?")
+            self._close()
+            self.error = f"Nelze otevřít port {self.cfg.dns_port} na {addr}: {exc}. " + _bind_hint(exc)
             log.error(self.error)
 
-    def stop(self) -> None:
+    def _close(self) -> None:
         for srv in self.servers:
             try:
                 srv.stop()
+                srv.server.server_close()
             except Exception:
                 pass
+        self.servers = []
+        self.address = None
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self._lock:
+            self._close()
 
     @property
     def running(self) -> bool:
         return bool(self.servers) and all(s.isAlive() for s in self.servers)
+
+
+def _bind_hint(exc: OSError) -> str:
+    if sys.platform.startswith("win"):
+        return "Běží aplikace jako správce? Neobsazuje port jiný program?"
+    if exc.errno == errno.EACCES:
+        return ("Na Linuxu smí port pod 1024 otevřít jen služba s oprávněním CAP_NET_BIND_SERVICE - "
+                "spouštěj Hlídač jako službu (sudo systemctl start hlidac), ne ručně.")
+    if exc.errno == errno.EADDRINUSE:
+        return ("Port drží jiný program (zjistíš: sudo ss -lunp 'sport = :53'). Na Linuxu je to často "
+                "systemd-resolved, pokud je v hlidac.toml listen = \"0.0.0.0\" - nastav listen = \"auto\".")
+    if exc.errno == errno.EADDRNOTAVAIL:
+        return "Tento počítač takovou IP adresu nemá - v hlidac.toml nastav listen = \"auto\"."
+    return ""
