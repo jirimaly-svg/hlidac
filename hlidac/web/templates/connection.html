@@ -25,6 +25,43 @@
 <div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.last_error }}</div>
 {% endif %}
 
+{% if u.counting_since %}
+<div class="panel" style="margin-bottom:16px">
+  <h2>Spotřeba dat <span class="muted small">podle routeru · počítá se od {{ u.counting_since|ts('%d.%m.%Y %H:%M') }}</span></h2>
+  <div class="grid g4">
+    {% for label, x in [('Dnes', u.today), ('Posledních 7 dní', u.week), ('Posledních 30 dní', u.month)] %}
+    <div class="stat"><div class="v">{{ x.total|bytes }}</div>
+      <div class="l">{{ label }}{% if x.own %} · z toho testy rychlosti {{ x.own|bytes }}{% endif %}</div></div>
+    {% endfor %}
+    <div class="stat"><div class="v">{{ u.last.rx_speed|rate if u.last else '—' }}</div>
+      <div class="l">stahování teď · odesílání {{ u.last.tx_speed|rate if u.last else '—' }}</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div><div class="chart-box"><canvas id="traffic-daily"></canvas></div></div>
+    <div>
+      {% if u_devices %}
+      <table>
+        <tr><th>Zařízení (7 dní)</th><th class="num">Celkem</th><th class="num">Rx</th><th class="num">Tx</th></tr>
+        {% for d in u_devices %}
+        <tr><td>{% if d.device_id %}<a href="/devices/{{ d.device_id }}">{{ d|label if d.name or d.hostname or d.vendor or d.ip else d.mac }}</a>{% else %}<span class="mono small">{{ d.mac }}</span>{% endif %}</td>
+          <td class="num">{{ d.total|bytes }}</td><td class="num muted">{{ d.rx|bytes }}</td><td class="num muted">{{ d.tx|bytes }}</td></tr>
+        {% endfor %}
+      </table>
+      {% if u_now %}<p class="small"><strong>Teď zatěžuje linku:</strong>
+        {% for d in u_now %}{{ d.name or d.hostname or d.vendor or d.mac }} {{ d.bps|rate }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      <p class="small muted">Rx a Tx jsou směry tak, jak je počítá router; přiřazení ke stahování/odesílání se ověří z dat.</p>
+      {% elif not u.has_devices %}
+      <div class="empty">Spotřeba podle zařízení: zapni v routeru statistiky provozu
+        (Advanced → System Tools → Traffic Monitor).</div>
+      {% else %}<div class="empty">Zatím žádný provoz zařízení.</div>{% endif %}
+    </div>
+  </div>
+  <p class="small muted">Když Hlídač neběží, spotřeba za tu dobu se připíše k prvnímu měření po spuštění.
+    Testy rychlosti Hlídače se ukazují zvlášť, aby nezkreslovaly spotřebu domácnosti.</p>
+</div>
+<script>drawTrafficDaily(30);</script>
+{% endif %}
+
 {% if s.count %}
 <div class="grid g4">
   <div class="panel stat"><div class="v">{{ s.ok_pct|num(0) }} %</div><div class="l">měření v pořádku (verdikt OK){% if s.verdicts['BEZ SÍTĚ'] %} · bez {{ s.verdicts['BEZ SÍTĚ'] }} měření mimo síť{% endif %}</div></div>

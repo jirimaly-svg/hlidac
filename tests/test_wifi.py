@@ -99,7 +99,8 @@ def test_measure_reads_clients_in_same_login(svc, monkeypatch):
 
         def read(self, with_clients=False):
             logins.append(with_clients)
-            return -92, -11, 6.0, wifi.parse_clients(HOSTS, ASSOC, WLANS)
+            return {"rsrp": -92, "rsrq": -11, "snr": 6.0, "lte_total": None, "rx_speed": None, "tx_speed": None,
+                    "clients": wifi.parse_clients(HOSTS, ASSOC, WLANS), "stats": None}
     svc.db.set_setting("lte_router_password", "x")
     st = lte.load_settings(svc.db)
     st.speedtest_minutes = 0

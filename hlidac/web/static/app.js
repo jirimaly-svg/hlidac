@@ -177,3 +177,30 @@ async function drawLte(hours) {
     }
   }
 }
+
+// Spotřeba dat po dnech: domácnost + testy rychlosti Hlídače (MB)
+async function drawTrafficDaily(days) {
+  const el = document.getElementById("traffic-daily");
+  if (!el || !window.Chart) return;
+  const res = await fetch("/api/traffic/daily?days=" + days);
+  if (!res.ok) return;
+  const data = await res.json();
+  const mb = (b) => Math.round((b / 1e6) * 10) / 10;
+  new Chart(el, {
+    type: "bar",
+    data: {
+      labels: data.map((d) => { const [y, m, dd] = d.date.split("-"); return `${+dd}.${+m}.`; }),
+      datasets: [
+        { label: "Domácnost (MB)", data: data.map((d) => mb(d.household)), backgroundColor: "#2563eb", stack: "s" },
+        { label: "Testy rychlosti (MB)", data: data.map((d) => mb(d.own)), backgroundColor: "#94a3b8", stack: "s" },
+      ],
+    },
+    options: {
+      maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
+      scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 15 } },
+                y: { stacked: true, beginAtZero: true, title: { display: true, text: "MB" } } },
+    },
+  });
+}

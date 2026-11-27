@@ -50,6 +50,7 @@
       <div class="row" style="margin-top:10px"><button class="btn primary">Uložit</button></div>
     </form>
     {% if d.hostname %}<p class="small muted">Jméno zjištěné ze sítě: <span class="mono">{{ d.hostname }}</span></p>{% endif %}
+    {% if usage %}<p class="small muted">Spotřeba dat: 24 h {{ usage.day.total|bytes }} · 7 dní {{ usage.week.total|bytes }} · 30 dní {{ usage.month.total|bytes }}</p>{% endif %}
     {% if rc %}<p class="small muted">Router: <span class="dot {{ 'on' if rc.online else 'off' }}"></span>{{ CONN_LABELS.get(rc.conn, rc.conn) }} ·
       {% if rc.online %}připojeno od {{ rc.since|ts }}{% else %}naposledy {{ rc.last_seen|ts }}{% endif %}</p>
     {% if wifi_events %}<p class="small muted">Připojení: {% for e in wifi_events[:8] %}{{ EVENT_LABELS.get(e.event, e.event) }} {{ e.ts|ts('%d.%m. %H:%M') }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}

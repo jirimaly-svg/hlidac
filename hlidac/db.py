@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -152,6 +152,35 @@ CREATE TABLE IF NOT EXISTS wifi_events (       -- historie připojení/odpojení
 );
 CREATE INDEX IF NOT EXISTS idx_wifi_events_ts ON wifi_events(ts);
 CREATE INDEX IF NOT EXISTS idx_wifi_events_dev ON wifi_events(device_id, ts);
+
+CREATE TABLE IF NOT EXISTS lte_traffic (       -- počítadlo dat LTE z routeru (každé měření)
+    ts          INTEGER PRIMARY KEY,
+    total_bytes INTEGER NOT NULL,             -- stav počítadla routeru
+    delta_bytes INTEGER,                      -- přírůstek od předchozího měření
+    span        INTEGER,                      -- za kolik sekund (dlouhý = Hlídač neběžel)
+    rx_speed    INTEGER,                      -- okamžitá rychlost stahování (B/s)
+    tx_speed    INTEGER,                      -- okamžitá rychlost odesílání (B/s)
+    own_bytes   INTEGER NOT NULL DEFAULT 0    -- z toho vlastní testy rychlosti Hlídače
+);
+
+CREATE TABLE IF NOT EXISTS traffic_counters (  -- poslední stav počítadel zařízení v routeru
+    mac      TEXT PRIMARY KEY,
+    rx_total INTEGER NOT NULL,
+    tx_total INTEGER NOT NULL,
+    ts       INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS device_traffic (    -- přírůstky provozu zařízení (jen když nějaký byl)
+    id        INTEGER PRIMARY KEY,
+    ts        INTEGER NOT NULL,
+    mac       TEXT NOT NULL,
+    device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+    rx_bytes  INTEGER NOT NULL,               -- Rx/Tx tak, jak je hlásí router
+    tx_bytes  INTEGER NOT NULL,
+    span      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_device_traffic_ts ON device_traffic(ts);
+CREATE INDEX IF NOT EXISTS idx_device_traffic_dev ON device_traffic(device_id, ts);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
