@@ -34,8 +34,8 @@ DEFAULTS = {
     "notify_new_device": "1",
     "notify_malware": "1",
     "notify_domains": "0",             # ostatní nové domény (bývá jich hodně)
-    "notify_router": "1",
-    "notify_sms": "1",                 # přeposílat SMS z routeru              # změny nastavení routeru (zabezpečení Wi-Fi, vzdálená správa...)
+    "notify_router": "1",              # změny nastavení routeru (zabezpečení Wi-Fi, vzdálená správa...)
+    "notify_sms": "1",                 # přeposílat SMS z routeru
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
 }
@@ -234,31 +234,35 @@ class Notifier:
         todo = [a for a in todo if a["type"] != "sms"]
         self._sent = [t for t in self._sent if t > time.time() - 3600]
         sent = 0
+        # id upozornění odeslaných při předchozím (přerušeném) pokusu - po chybě se neposílají znovu
+        done = set(json.loads(self.db.get_setting("notify_sms_sent") or "[]"))
         try:
-            done = set(json.loads(self.db.get_setting("notify_sms_sent") or "[]"))
             try:
                 for a in sms_todo:
-                    if a["id"] in done:       # už odesláno při předchozím (přerušeném) pokusu
+                    if a["id"] in done:
                         continue
                     title, msg = format_alert(a, st)
                     self._send(st, title, msg, "info")
                     done.add(a["id"])
                     sent += 1
+                todo = [a for a in todo if a["id"] not in done]
+                if len(todo) > BATCH_SUMMARY:
+                    lines = [format_alert(a, st)[1].split("\n")[0] for a in todo[:10]]
+                    more = f"\n… a dalších {len(todo) - 10}" if len(todo) > 10 else ""
+                    sev = "high" if any(a["severity"] == "high" for a in todo) else "warn"
+                    self._send(st, f"Hlídač: {len(todo)} upozornění", "\n".join(lines) + more, sev)
+                    done.update(a["id"] for a in todo)
+                    sent += 1
+                else:
+                    for a in todo:
+                        if len(self._sent) >= MAX_PER_HOUR and a["severity"] != "high":
+                            continue  # limit za hodinu (škodlivé jdou vždy); upozornění zůstanou v Hlídači
+                        title, msg = format_alert(a, st)
+                        self._send(st, title, msg, a["severity"])
+                        done.add(a["id"])
+                        sent += 1
             finally:
                 self.db.set_setting("notify_sms_sent", json.dumps(sorted(done)[-200:]))
-            if len(todo) > BATCH_SUMMARY:
-                lines = [format_alert(a, st)[1].split("\n")[0] for a in todo[:10]]
-                more = f"\n… a dalších {len(todo) - 10}" if len(todo) > 10 else ""
-                sev = "high" if any(a["severity"] == "high" for a in todo) else "warn"
-                self._send(st, f"Hlídač: {len(todo)} upozornění", "\n".join(lines) + more, sev)
-                sent = 1
-            else:
-                for a in todo:
-                    if len(self._sent) >= MAX_PER_HOUR and a["severity"] != "high":
-                        continue  # limit za hodinu (škodlivé jdou vždy); upozornění zůstanou v Hlídači
-                    title, msg = format_alert(a, st)
-                    self._send(st, title, msg, a["severity"])
-                    sent += 1
         except Exception as exc:
             self.last_error = f"{datetime.now():%d.%m. %H:%M}: {exc}"
             self._retry_after = time.time() + 300   # zkusíme znovu za 5 minut, nic se neztratí

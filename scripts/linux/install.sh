@@ -1,0 +1,338 @@
+#!/usr/bin/env bash
+# Instalace / aktualizace Hlídače na Linux Mint 22 / Ubuntu 24.04 (stále zapnuté PC v domácí síti).
+#
+#   Ze staženého repozitáře:   sudo bash scripts/linux/install.sh
+#   Jedním příkazem z GitHubu: curl -fsSL https://raw.githubusercontent.com/jirimaly-svg/hlidac/main/scripts/linux/install.sh | sudo bash
+#
+# Opakované spuštění = aktualizace (data v /var/lib/hlidac zůstanou).
+# Co skript udělá:
+#   - doinstaluje přes apt python3-venv, iproute2, iputils-ping (jen chybějící balíky),
+#   - vytvoří systémového uživatele "hlidac" (služba neběží pod rootem),
+#   - aplikaci nainstaluje do /opt/hlidac (vlastní Python venv), data do /var/lib/hlidac,
+#   - vytvoří a spustí službu systemd "hlidac" (start po zapnutí PC, restart po pádu),
+#   - DNS senzor poslouchá jen na IP adrese PC v místní síti (listen = "auto"), takže
+#     nekoliduje se systemd-resolved (127.0.0.53:53) a internet tohoto PC zůstane beze změny,
+#   - systemd-resolved dostane záložní DNS = router (/etc/systemd/resolved.conf.d/hlidac.conf),
+#     aby PC mělo internet, i když Hlídač zrovna neběží,
+#   - je-li nainstalovaný firewall ufw, povolí porty 53 (DNS) a 8080 (web) jen z místní sítě.
+# Odinstalace: sudo bash /opt/hlidac/uninstall.sh   (data ponechá; --purge smaže i data)
+set -euo pipefail
+umask 022
+
+APP_DIR=/opt/hlidac
+VENV=$APP_DIR/venv
+DATA_DIR=/var/lib/hlidac
+SVC_USER=hlidac
+UNIT_FILE=/etc/systemd/system/hlidac.service
+RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
+IMPORT_CMD=/usr/local/bin/hlidac-import
+DESKTOP_FILE=/usr/share/applications/hlidac.desktop
+SRC_URL=${HLIDAC_SRC_URL:-https://codeload.github.com/jirimaly-svg/hlidac/tar.gz/refs/heads/main}
+
+if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; N=$'\e[0m'; else B=''; G=''; Y=''; R=''; C=''; N=''; fi
+step() { printf '\n%s==> %s%s\n' "$C$B" "$*" "$N"; }
+ok()   { printf '%s    %s%s\n' "$G" "$*" "$N"; }
+warn() { printf '%s    POZOR: %s%s\n' "$Y" "$*" "$N"; }
+die()  { printf '\n%sCHYBA: %s%s\n' "$R$B" "$*" "$N" >&2; exit 1; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# ---------------------------------------------------------------- 0) kontroly
+[ "$(id -u)" -eq 0 ] || die "Instalace potřebuje práva správce. Spusť ji takto:  sudo bash scripts/linux/install.sh"
+command -v apt-get >/dev/null || die "Tento skript je pro Linux Mint / Ubuntu (chybí apt-get)."
+command -v systemctl >/dev/null || die "Chybí systemd (systemctl) – tento skript je pro Linux Mint / Ubuntu."
+if [ -r /etc/os-release ]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    case " ${ID:-} ${ID_LIKE:-} " in
+        *" ubuntu "*|*" debian "*|*" linuxmint "*) ;;
+        *) warn "Systém ${PRETTY_NAME:-?} není Mint/Ubuntu – zkouším pokračovat." ;;
+    esac
+fi
+HAVE_SYSTEMD=0
+[ -d /run/systemd/system ] && HAVE_SYSTEMD=1
+
+printf '%sHlídač – instalace / aktualizace pro Linux%s\n' "$B" "$N"
+
+# ---------------------------------------------------------------- 1) zdrojové soubory
+step "Zdrojové soubory"
+SCRIPT_PATH=${BASH_SOURCE[0]:-}
+SRC=""
+if [ -n "$SCRIPT_PATH" ] && [ -f "$SCRIPT_PATH" ]; then
+    CAND=$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)
+    [ -f "$CAND/pyproject.toml" ] && [ -d "$CAND/hlidac" ] && SRC=$CAND
+fi
+if [ -z "$SRC" ]; then
+    command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl; }
+    ok "Stahuji aktuální verzi z GitHubu…"
+    curl -fsSL "$SRC_URL" -o "$TMP/hlidac.tar.gz" || die "Stažení z GitHubu selhalo – je PC připojené k internetu?"
+    mkdir -p "$TMP/dl"
+    tar -xzf "$TMP/hlidac.tar.gz" -C "$TMP/dl" --strip-components=1
+    SRC=$TMP/dl
+    [ -f "$SRC/pyproject.toml" ] || die "Stažený archiv neobsahuje Hlídač."
+fi
+ok "Zdroj: $SRC"
+
+# ---------------------------------------------------------------- 2) balíky systému
+step "Systémové balíky"
+PKGS=(python3 python3-venv iproute2 iputils-ping ca-certificates)
+MISSING=()
+for p in "${PKGS[@]}"; do
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || MISSING+=("$p")
+done
+if [ ${#MISSING[@]} -gt 0 ]; then
+    ok "Instaluji: ${MISSING[*]}"
+    apt-get update -qq || warn "apt-get update hlásí chybu, zkouším pokračovat"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING[@]}" >/dev/null \
+        || die "Instalace balíků selhala (${MISSING[*]}). Zkus: sudo apt update && sudo apt install ${MISSING[*]}"
+fi
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
+    || die "Hlídač potřebuje Python 3.11 nebo novější (máš $(python3 --version 2>&1))."
+ok "$(python3 --version), balíky v pořádku"
+
+# ---------------------------------------------------------------- 3) uživatel služby
+step "Uživatel služby"
+if id -u "$SVC_USER" >/dev/null 2>&1; then
+    ok "Uživatel '$SVC_USER' už existuje"
+else
+    useradd --system --user-group --home-dir "$DATA_DIR" --no-create-home \
+        --shell /usr/sbin/nologin --comment "Hlidac - monitor domaci site" "$SVC_USER"
+    ok "Vytvořen systémový uživatel '$SVC_USER' (nemá heslo ani přihlášení)"
+fi
+
+# ---------------------------------------------------------------- 4) aplikace do /opt/hlidac
+step "Aplikace do $APP_DIR"
+WAS_RUNNING=0
+if [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet hlidac 2>/dev/null; then
+    WAS_RUNNING=1
+    ok "Zastavuji běžící Hlídač (aktualizace) – DNS v síti na chvíli vypadne"
+    systemctl stop hlidac
+fi
+mkdir -p "$APP_DIR"
+if [ -x "$VENV/bin/python" ] && ! "$VENV/bin/python" -c 'import sys' >/dev/null 2>&1; then
+    warn "Staré virtuální prostředí nefunguje (nový Python po aktualizaci systému?) – vytvářím znovu"
+    rm -rf "$VENV"
+fi
+[ -x "$VENV/bin/python" ] || python3 -m venv "$VENV" || die "Nejde vytvořit Python venv (chybí python3-venv?)"
+# build v dočasné kopii, ať v adresáři se staženým repem nevznikají soubory roota
+mkdir -p "$TMP/build"
+cp -a "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/hlidac" "$TMP/build/"
+[ -f "$SRC/LICENSE" ] && cp -a "$SRC/LICENSE" "$TMP/build/"
+find "$TMP/build" -name '__pycache__' -prune -exec rm -rf {} +
+PIP=("$VENV/bin/python" -m pip --disable-pip-version-check --no-input --quiet)
+ok "Instaluji závislosti (poprvé stahuje cca 30 MB, chvíli to trvá)…"
+"${PIP[@]}" install --upgrade "$TMP/build" || die "pip install selhal – je PC připojené k internetu?"
+"${PIP[@]}" install --force-reinstall --no-deps "$TMP/build" || die "pip install Hlídače selhal"
+install -m 0755 "$SRC/scripts/linux/uninstall.sh" "$APP_DIR/uninstall.sh"
+VERSION=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.__version__)')
+ok "Hlídač $VERSION nainstalován ($VENV)"
+
+# ---------------------------------------------------------------- 5) síť (IP, brána, rozsah)
+DEF_IF=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
+GATEWAY=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1); exit}}')
+LAN_CIDR=""
+[ -n "$DEF_IF" ] && LAN_CIDR=$(ip -4 -o addr show dev "$DEF_IF" scope global 2>/dev/null | awk '{print $4; exit}')
+LAN_IP=${LAN_CIDR%%/*}
+LAN_NET=""
+[ -n "$LAN_CIDR" ] && LAN_NET=$(python3 -c 'import ipaddress,sys; print(ipaddress.ip_interface(sys.argv[1]).network)' "$LAN_CIDR")
+UPSTREAM=${GATEWAY:-192.168.1.1}
+
+# ---------------------------------------------------------------- 6) data a konfigurace
+step "Data v $DATA_DIR"
+install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR"
+TOML=$DATA_DIR/hlidac.toml
+if [ ! -f "$TOML" ]; then
+    "$VENV/bin/python" - "$TOML" "$UPSTREAM" <<'PY'
+import sys
+from hlidac.config import DEFAULT_TOML as t
+path, upstream = sys.argv[1], sys.argv[2]
+for old, new in (('listen = "0.0.0.0"', 'listen = "auto"'),
+                 ('host = "127.0.0.1"', 'host = "0.0.0.0"'),
+                 ('upstream = ["192.168.1.1"]', f'upstream = ["{upstream}"]')):
+    assert old in t, old
+    t = t.replace(old, new)
+t = t.replace("# 127.0.0.1 = GUI jen z tohoto počítače.",
+              "# Linux: 0.0.0.0 = GUI i z ostatních zařízení v síti (firewall ho pouští jen z místní sítě).\n"
+              "# 127.0.0.1 = GUI jen z tohoto počítače.")
+open(path, "w", encoding="utf-8").write(t)
+PY
+    ok "Vytvořena konfigurace $TOML (DNS na IP v místní síti, upstream $UPSTREAM, web z celé sítě)"
+else
+    if grep -Eq '^[[:space:]]*listen[[:space:]]*=[[:space:]]*"0\.0\.0\.0"' "$TOML"; then
+        sed -i -E 's/^([[:space:]]*listen[[:space:]]*=[[:space:]]*)"0\.0\.0\.0"/\1"auto"/' "$TOML"
+        ok "V konfiguraci změněno listen = \"0.0.0.0\" na \"auto\" (kvůli systemd-resolved)"
+    fi
+    ok "Konfigurace zůstává: $TOML"
+fi
+chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
+chmod 0700 "$DATA_DIR"
+find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
+read -r WEB_PORT DNS_PORT < <(HLIDAC_HOME=$DATA_DIR "$VENV/bin/python" -c \
+    'from hlidac.config import load_config as l; c = l(); print(c.web_port, c.dns_port)')
+ok "Web na portu $WEB_PORT, DNS na portu $DNS_PORT"
+
+# ---------------------------------------------------------------- 7) příkaz hlidac-import a zástupce
+cat > "$IMPORT_CMD" <<IMP
+#!/bin/bash
+# Import lte_log.csv (ze skriptu lte_monitor.py) do Hlídače:  sudo hlidac-import /cesta/k/lte_log.csv
+set -e
+if [ "\$(id -u)" -ne 0 ]; then exec sudo "\$0" "\$@"; fi
+if [ \$# -ne 1 ] || [ ! -f "\$1" ]; then
+    echo "Použití: sudo hlidac-import /cesta/k/lte_log.csv" >&2; exit 1
+fi
+cd /
+# soubor čte root (může být v domovské složce), do databáze zapisuje uživatel $SVC_USER
+runuser -u $SVC_USER -- env HLIDAC_HOME=$DATA_DIR $VENV/bin/hlidac-import - < "\$1"
+IMP
+chmod 0755 "$IMPORT_CMD"
+cat > "$DESKTOP_FILE" <<DSK
+[Desktop Entry]
+Type=Application
+Name=Hlídač
+Comment=Monitor domácí sítě (otevře přehled v prohlížeči)
+Exec=xdg-open http://localhost:$WEB_PORT
+Icon=network-workgroup
+Terminal=false
+Categories=Network;System;
+DSK
+chmod 0644 "$DESKTOP_FILE"
+ok "Příkaz 'sudo hlidac-import soubor.csv' a zástupce Hlídač v nabídce aplikací"
+
+# ---------------------------------------------------------------- 8) služba systemd
+step "Služba systemd"
+cat > "$UNIT_FILE" <<UNIT
+# Vytvořeno instalačním skriptem Hlídače (scripts/linux/install.sh) – při aktualizaci se přepíše.
+[Unit]
+Description=Hlídač – monitor domácí sítě (DNS senzor a webové rozhraní)
+Documentation=https://github.com/jirimaly-svg/hlidac
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=$SVC_USER
+Group=$SVC_USER
+Environment=HLIDAC_HOME=$DATA_DIR
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=$DATA_DIR
+ExecStart=$VENV/bin/python -m hlidac --home $DATA_DIR
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+UMask=0077
+
+# Port 53 bez roota; CAP_NET_RAW jen pro ping (měření LTE)
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
+
+# Zabezpečení: zápis jen do $DATA_DIR, žádné nové privilegia, oddělený /tmp
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$DATA_DIR
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+chmod 0644 "$UNIT_FILE"
+ok "Služba: $UNIT_FILE"
+
+# ---------------------------------------------------------------- 9) systemd-resolved: záložní DNS pro toto PC
+step "DNS tohoto počítače (systemd-resolved)"
+if [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet systemd-resolved; then
+    mkdir -p "$(dirname "$RESOLVED_DROPIN")"
+    NEW_DROPIN="# Hlídač: router jako záložní DNS tohoto PC, aby mělo internet i když Hlídač neběží.
+# Stub listener 127.0.0.53 zůstává zapnutý (Hlídač poslouchá jen na IP v místní síti).
+# Vrácení: smaž tento soubor a spusť  sudo systemctl restart systemd-resolved
+[Resolve]
+DNS=$UPSTREAM"
+    if [ ! -f "$RESOLVED_DROPIN" ] || [ "$(cat "$RESOLVED_DROPIN")" != "$NEW_DROPIN" ]; then
+        printf '%s\n' "$NEW_DROPIN" > "$RESOLVED_DROPIN"
+        systemctl restart systemd-resolved
+    fi
+    ok "systemd-resolved zůstává (127.0.0.53), záložní DNS = $UPSTREAM"
+else
+    ok "systemd-resolved neběží – nic neměním"
+fi
+
+# ---------------------------------------------------------------- 10) firewall
+step "Firewall"
+if command -v ufw >/dev/null; then
+    if [ -n "$LAN_NET" ]; then
+        for rule in "$DNS_PORT/udp:Hlidac DNS" "$DNS_PORT/tcp:Hlidac DNS" "$WEB_PORT/tcp:Hlidac web"; do
+            port=${rule%%/*}; rest=${rule#*/}; proto=${rest%%:*}; comment=${rest#*:}
+            ufw allow from "$LAN_NET" to any port "$port" proto "$proto" comment "$comment" >/dev/null
+        done
+        if LC_ALL=C ufw status | grep -q "Status: active"; then
+            ok "ufw je zapnutý: povoleno DNS ($DNS_PORT) a web ($WEB_PORT) jen z $LAN_NET"
+        else
+            ok "ufw je vypnutý; pravidla (jen z $LAN_NET) jsou připravena pro případ, že ho zapneš"
+        fi
+    else
+        warn "Nepodařilo se zjistit místní síť – pravidla firewallu nepřidána"
+    fi
+else
+    ok "Firewall ufw není nainstalovaný – nic nenastavuji"
+fi
+
+# ---------------------------------------------------------------- 11) kontrola portu 53 a spuštění
+step "Spuštění"
+if command -v ss >/dev/null && [ -n "$LAN_IP" ]; then
+    BUSY=$(ss -H -lnu "sport = :$DNS_PORT" 2>/dev/null | awk '{print $4}' \
+        | grep -Ev '^(127\.0\.0\.53|127\.0\.0\.54)%?[^:]*:' | grep -E "^(0\.0\.0\.0|\*|\[::\]|$LAN_IP)[:%]" || true)
+    [ -n "$BUSY" ] && warn "Port $DNS_PORT už drží jiný program ($BUSY) – DNS senzor se nespustí. Zjistíš: sudo ss -lunp 'sport = :$DNS_PORT'"
+fi
+SVC_OK=0
+if [ "$HAVE_SYSTEMD" = 1 ]; then
+    systemctl daemon-reload
+    systemctl enable hlidac >/dev/null 2>&1
+    systemctl restart hlidac
+    for _ in $(seq 1 30); do
+        if python3 - "$WEB_PORT" <<'PY' 2>/dev/null
+import sys, urllib.request
+urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/login", timeout=2)
+PY
+        then SVC_OK=1; break; fi
+        systemctl is-active --quiet hlidac || break
+        sleep 1
+    done
+    if [ "$SVC_OK" = 1 ]; then
+        ok "Služba hlidac běží a spouští se sama po zapnutí PC"
+    else
+        warn "Služba se nerozběhla. Posledních 30 řádků logu:"
+        journalctl -u hlidac -n 30 --no-pager || true
+        die "Hlídač neběží – pošli výpis výše. Stav: systemctl status hlidac"
+    fi
+else
+    warn "systemd tu neběží (kontejner?) – službu nespouštím. Ručně: sudo -u $SVC_USER HLIDAC_HOME=$DATA_DIR $VENV/bin/python -m hlidac"
+fi
+[ "$WAS_RUNNING" = 1 ] && [ "$SVC_OK" = 1 ] && ok "Aktualizace hotová, DNS zase běží"
+
+# ---------------------------------------------------------------- 12) shrnutí
+SHOW_IP=${LAN_IP:-"(nezjištěno – příkaz: ip -4 addr)"}
+printf '\n%s%s==================== Hotovo ====================%s\n' "$G" "$B" "$N"
+printf '  IP adresa tohoto PC:  %s%s%s\n' "$B" "$SHOW_IP" "$N"
+printf '  Web Hlídače:          %shttp://%s:%s%s   (na tomto PC i http://localhost:%s)\n' "$B" "${LAN_IP:-localhost}" "$WEB_PORT" "$N" "$WEB_PORT"
+printf '  DNS server pro síť:   %s%s%s  (tuto adresu zadej v routeru / na zařízení jako DNS)\n' "$B" "$SHOW_IP" "$N"
+printf '  Data:                 %s\n' "$DATA_DIR"
+printf '\n  Další kroky:\n'
+printf '   1. Otevři web a hned si nastav heslo (do té doby by ho mohl nastavit kdokoli v síti).\n'
+printf '   2. V routeru zarezervuj tomuto PC pevnou IP %s (viz README, Varianta B).\n' "$SHOW_IP"
+printf '   3. Stav služby: systemctl status hlidac    Log: journalctl -u hlidac -f\n'
+printf '   4. Aktualizace: spusť tento instalační příkaz znovu.  Odinstalace: sudo bash %s/uninstall.sh\n' "$APP_DIR"

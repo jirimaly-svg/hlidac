@@ -29,6 +29,7 @@ dev = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]
 hlidac = "hlidac.__main__:main"
+hlidac-import = "hlidac.import_lte:main"
 
 [tool.setuptools.packages.find]
 include = ["hlidac*"]

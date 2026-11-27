@@ -13,8 +13,12 @@
       <tr><td>DNS senzor</td><td><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>{{ 'běží' if dns_ok else 'neběží' }} na portu {{ cfg.dns_port }}</td></tr>
       <tr><td>Přeposílá na</td><td class="mono">{{ cfg.dns_upstream|join(', ') }}</td></tr>
       <tr><td>Zpracováno dotazů</td><td>{{ rec.processed }}{% if rec.dropped %} <span style="color:var(--high)">(zahozeno {{ rec.dropped }})</span>{% endif %}</td></tr>
+      {% if disc.enabled %}
       <tr><td>Sken sítě</td><td>{{ disc.subnet or '—' }} · {{ disc.last_count }} zařízení · {{ disc.last_scan|ago }}
         <form class="inline" method="post" action="/settings/scan"><button class="btn small">Skenovat teď</button></form></td></tr>
+      {% else %}
+      <tr><td>Sken sítě</td><td class="muted">vypnutý{% if trial %} (zkušební verze neposílá nic do okolní sítě){% endif %}</td></tr>
+      {% endif %}
       {% if disc.error %}<tr><td>Chyba skenu</td><td style="color:var(--high)">{{ disc.error }}</td></tr>{% endif %}
       <tr><td>Databáze</td><td>{{ size_mb }} MB · {{ db_stats.queries }} dotazů · {{ db_stats.domains }} domén · uchovává {{ cfg.retention_days }} dní</td></tr>
       <tr><td>Doba učení</td><td>{{ cfg.learning_days }} dní (pak upozorňuje na nové domény)</td></tr>
@@ -62,6 +66,8 @@
 
 <div class="panel" style="margin-top:16px" id="notify">
   <h2>Upozornění do mobilu</h2>
+  {% if trial %}<div class="alert-banner small"><strong>Zkušební verze:</strong> upozornění jsou vypnutá a po každém spuštění
+    se vypnou znovu, aby do mobilu nechodily zprávy dvakrát (SMS už přeposílá <span class="mono">lte_monitor.py</span>).</div>{% endif %}
   <form method="post" action="/settings/notify">
     <div class="grid g2">
       <div>
