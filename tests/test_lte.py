@@ -39,6 +39,8 @@ def test_verdict_and_grades():
     assert lte.verdict(10, 50, 3.0, 0) == "POMALÉ"
     assert lte.verdict(10, 50, None, 40) == "POMALÉ"
     assert lte.verdict(10, None, None, 100) == "VÝPADEK"
+    assert lte.verdict(6, 57, None, 0, 117.4) == "ZHORŠENÉ"    # skutečné měření z 27. 11.
+    assert lte.verdict(9.8, 65, 8.14, 0, 37.8) == "OK"
     assert lte.grade("rsrp", -85) == "dobrý"
     assert lte.grade("snr", -3) == "špatný"
     assert lte.grade("loss_pct", 0) == "výborná"

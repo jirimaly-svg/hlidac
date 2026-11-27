@@ -75,7 +75,7 @@
           <td class="num">{{ n }}</td><td class="num muted">{{ (100 * n / s.count)|round(1) }} %</td></tr>
       {% endfor %}
     </table>
-    <p class="small muted">ZHORŠENÉ: odezva nad 100 ms, SNR pod 0 nebo ztráta nad 10 %.
+    <p class="small muted">ZHORŠENÉ: odezva nad 100 ms, SNR pod 0, ztráta nad 10 % nebo kolísání (jitter) nad 50 ms.
       POMALÉ: odezva nad 300 ms, rychlost pod 5 Mbit/s nebo ztráta nad 30 %.
       BEZ SÍTĚ: neodpovídal ani router (počítač odpojený od Wi-Fi) – nepočítá se jako výpadek LTE ani do podílu OK.</p>
   </div>

@@ -80,14 +80,19 @@ def grade(kind: str, value) -> str:
     return last
 
 
-def verdict(snr, latency, download, loss=None) -> str:
+JITTER_DEGRADED_MS = 50  # kolísání odezvy, od kterého je měření ZHORŠENÉ (hovory, hry)
+
+
+def verdict(snr, latency, download, loss=None, jitter=None) -> str:
     """Celkové hodnocení jednoho měření (stejné jako v lte_monitor.py)."""
     if _missing(latency):
         return "VÝPADEK"
     z = None if _missing(loss) else float(loss)
+    j = None if _missing(jitter) else float(jitter)
     if float(latency) > 300 or (not _missing(download) and float(download) < 5) or (z is not None and z > 30):
         return "POMALÉ"
-    if float(latency) > 100 or (not _missing(snr) and float(snr) < 0) or (z is not None and z > 10):
+    if float(latency) > 100 or (not _missing(snr) and float(snr) < 0) or (z is not None and z > 10) \
+            or (j is not None and j > JITTER_DEGRADED_MS):
         return "ZHORŠENÉ"
     return "OK"
 
@@ -220,7 +225,8 @@ def save(conn, ts: int, values: dict, error: str = "", source: str = "hlidac", p
          local_down: bool = False) -> None:
     row = {c: values.get(c) for c in COLUMNS}
     row = {k: (None if _missing(v) else v) for k, v in row.items()}
-    v = "BEZ SÍTĚ" if local_down else verdict(row["snr"], row["latency_ms"], row["download_mbps"], row["loss_pct"])
+    v = "BEZ SÍTĚ" if local_down else verdict(row["snr"], row["latency_ms"], row["download_mbps"],
+                                              row["loss_pct"], row["jitter_ms"])
     conn.execute(
         "INSERT OR IGNORE INTO lte_measurements(ts, rsrp, rsrq, snr, latency_ms, loss_pct, jitter_ms, "
         "router_ms, dns_ms, download_mbps, verdict, error, source, place) "
@@ -370,6 +376,6 @@ class LteMonitor:
         with self.db.session() as conn:
             save(conn, ts, vals, err, local_down=local_down)
         self.last = vals | {"ts": ts, "error": err, "verdict": "BEZ SÍTĚ" if local_down else
-                            verdict(vals.get("snr"), lat, vals.get("download_mbps"), loss)}
+                            verdict(vals.get("snr"), lat, vals.get("download_mbps"), loss, jit)}
         self.last_error = err or None
         return self.last

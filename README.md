@@ -114,7 +114,7 @@ Stránka **Připojení** měří každou minutu kvalitu internetu:
 - **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 30 min ≈ 480 MB/den).
 
 Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), seznam výpadků a verdikty
-OK / ZHORŠENÉ / POMALÉ / VÝPADEK. Když neodpovídá ani router, měření se označí *BEZ SÍTĚ*
+OK / ZHORŠENÉ / POMALÉ / VÝPADEK (ZHORŠENÉ i při kolísání odezvy nad 50 ms, které vadí hovorům a hrám). Když neodpovídá ani router, měření se označí *BEZ SÍTĚ*
 a nepočítá se jako výpadek LTE.
 
 Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
