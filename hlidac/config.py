@@ -2,6 +2,13 @@
 
 Hodnoty se čtou ze souboru ``hlidac.toml`` v datovém adresáři (HLIDAC_HOME,
 výchozí ``./instance``). Chybějící klíče mají rozumné výchozí hodnoty.
+
+Proměnné prostředí mají přednost před souborem:
+  HLIDAC_DNS_LISTEN, HLIDAC_DNS_PORT  - adresa a port DNS senzoru
+  HLIDAC_WEB_HOST, HLIDAC_WEB_PORT    - adresa a port webového GUI
+  HLIDAC_DISCOVERY=0                  - nevyhledávat zařízení v síti (ping/ARP sken)
+  HLIDAC_ZKUSEBNI=1                   - zkušební verze (Vyzkouset.bat): upozornění v GUI,
+                                        měření LTE a upozornění do mobilu se při startu vypnou
 """
 from __future__ import annotations
 
@@ -32,6 +39,8 @@ port = 8080
 # Prázdné = automaticky podle IP tohoto počítače (předpoklad masky /24).
 subnet = ""
 interval_seconds = 300
+# false = nehledat zařízení v síti (žádné pingy na okolní adresy)
+enabled = true
 
 [alerts]
 # Kolik dní se po prvním výskytu zařízení jeho nové domény jen "učí"
@@ -46,6 +55,10 @@ raw_days = 30
 """
 
 
+TRIAL_DNS_PORT = 53530
+TRIAL_WEB_PORT = 8088
+
+
 @dataclass
 class Config:
     home: Path
@@ -57,9 +70,11 @@ class Config:
     web_port: int = 8080
     discovery_subnet: str = ""
     discovery_interval: int = 300
+    discovery_enabled: bool = True
     learning_days: int = 3
     notify_ads_tracking: bool = False
     retention_days: int = 30
+    trial: bool = False
 
     @property
     def db_path(self) -> Path:
@@ -81,15 +96,32 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     ret = data.get("retention", {})
 
     cfg = Config(home=home_path)
-    cfg.dns_listen = dns.get("listen", cfg.dns_listen)
+    cfg.dns_listen = os.environ.get("HLIDAC_DNS_LISTEN") or dns.get("listen", cfg.dns_listen)
     cfg.dns_port = int(os.environ.get("HLIDAC_DNS_PORT", dns.get("port", cfg.dns_port)))
     cfg.dns_upstream = list(dns.get("upstream", cfg.dns_upstream))
     cfg.dns_timeout = float(dns.get("timeout", cfg.dns_timeout))
-    cfg.web_host = web.get("host", cfg.web_host)
+    cfg.web_host = os.environ.get("HLIDAC_WEB_HOST") or web.get("host", cfg.web_host)
     cfg.web_port = int(os.environ.get("HLIDAC_WEB_PORT", web.get("port", cfg.web_port)))
     cfg.discovery_subnet = disc.get("subnet", cfg.discovery_subnet)
     cfg.discovery_interval = int(disc.get("interval_seconds", cfg.discovery_interval))
+    cfg.discovery_enabled = _flag(os.environ.get("HLIDAC_DISCOVERY"), disc.get("enabled", True))
     cfg.learning_days = int(alerts.get("learning_days", cfg.learning_days))
     cfg.notify_ads_tracking = bool(alerts.get("notify_ads_tracking", cfg.notify_ads_tracking))
     cfg.retention_days = int(ret.get("raw_days", cfg.retention_days))
+    cfg.trial = _flag(os.environ.get("HLIDAC_ZKUSEBNI"), False)
+    if cfg.trial:
+        # Zkušební verze nesmí zasáhnout do sítě: bez proměnných prostředí jen lokálně,
+        # na nestandardních portech (bez práv správce a firewallu) a bez skenu sítě.
+        env = os.environ.get
+        cfg.dns_listen = env("HLIDAC_DNS_LISTEN") or "127.0.0.1"
+        cfg.dns_port = int(env("HLIDAC_DNS_PORT") or TRIAL_DNS_PORT)
+        cfg.web_host = env("HLIDAC_WEB_HOST") or "127.0.0.1"
+        cfg.web_port = int(env("HLIDAC_WEB_PORT") or TRIAL_WEB_PORT)
+        cfg.discovery_enabled = _flag(env("HLIDAC_DISCOVERY"), False)
     return cfg
+
+
+def _flag(env: str | None, default) -> bool:
+    if env is None or env.strip() == "":
+        return bool(default)
+    return env.strip().lower() not in ("0", "false", "no", "ne", "off")

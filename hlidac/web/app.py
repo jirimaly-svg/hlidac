@@ -91,6 +91,8 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["num"] = lambda v, d=0: "—" if v is None else (f"{v:.{d}f}".replace(".", ","))
     templates.env.globals.update(CATEGORIES=CATEGORIES, DEVICE_TYPES=DEVICE_TYPES,
                                  PRIVACY=PRIVACY_CATEGORIES, version=__version__)
+    trial = bool(getattr(getattr(svc, "cfg", None), "trial", False))
+    templates.env.globals["trial"] = trial
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
     list_job = {"running": False, "message": None}
@@ -108,8 +110,9 @@ def create_app(svc) -> FastAPI:
         return await call_next(request)
 
     # Přidáno až po auth_guard => SessionMiddleware je vnější vrstva a session je k dispozici
+    # Zkušební verze má vlastní cookie, aby se na localhostu nepřepisovala s plnou instalací
     app.add_middleware(SessionMiddleware, secret_key=secret, same_site="strict",
-                       max_age=14 * 86400, session_cookie="hlidac_session")
+                       max_age=14 * 86400, session_cookie="hlidac_zkusebni" if trial else "hlidac_session")
 
     def render(request: Request, name: str, **ctx):
         with db.session() as conn:
@@ -117,6 +120,7 @@ def create_app(svc) -> FastAPI:
         ctx.setdefault("unread", unread)
         ctx.setdefault("dns_ok", svc.dns.running)
         ctx.setdefault("dns_error", svc.dns.error)
+        ctx.setdefault("demo", trial and db.get_setting("demo_data") == "1")
         return templates.TemplateResponse(request, name, ctx)
 
     # ------------------------------------------------------------ přihlášení

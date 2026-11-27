@@ -9,3 +9,6 @@ instance/
 *.log
 start-hlidac.bat
 .pytest_cache/
+.venv-zkusebni/
+zkusebni-data/
+/lte_log.csv
