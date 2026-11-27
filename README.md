@@ -23,6 +23,33 @@ Co MVP **nevidí**: objem přenesených dat a spojení na IP adresy bez DNS dota
 To přinese režim brány (gateway) na Linuxu ve fázi 3. Zařízení, která používají šifrované DNS
 (DoH, např. Chrome nebo Firefox se „zabezpečeným DNS“), se Hlídače neptají. Přehled je u nich neúplný.
 
+## Zkušební verze na Windows (bez instalace)
+
+Na vyzkoušení a proklikání GUI, třeba na firemním notebooku bez práv správce.
+
+1. **Code → Download ZIP**, ZIP rozbal (např. do Dokumentů) a ve složce dvakrát klikni na **`Vyzkouset.bat`**.
+   Potřebuješ Python 3.11+ (instalace z [python.org](https://www.python.org/downloads/) „jen pro mě“
+   práva správce nepotřebuje). Poprvé se stáhnou knihovny (pár minut, do ~30 MB).
+2. Otevře se prohlížeč na <http://localhost:8088>, zvolíš si heslo (platí jen pro zkušební verzi).
+   Ukončení: zavři okno konzole nebo stiskni Ctrl+C.
+
+Co zkušební verze dělá a nedělá:
+
+- **Nic neinstaluje:** Python knihovny jsou ve složce `.venv-zkusebni`, data v `zkusebni-data` vedle `.bat`.
+  Konec zkoušení = smazat tyto dvě složky (nebo celou rozbalenou složku). S plnou instalací
+  (`Instalovat.bat`, data v `%LOCALAPPDATA%\Hlidac`) se nepere – má jiný port i jiná data.
+- **Nezasahuje do sítě:** DNS senzor poslouchá jen na `127.0.0.1:53530`, nemění se DNS, firewall
+  ani autostart, nehledá zařízení v síti. Vyzkoušet DNS jde příkazem `nslookup -port=53530 seznam.cz 127.0.0.1`.
+- **Měření LTE a upozornění do mobilu jsou vypnutá** a vypnou se při každém spuštění: router TP-Link pustí
+  do administrace jen jedno přihlášení najednou, takže by se Hlídač a běžící `lte_monitor.py` navzájem
+  odhlašovali a SMS by chodily dvakrát. `lte_monitor.py` klidně nech běžet.
+- **Data z `lte_monitor.py`:** `lte_log.csv` se naimportuje sám, když leží vedle `Vyzkouset.bat`, když ho na
+  `.bat` přetáhneš myší, nebo ho Hlídač najde ve složce běžícího `lte_monitor.py`. Jinak se na cestu
+  zeptá. Soubor se jen čte a při dalším spuštění se doplní nová měření. Ručně:
+  `python -m hlidac import-lte lte_log.csv`, případně nahrání na stránce *Připojení*.
+- **Ukázková data:** při prvním spuštění se zeptá, jestli přidat zařízení a DNS dotazy označené **DEMO**
+  (aby šly proklikat stránky Zařízení a Domény).
+
 ## Instalace na Windows 11
 
 1. Pokud nemáš Python 3.11 nebo novější, nainstaluj ho z [python.org](https://www.python.org/downloads/)

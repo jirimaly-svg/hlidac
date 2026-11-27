@@ -36,7 +36,14 @@ class Discovery:
     def scan_now(self) -> None:
         self._wake.set()
 
+    @property
+    def enabled(self) -> bool:
+        return self.cfg.discovery_enabled
+
     def _run(self) -> None:
+        if not self.enabled:
+            log.info("Vyhledávání zařízení v síti je vypnuté (discovery.enabled / HLIDAC_DISCOVERY)")
+            return
         while not self._stop.is_set():
             try:
                 self.scan()

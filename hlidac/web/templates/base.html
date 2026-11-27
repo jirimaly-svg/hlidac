@@ -26,6 +26,12 @@
   </nav>
 </header>
 <main>
+  {% if trial %}<div class="info-banner"><strong>Zkušební verze</strong> (spuštěno přes Vyzkouset.bat): data jsou jen ve složce
+    <span class="mono">zkusebni-data</span>, DNS senzor poslouchá jen na tomto počítači (127.0.0.1) a nic se neposílá do sítě.
+    <strong>Měření LTE a upozornění do mobilu jsou vypnutá</strong> a vypnou se znovu při každém spuštění: router TP-Link
+    pustí do administrace jen jedno přihlášení najednou, takže by se Hlídač a běžící <span class="mono">lte_monitor.py</span>
+    navzájem odhlašovali a SMS by chodily dvakrát.{% if demo %} Zařízení označená <strong>DEMO</strong> jsou ukázková data.{% endif %}
+  </div>{% endif %}
   {% if dns_error %}<div class="alert-banner"><strong>DNS senzor neběží.</strong> {{ dns_error }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
