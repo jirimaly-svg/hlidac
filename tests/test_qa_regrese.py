@@ -94,3 +94,51 @@ def test_first_sms_after_empty_inbox_is_forwarded(svc):
         assert sms.sync(conn, sms.read(_Fake([_msg(1, "Kód 123456")])), 1060) == 1
         a = conn.execute("SELECT title, detail FROM alerts WHERE type='sms'").fetchall()
     assert len(a) == 1 and json.loads(a[0]["detail"])["content"] == "Kód 123456"
+
+
+def test_router_known_model_and_timeout(monkeypatch):
+    """Známý model se použije hned (bez zkoušení všech klientů) a čte se s krátkým timeoutem."""
+    import tplinkrouterc6u as t
+    from hlidac.lte import RouterSignal
+
+    seen = {}
+
+    class Lte:
+        rsrp, rsrq, snr, total_statistics, cur_rx_speed, cur_tx_speed = -92, -11, 54, 1, 2, 3
+
+    class FakeKnownClient:
+        def __init__(self, url, pw, timeout=30):
+            seen["timeout"] = timeout
+
+        def authorize(self):
+            pass
+
+        def logout(self):
+            pass
+
+        def get_lte_status(self):
+            return Lte()
+
+    monkeypatch.setattr(t, "FakeKnownClient", FakeKnownClient, raising=False)
+
+    def boom(*a, **k):
+        raise AssertionError("rozpoznávání modelu nemá běžet")
+
+    monkeypatch.setattr(t.TplinkRouterProvider, "get_client", staticmethod(boom))
+    sig = RouterSignal("http://192.168.1.1", "x", model="FakeKnownClient")
+    out = sig.read()
+    assert out["snr"] == 5.4
+    assert seen["timeout"] == RouterSignal.TIMEOUT <= 15
+    assert sig.model == "FakeKnownClient"
+
+
+def test_router_model_forgotten_only_after_repeated_failures():
+    from hlidac.lte import RouterSignal
+
+    sig = RouterSignal("http://192.168.1.1", "x", model="TPLinkMR6400v7Client")
+    sig._cls = object
+    for _ in range(RouterSignal.RESET_AFTER - 1):
+        sig.failed()
+    assert sig._cls is object and sig.model == "TPLinkMR6400v7Client"
+    sig.failed()
+    assert sig._cls is None and sig.model is None
