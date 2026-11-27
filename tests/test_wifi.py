@@ -97,7 +97,7 @@ def test_measure_reads_clients_in_same_login(svc, monkeypatch):
     class FakeSignal:
         url, password, model = "http://192.168.1.1", "x", "Fake"
 
-        def read(self, with_clients=False):
+        def read(self, with_clients=False, config_state=None):
             logins.append(with_clients)
             return {"rsrp": -92, "rsrq": -11, "snr": 6.0, "lte_total": None, "rx_speed": None, "tx_speed": None,
                     "clients": wifi.parse_clients(HOSTS, ASSOC, WLANS), "stats": None}

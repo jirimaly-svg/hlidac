@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, lte, notify, queries, traffic, wifi
+from .. import __version__, lte, notify, queries, routercheck, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -294,7 +294,15 @@ def create_app(svc) -> FastAPI:
         size_mb = round(Path(db.path).stat().st_size / 1e6, 1) if Path(db.path).exists() else 0
         return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
-                      size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier)
+                      size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
+                      rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
+                      lte_on=lte.load_settings(db).enabled)
+
+    @app.post("/settings/router-check")
+    def router_check_now():
+        svc.lte.check_config_now()
+        return RedirectResponse("/settings?msg=Kontrola+routeru+proběhne+při+nejbližším+měření+(do+minuty)#router",
+                                status_code=303)
 
     def _back(msg: str):
         from urllib.parse import quote
@@ -304,6 +312,7 @@ def create_app(svc) -> FastAPI:
     def notify_settings(channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
                         tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
+                        router: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0)):
         old = notify.load_settings(db)
         channel = channel if channel in ("ntfy", "telegram") else ""
@@ -317,6 +326,7 @@ def create_app(svc) -> FastAPI:
             "notify_new_device": "1" if new_device else "0",
             "notify_malware": "1" if malware else "0",
             "notify_domains": "1" if domains else "0",
+            "notify_router": "1" if router else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }

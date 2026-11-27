@@ -88,3 +88,7 @@ form.inline { display: inline; }
 .dot.off { background: var(--muted); opacity: .5; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: inherit; }
 .chip:hover { border-color: var(--accent); }
+.dot.sec-ok { background: var(--ok); }
+.dot.sec-info { background: var(--muted); }
+.dot.sec-warn { background: var(--warn); }
+.dot.sec-high { background: var(--high); }
