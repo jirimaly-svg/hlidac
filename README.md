@@ -133,6 +133,13 @@ spojení) a denní spotřeba dat nad hranicí; ostatní nové domény volitelně
 neposílají, víc upozornění najednou přijde jako jedna zpráva, nejvýš 20 zpráv za hodinu. Stručný režim
 neposílá jména zařízení ani domény. Bez nastaveného kanálu Hlídač nic neodesílá.
 
+## SMS z routeru
+
+Router (Archer MR600) SMS sám přeposílat neumí. Hlídač je při měření připojení čte ze SIM karty
+v routeru, ukládá kopii (Připojení → SMS z routeru) a každou novou přepošle do mobilu (Telegram/ntfy)
+celou, s textem; ve stručném režimu jen „nová SMS“. Při prvním načtení přijde jen souhrn starších zpráv.
+Zprávy v routeru zůstávají beze změny.
+
 ## API
 
 Všechna data jsou dostupná i jako JSON (po přihlášení), dokumentace je na http://localhost:8080/api/docs.

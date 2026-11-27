@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -181,6 +181,15 @@ CREATE TABLE IF NOT EXISTS device_traffic (    -- přírůstky provozu zařízen
 );
 CREATE INDEX IF NOT EXISTS idx_device_traffic_ts ON device_traffic(ts);
 CREATE INDEX IF NOT EXISTS idx_device_traffic_dev ON device_traffic(device_id, ts);
+
+CREATE TABLE IF NOT EXISTS sms (               -- SMS ze SIM karty v routeru (kopie, router se nemění)
+    key         TEXT PRIMARY KEY,             -- hash odesílatel|čas|text
+    sender      TEXT,
+    content     TEXT,
+    received_at INTEGER,
+    unread      INTEGER,
+    first_seen  INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,

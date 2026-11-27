@@ -229,6 +229,12 @@ class RouterSignal:
                     out["stats"] = read_stats(client)  # prázdné, když jsou statistiky v routeru vypnuté
                 except Exception as exc:
                     log.debug("Statistiky provozu z routeru nejdou přečíst: %s", exc)
+            if with_clients:
+                try:
+                    from .sms import read as read_sms
+                    out["sms"] = read_sms(client)
+                except Exception as exc:
+                    log.debug("SMS z routeru nejdou přečíst: %s", exc)
             if config_state is not None:
                 try:
                     from .routercheck import read_config
@@ -468,6 +474,9 @@ class LteMonitor:
             if router.get("stats"):
                 traffic.record_devices(conn, ts, router["stats"])
             notify.check_measure(conn, self, ts, v, nst)
+            if router.get("sms") is not None:
+                from . import sms
+                sms.sync(conn, router["sms"], ts)
             if router.get("config"):
                 from . import routercheck
                 routercheck.store(self.db, conn, router["config"])
