@@ -40,6 +40,26 @@
   </div>
 </div>
 
+<div class="panel" style="margin-top:16px" id="router">
+  <div class="row" style="justify-content:space-between">
+    <h2>Zabezpečení routeru</h2>
+    {% if lte_on %}<form method="post" action="/settings/router-check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
+  </div>
+  {% if findings %}
+  <table>
+    {% for f in findings %}
+    <tr><td style="width:28px"><span class="dot sec-{{ f.level }}"></span></td><td>{{ f.title }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Kontroluje se jednou za hodinu{% if rcfg.firmware and rcfg.firmware.model %} · {{ rcfg.firmware.model }}{% endif %}
+    · naposledy {{ rcfg.ts|ts }}. Při změně (např. vypnuté šifrování, zapnutá vzdálená správa nebo WPS) přijde upozornění.</p>
+  {% elif lte_on %}
+  <div class="empty">Zatím nezkontrolováno – proběhne do minuty po zapnutí měření, nebo klikni na „Zkontrolovat teď“.</div>
+  {% else %}
+  <div class="empty">Kontrola používá přihlášení k routeru z měření připojení – zapni ho na stránce <a href="/connection">Připojení</a>.</div>
+  {% endif %}
+</div>
+
 <div class="panel" style="margin-top:16px" id="notify">
   <h2>Upozornění do mobilu</h2>
   <form method="post" action="/settings/notify">
@@ -70,6 +90,7 @@
           <tr><td colspan="2"><label><input type="checkbox" name="new_device" value="1" {% if ns.new_device %}checked{% endif %}> nové zařízení v síti</label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="malware" value="1" {% if ns.malware %}checked{% endif %}> škodlivá doména</label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="domains" value="1" {% if ns.domains %}checked{% endif %}> ostatní nové domény <span class="muted small">(bývá jich hodně)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="router" value="1" {% if ns.router %}checked{% endif %}> změny nastavení routeru <span class="muted small">(vážné chodí vždy)</span></label></td></tr>
           <tr><td>Výpadek internetu delší než</td><td><input type="number" name="outage_min" min="0" max="1440" value="{{ ns.outage_min }}" style="width:70px"> min <span class="muted small">0 = ne</span></td></tr>
           <tr><td>Denní spotřeba dat nad</td><td><input type="number" name="data_daily_mb" min="0" value="{{ ns.data_daily_mb }}" style="width:90px"> MB <span class="muted small">0 = ne</span></td></tr>
         </table>

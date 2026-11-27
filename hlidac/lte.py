@@ -16,6 +16,7 @@ Vychází ze skriptu lte_monitor.py; jeho lte_log.csv jde naimportovat.
 from __future__ import annotations
 
 import csv
+import json
 import io
 import logging
 import random
@@ -47,6 +48,8 @@ DEFAULTS = {
 }
 
 # BEZ SÍTĚ = neodpovídá ani router: problém počítače/Wi-Fi, ne výpadek LTE
+CONFIG_INTERVAL = 3600  # nastavení routeru se kontroluje jednou za hodinu
+
 VERDICTS = ("OK", "ZHORŠENÉ", "POMALÉ", "VÝPADEK", "BEZ SÍTĚ")
 
 # (vyšší = lépe?, [(hranice, název)...], název pod poslední hranicí)
@@ -202,7 +205,7 @@ class RouterSignal:
                 continue
         raise RuntimeError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)")
 
-    def read(self, with_clients: bool = False) -> dict:
+    def read(self, with_clients: bool = False, config_state: dict | None = None) -> dict:
         """Jedno přihlášení: signál, počítadlo dat LTE a s with_clients i připojená zařízení
         a jejich provoz (None, když je router nevydá). Méně přihlášení = méně záznamů v logu routeru."""
         if self._cls is None:
@@ -226,6 +229,12 @@ class RouterSignal:
                     out["stats"] = read_stats(client)  # prázdné, když jsou statistiky v routeru vypnuté
                 except Exception as exc:
                     log.debug("Statistiky provozu z routeru nejdou přečíst: %s", exc)
+            if config_state is not None:
+                try:
+                    from .routercheck import read_config
+                    out["config"] = read_config(client, config_state)
+                except Exception as exc:
+                    log.warning("Nastavení routeru nejde přečíst: %s", exc)
             return out
         finally:
             try:
@@ -350,6 +359,8 @@ class LteMonitor:
         self.clients_count: int | None = None
         self._pending_own = 0
         self._outage_start: int | None = None
+        self._config_ts = 0.0
+        self._config_now = False
         self.wifi_events: list = []
 
     @property
@@ -362,6 +373,11 @@ class LteMonitor:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+
+    def check_config_now(self) -> None:
+        """Nastavení routeru přečíst při nejbližším měření (a měřit hned)."""
+        self._config_now = True
         self._wake.set()
 
     def reload(self) -> None:
@@ -391,7 +407,17 @@ class LteMonitor:
             if self._signal is None or (self._signal.url, self._signal.password) != (st.router_url, st.password):
                 self._signal = RouterSignal(st.router_url, st.password)
             try:
-                router = self._signal.read(with_clients=True)
+                want_cfg = self._config_now or time.time() - self._config_ts >= CONFIG_INTERVAL
+                probe = None
+                if want_cfg:
+                    try:
+                        probe = json.loads(self.db.get_setting("router_probe") or "{}")
+                    except ValueError:
+                        probe = {}
+                router = self._signal.read(with_clients=True, config_state=probe)
+                if want_cfg:
+                    self._config_now, self._config_ts = False, time.time()
+                    self.db.set_setting("router_probe", json.dumps(probe))
                 vals.update(rsrp=router["rsrp"], rsrq=router["rsrq"], snr=router["snr"])
                 clients = router.get("clients")
             except ImportError:
@@ -442,6 +468,9 @@ class LteMonitor:
             if router.get("stats"):
                 traffic.record_devices(conn, ts, router["stats"])
             notify.check_measure(conn, self, ts, v, nst)
+            if router.get("config"):
+                from . import routercheck
+                routercheck.store(self.db, conn, router["config"])
         self.last = vals | {"ts": ts, "error": err, "verdict": v}
         self.last_error = err or None
         return self.last

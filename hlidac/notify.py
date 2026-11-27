@@ -34,6 +34,7 @@ DEFAULTS = {
     "notify_new_device": "1",
     "notify_malware": "1",
     "notify_domains": "0",             # ostatní nové domény (bývá jich hodně)
+    "notify_router": "1",              # změny nastavení routeru (zabezpečení Wi-Fi, vzdálená správa...)
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
 }
@@ -53,6 +54,7 @@ class NotifySettings:
     new_device: bool
     malware: bool
     domains: bool
+    router: bool
     outage_min: int
     data_daily_mb: int
 
@@ -79,6 +81,7 @@ def load_settings(db: Database) -> NotifySettings:
         channel=g("notify_channel"), ntfy_url=g("notify_ntfy_url").strip(), ntfy_token=g("notify_ntfy_token").strip(),
         tg_token=g("notify_tg_token").strip(), tg_chat=g("notify_tg_chat").strip(), detail=g("notify_detail"),
         new_device=g("notify_new_device") == "1", malware=g("notify_malware") == "1", domains=g("notify_domains") == "1",
+        router=g("notify_router") == "1",
         outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
     )
 
@@ -98,6 +101,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.outage_min > 0
     if t == "data_usage":
         return st.data_daily_mb > 0
+    if t == "router_config":
+        return st.router or alert["severity"] == "high"
     return alert["severity"] == "high"
 
 
@@ -106,6 +111,7 @@ SHORT_TITLES = {
     "new_domain": "Nová doména",
     "lte_outage": "Výpadek internetu",
     "data_usage": "Spotřeba dat",
+    "router_config": "Změna nastavení routeru",
 }
 
 
