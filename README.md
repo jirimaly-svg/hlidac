@@ -6,10 +6,12 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 - **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi.
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
   se chování sítě nemění). Seznamy domén stahuje jen tehdy, když na to klikneš v Nastavení.
+  Měření kvality připojení (pingy, test rychlosti) běží jen tehdy, když ho zapneš na stránce Připojení.
 - Python · FastAPI · SQLite · MIT licence
 
 > Stav: **MVP (fáze 1)**: inventář zařízení, DNS monitoring, kategorizace, dashboard
-> a upozornění na nová zařízení a nové domény. Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
+> a upozornění na nová zařízení a nové domény; navíc měření kvality LTE připojení.
+> Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
 
 ## Jak to funguje
 
@@ -100,6 +102,23 @@ port = 8080
 [dns]
 upstream = ["192.168.1.1"]
 ```
+
+## Kvalita připojení (LTE)
+
+Stránka **Připojení** měří každou minutu kvalitu internetu:
+
+- **signál z routeru TP-Link** (RSRP, RSRQ, SNR) přes knihovnu `tplinkrouterc6u`; potřebuje heslo
+  do administrace routeru (uloží se jen do lokální databáze),
+- **odezvu, ztrátu paketů a kolísání (jitter)** na 1.1.1.1,
+- **odezvu routeru**: když je vysoká, je problém ve Wi-Fi k počítači, ne v LTE,
+- **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 30 min ≈ 480 MB/den).
+
+Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), seznam výpadků a verdikty
+OK / ZHORŠENÉ / POMALÉ / VÝPADEK. Když neodpovídá ani router, měření se označí *BEZ SÍTĚ*
+a nepočítá se jako výpadek LTE.
+
+Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
+`lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).
 
 ## API
 

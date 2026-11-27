@@ -75,3 +75,11 @@ form.inline { display: inline; }
 .empty { color: var(--muted); padding: 12px 0; }
 .refresh-ctl { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; cursor: pointer; }
 .refresh-ctl input { padding: 0; margin: 0; }
+.stat .unit { font-size: 15px; font-weight: 500; color: var(--muted); }
+.stat .grade { font-size: 12px; font-weight: 600; color: var(--accent); margin-top: -2px; }
+.verdict { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.verdict-1 { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.verdict-2 { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.verdict-3 { background: color-mix(in srgb, var(--high) 14%, transparent); color: var(--high); }
+.verdict-4 { background: var(--high); color: #fff; }
+.verdict-5 { background: var(--line); color: var(--muted); }

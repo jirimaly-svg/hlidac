@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -108,6 +108,23 @@ CREATE TABLE IF NOT EXISTS list_entries (
     source_id     INTEGER NOT NULL REFERENCES list_sources(id) ON DELETE CASCADE,
     PRIMARY KEY (domain, source_id)
 ) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS lte_measurements (
+    ts            INTEGER NOT NULL UNIQUE,   -- čas měření (unix)
+    rsrp          REAL,                      -- síla signálu (dBm)
+    rsrq          REAL,                      -- kvalita signálu (dB)
+    snr           REAL,                      -- signál/šum (dB)
+    latency_ms    REAL,                      -- odezva na internet (medián)
+    loss_pct      REAL,                      -- ztráta paketů (%)
+    jitter_ms     REAL,                      -- kolísání odezvy
+    router_ms     REAL,                      -- odezva routeru (Wi-Fi/LAN)
+    dns_ms        REAL,                      -- dotaz DNS přes router
+    download_mbps REAL,                      -- rychlost stahování (jen občas)
+    verdict       TEXT NOT NULL,             -- OK | ZHORŠENÉ | POMALÉ | VÝPADEK
+    error         TEXT,
+    source        TEXT NOT NULL,             -- hlidac | lte_monitor (import)
+    place         TEXT                       -- označení místa z lte_monitor.py
+);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,

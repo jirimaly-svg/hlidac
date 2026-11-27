@@ -98,3 +98,82 @@ document.addEventListener("DOMContentLoaded", () => {
     if (box.checked && document.visibilityState === "visible" && !typing) location.reload();
   }, seconds * 1000);
 });
+
+// Připojení (LTE): grafy odezvy, signálu, profilu podle hodin a rychlosti
+async function drawLte(hours) {
+  if (!window.Chart) return;
+  const [sres, hres] = await Promise.all([fetch("/api/lte/series?hours=" + hours), fetch("/api/lte/by-hour?days=30")]);
+  if (!sres.ok || !hres.ok) return;
+  const data = await sres.json();
+  const byHour = await hres.json();
+  const s = data.series;
+  const labels = data.buckets.map((b) => {
+    const d = new Date(b * 1000);
+    const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return hours > 24 ? `${d.getDate()}.${d.getMonth() + 1}. ${hm}` : hm;
+  });
+  const common = {
+    maintainAspectRatio: false, animation: false, spanGaps: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
+  };
+  const line = (label, values, color, axis, extra = {}) => ({
+    type: "line", label, data: values, borderColor: color, backgroundColor: color, yAxisID: axis,
+    pointRadius: 0, borderWidth: 1.5, ...extra,
+  });
+  const el = (id) => document.getElementById(id);
+
+  if (el("lte-lat")) new Chart(el("lte-lat"), {
+    data: { labels, datasets: [
+      line("Odezva (ms)", s.latency_ms, "#2563eb", "y"),
+      line("Router (ms)", s.router_ms, "#94a3b8", "y", { borderDash: [4, 3] }),
+      { type: "bar", label: "Ztráta paketů (%)", data: s.loss_pct, backgroundColor: "#c92a2a", yAxisID: "y2" },
+    ] },
+    options: { ...common, scales: {
+      x: { ticks: { maxTicksLimit: 12 }, grid: { display: false } },
+      y: { beginAtZero: true, title: { display: true, text: "ms" } },
+      y2: { position: "right", beginAtZero: true, suggestedMax: 20, grid: { display: false }, title: { display: true, text: "%" } },
+    } },
+  });
+
+  if (el("lte-sig")) new Chart(el("lte-sig"), {
+    data: { labels, datasets: [
+      line("SNR (dB)", s.snr, "#7048e8", "y"),
+      line("RSRQ (dB)", s.rsrq, "#e67700", "y"),
+      line("RSRP (dBm)", s.rsrp, "#2b8a3e", "y2"),
+    ] },
+    options: { ...common, scales: {
+      x: { ticks: { maxTicksLimit: 12 }, grid: { display: false } },
+      y: { title: { display: true, text: "SNR, RSRQ (dB)" } },
+      y2: { position: "right", grid: { display: false }, title: { display: true, text: "RSRP (dBm)" } },
+    } },
+  });
+
+  if (el("lte-hours")) new Chart(el("lte-hours"), {
+    data: { labels: byHour.map((r) => r.h + ":00"), datasets: [
+      { type: "bar", label: "Odezva (ms)", data: byHour.map((r) => r.latency_ms ?? null), backgroundColor: "#2563eb", yAxisID: "y" },
+      line("Problémová měření (%)", byHour.map((r) => r.bad_pct ?? null), "#c92a2a", "y2", { pointRadius: 2 }),
+      line("SNR (dB)", byHour.map((r) => r.snr ?? null), "#7048e8", "y3", { pointRadius: 2, borderDash: [4, 3] }),
+    ] },
+    options: { ...common, scales: {
+      x: { grid: { display: false } },
+      y: { beginAtZero: true, title: { display: true, text: "ms" } },
+      y2: { position: "right", beginAtZero: true, max: 100, grid: { display: false }, title: { display: true, text: "%" } },
+      y3: { display: false },
+    } },
+  });
+
+  if (el("lte-speed")) {
+    const pts = data.buckets.map((b, i) => [labels[i], s.download_mbps[i]]).filter((p) => p[1] !== null);
+    if (!pts.length) {
+      el("lte-speed").parentElement.innerHTML = '<div class="empty">Zatím žádný test rychlosti (běží jednou za nastavený interval).</div>';
+    } else {
+      new Chart(el("lte-speed"), {
+        type: "bar",
+        data: { labels: pts.map((p) => p[0]), datasets: [{ label: "Mbit/s", data: pts.map((p) => p[1]), backgroundColor: "#0ca678" }] },
+        options: { ...common, plugins: { legend: { display: false } },
+                   scales: { x: { ticks: { maxTicksLimit: 12 }, grid: { display: false } }, y: { beginAtZero: true } } },
+      });
+    }
+  }
+}

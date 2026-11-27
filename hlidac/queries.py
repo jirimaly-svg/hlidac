@@ -172,3 +172,109 @@ def device_activity(conn, device_id: int, hours: int = 24) -> dict:
         "alerts": alerts(conn, limit=30, device_id=device_id),
         "hours": hours,
     }
+
+
+# ---------------------------------------------------------------- připojení (LTE)
+
+_LTE_COLS = ("rsrp", "rsrq", "snr", "latency_ms", "loss_pct", "jitter_ms", "router_ms", "dns_ms",
+             "download_mbps")
+
+
+def _median(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    m = len(vals) // 2
+    return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2
+
+
+def lte_summary(conn, hours: int = 24) -> dict:
+    """Mediány a podíly verdiktů za období."""
+    since = now() - hours * 3600
+    rows = conn.execute(f"SELECT {', '.join(_LTE_COLS)}, verdict FROM lte_measurements WHERE ts>=?",
+                        (since,)).fetchall()
+    out: dict = {"count": len(rows), "hours": hours}
+    for c in _LTE_COLS:
+        m = _median([r[c] for r in rows])
+        out[c] = None if m is None else round(m, 1)
+    verdicts = {v: 0 for v in ("OK", "ZHORŠENÉ", "POMALÉ", "VÝPADEK", "BEZ SÍTĚ")}
+    for r in rows:
+        verdicts[r["verdict"]] = verdicts.get(r["verdict"], 0) + 1
+    out["verdicts"] = verdicts
+    online = len(rows) - verdicts["BEZ SÍTĚ"]   # měření, kdy byl počítač v síti
+    out["ok_pct"] = round(100 * verdicts["OK"] / online, 1) if online else None
+    lost = [r["loss_pct"] for r in rows if r["loss_pct"] is not None]
+    out["loss_avg"] = round(sum(lost) / len(lost), 1) if lost else None
+    out["with_loss_pct"] = round(100 * sum(1 for x in lost if x > 0) / len(lost), 1) if lost else None
+    last = conn.execute("SELECT * FROM lte_measurements ORDER BY ts DESC LIMIT 1").fetchone()
+    out["last"] = dict(last) if last else None
+    out["total"] = conn.execute("SELECT COUNT(*) FROM lte_measurements").fetchone()[0]
+    first = conn.execute("SELECT MIN(ts) FROM lte_measurements").fetchone()[0]
+    out["first_ts"] = first
+    return out
+
+
+def lte_series(conn, hours: int = 24) -> dict:
+    """Průměry po časových úsecích pro grafy (10 min / 1 h / 3 h podle délky období)."""
+    step = 600 if hours <= 24 else 3600 if hours <= 168 else 3 * 3600
+    end = (now() // step + 1) * step
+    start = end - ((hours * 3600) // step) * step
+    rows = conn.execute(
+        f"SELECT (ts/{step})*{step} AS b, AVG(rsrp) AS rsrp, AVG(rsrq) AS rsrq, AVG(snr) AS snr, "
+        "AVG(latency_ms) AS latency_ms, MAX(latency_ms) AS latency_max, AVG(loss_pct) AS loss_pct, "
+        "AVG(jitter_ms) AS jitter_ms, AVG(router_ms) AS router_ms, AVG(dns_ms) AS dns_ms, "
+        "AVG(download_mbps) AS download_mbps, SUM(verdict='VÝPADEK') AS outages, COUNT(*) AS n "
+        "FROM lte_measurements WHERE ts>=? GROUP BY b ORDER BY b", (start,),
+    ).fetchall()
+    by_b = {r["b"]: r for r in rows}
+    buckets = list(range(start, end, step))
+    keys = ("rsrp", "rsrq", "snr", "latency_ms", "latency_max", "loss_pct", "jitter_ms", "router_ms",
+            "dns_ms", "download_mbps", "outages", "n")
+    series = {k: [] for k in keys}
+    for b in buckets:
+        r = by_b.get(b)
+        for k in keys:
+            v = r[k] if r else None
+            series[k].append(None if v is None else round(v, 1))
+    return {"buckets": buckets, "step": step, "series": series}
+
+
+def lte_by_hour(conn, days: int = 30) -> list[dict]:
+    """Profil podle hodiny dne (místní čas): kdy je síť přetížená."""
+    since = now() - days * 86400
+    rows = conn.execute(
+        "SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, COUNT(*) AS n, "
+        "AVG(latency_ms) AS latency_ms, AVG(loss_pct) AS loss_pct, AVG(snr) AS snr, AVG(rsrp) AS rsrp, "
+        "AVG(download_mbps) AS download_mbps, AVG(jitter_ms) AS jitter_ms, "
+        "100.0 * SUM(verdict != 'OK') / COUNT(*) AS bad_pct "
+        "FROM lte_measurements WHERE ts>=? AND verdict != 'BEZ SÍTĚ' GROUP BY h", (since,),
+    ).fetchall()
+    by_h = {r["h"]: dict(r) for r in rows}
+    out = []
+    for h in range(24):
+        r = by_h.get(h, {"h": h, "n": 0})
+        out.append({k: (round(v, 1) if isinstance(v, float) else v) for k, v in r.items()})
+    return out
+
+
+def lte_outages(conn, hours: int = 24 * 30, gap: int = 180, limit: int = 50) -> list[dict]:
+    """Souvislé výpadky: po sobě jdoucí měření bez odezvy (mezera max. `gap` s)."""
+    since = now() - hours * 3600
+    ts_list = [r[0] for r in conn.execute(
+        "SELECT ts FROM lte_measurements WHERE ts>=? AND verdict='VÝPADEK' ORDER BY ts", (since,))]
+    episodes = []
+    for ts in ts_list:
+        if episodes and ts - episodes[-1]["end"] <= gap:
+            episodes[-1]["end"] = ts
+            episodes[-1]["samples"] += 1
+        else:
+            episodes.append({"start": ts, "end": ts, "samples": 1})
+    for e in episodes:
+        e["minutes"] = max(1, round((e["end"] - e["start"]) / 60) + 1)
+    episodes.sort(key=lambda e: e["start"], reverse=True)
+    return episodes[:limit]
+
+
+def lte_recent(conn, limit: int = 60) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM lte_measurements ORDER BY ts DESC LIMIT ?", (limit,))]
