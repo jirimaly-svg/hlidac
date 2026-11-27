@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, lte, queries, wifi
+from .. import __version__, lte, queries, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -84,6 +84,9 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["label"] = device_label
     templates.env.filters["grade_of"] = lambda v, kind: lte.grade(kind, v)
     templates.env.globals["CONN_LABELS"] = wifi.CONN_LABELS
+    templates.env.filters["bytes"] = traffic.fmt_bytes
+    templates.env.filters["rate"] = lambda bps: "—" if bps is None else (
+        f"{bps * 8 / 1e6:.1f} Mbit/s" if bps * 8 >= 1e6 else f"{bps * 8 / 1e3:.0f} kbit/s").replace(".", ",")
     templates.env.globals["EVENT_LABELS"] = wifi.EVENT_LABELS
     templates.env.filters["num"] = lambda v, d=0: "—" if v is None else (f"{v:.{d}f}".replace(".", ","))
     templates.env.globals.update(CATEGORIES=CATEGORIES, DEVICE_TYPES=DEVICE_TYPES,
@@ -200,8 +203,12 @@ def create_app(svc) -> FastAPI:
             rc = conn.execute("SELECT * FROM router_clients WHERE device_id=? ORDER BY last_seen DESC LIMIT 1",
                               (device_id,)).fetchone()
             wev = wifi.events(conn, 30, device_id=device_id)
+            usage = traffic.device_usage(conn, device_id)
+            has_usage = conn.execute("SELECT 1 FROM device_traffic WHERE device_id=? LIMIT 1",
+                                     (device_id,)).fetchone() is not None
         return render(request, "device.html", a=act, d=act["device"], hours=hours,
-                      ips=[dict(r) for r in ips], recent=recent, rc=dict(rc) if rc else None, wifi_events=wev)
+                      ips=[dict(r) for r in ips], recent=recent, rc=dict(rc) if rc else None, wifi_events=wev,
+                      usage=usage if has_usage else None)
 
     @app.post("/devices/{device_id}")
     def device_update(device_id: int, name: str = Form(""), type: str = Form("other"), notes: str = Form("")):
@@ -346,6 +353,9 @@ def create_app(svc) -> FastAPI:
                 s=queries.lte_summary(conn, hours),
                 outages=queries.lte_outages(conn, hours, limit=20),
                 recent=queries.lte_recent(conn, 30),
+                u=traffic.summary(conn),
+                u_devices=traffic.by_device(conn, int(datetime.now().timestamp()) - 7 * 86400, 15),
+                u_now=traffic.now_by_device(conn)[:6],
             )
         st = lte.load_settings(db)
         return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
@@ -392,6 +402,27 @@ def create_app(svc) -> FastAPI:
     def api_router_events(limit: int = 100):
         with db.session() as conn:
             return wifi.events(conn, max(1, min(limit, 1000)))
+
+    @app.get("/api/traffic/summary")
+    def api_traffic_summary():
+        with db.session() as conn:
+            return traffic.summary(conn)
+
+    @app.get("/api/traffic/daily")
+    def api_traffic_daily(days: int = 30):
+        with db.session() as conn:
+            return traffic.daily(conn, max(1, min(days, 366)))
+
+    @app.get("/api/traffic/hourly")
+    def api_traffic_hourly(hours: int = 48):
+        with db.session() as conn:
+            return traffic.hourly(conn, max(1, min(hours, 24 * 31)))
+
+    @app.get("/api/traffic/devices")
+    def api_traffic_devices(days: int = 7):
+        since = int(datetime.now().timestamp()) - max(1, min(days, 366)) * 86400
+        with db.session() as conn:
+            return {"devices": traffic.by_device(conn, since, 100), "now": traffic.now_by_device(conn)}
 
     @app.get("/api/lte/summary")
     def api_lte_summary(hours: int = 24):

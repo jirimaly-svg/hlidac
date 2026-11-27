@@ -277,4 +277,12 @@ def apply_retention(db: Database, days: int) -> int:
         cur = conn.execute("DELETE FROM dns_queries WHERE ts < ?", (cutoff,))
         conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 1", (cutoff,))
         conn.execute("DELETE FROM wifi_events WHERE ts < ?", (cutoff - 335 * 86400,))  # historie Wi-Fi: rok
+        # provoz zařízení: starší než retence se sloučí po hodinách (span 3600), drží se rok
+        conn.execute(
+            "INSERT INTO device_traffic(ts, mac, device_id, rx_bytes, tx_bytes, span) "
+            "SELECT (ts/3600)*3600, mac, MAX(device_id), SUM(rx_bytes), SUM(tx_bytes), 3600 FROM device_traffic "
+            "WHERE ts < ? AND span < 3600 GROUP BY mac, ts/3600", (cutoff,))
+        conn.execute("DELETE FROM device_traffic WHERE ts < ? AND span < 3600", (cutoff,))
+        conn.execute("DELETE FROM device_traffic WHERE ts < ?", (cutoff - 335 * 86400,))
+        conn.execute("DELETE FROM lte_traffic WHERE ts < ?", (cutoff - 335 * 86400,))
         return cur.rowcount
