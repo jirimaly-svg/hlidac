@@ -49,6 +49,82 @@ To přinese režim brány (gateway) na Linuxu ve fázi 3. Zařízení, která po
 
 Data (databáze, konfigurace, log, ikona) jsou v `%LOCALAPPDATA%\Hlidac`.
 
+## Instalace na Linuxu (Mint)
+
+Pro stále zapnuté PC s Linux Mint 22 (nebo Ubuntu 24.04). Hlídač tu běží jako **služba na pozadí**:
+spustí se sám po zapnutí počítače, nikdo nemusí být přihlášený a po případném pádu se sám restartuje.
+Ikona vedle hodin tu není, vše se ovládá přes web.
+
+1. Otevři **Terminál** (nabídka vlevo dole → Terminál, nebo Ctrl+Alt+T).
+2. Vlož tento příkaz (v terminálu se vkládá Ctrl+Shift+V) a stiskni Enter:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/jirimaly-svg/hlidac/main/scripts/linux/install.sh | sudo bash
+   ```
+
+   Zeptá se na tvoje heslo k počítači (při psaní se nic nezobrazuje, to je v pořádku).
+   *Bez curl:* na stránce repozitáře **Code → Download ZIP**, rozbal ho, ve složce `hlidac-main`
+   klikni pravým tlačítkem → *Otevřít v terminálu* a spusť `sudo bash scripts/linux/install.sh`.
+3. Skript doinstaluje, co chybí (Python venv, `ping`, `ip`), vytvoří službu `hlidac` a na konci vypíše
+   **IP adresu PC** a **adresu webu**, např. `http://192.168.1.50:8080`.
+4. Web otevři **hned** (na tomto PC stačí `http://localhost:8080` nebo ikona *Hlídač* v nabídce aplikací)
+   a nastav si heslo. Web je dostupný i z ostatních zařízení v domácí síti, takže dokud heslo
+   nenastavíš, mohl by ho nastavit kdokoli v síti.
+5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
+6. V routeru PC zarezervuj pevnou IP a pak nastav DNS podle [Varianty B](#varianta-b-celá-síť-router-archer-mr600)
+   (místo „notebook“ si dosaď tohle PC). Usínání PC vypni: *Nastavení systému → Řízení napájení* → uspávání *Nikdy*.
+
+### Jak zjistit, že běží
+
+- **Web:** zelená tečka „DNS běží“ v horní liště.
+- **Terminál:** `systemctl status hlidac`. Má tam být zeleně `active (running)`.
+- **Log:** `journalctl -u hlidac -f` (živě, ukončíš Ctrl+C), případně `journalctl -u hlidac -n 100`.
+- Ruční restart: `sudo systemctl restart hlidac`, zastavení: `sudo systemctl stop hlidac`
+  (po zastavení nefunguje DNS v síti, pokud je router nastavený na Hlídač).
+
+### Aktualizace a odinstalace
+
+- **Aktualizace:** spusť znovu stejný instalační příkaz z bodu 2. Hlídač se na pár sekund zastaví,
+  aktualizuje a znovu spustí. Data, heslo i nastavení zůstávají.
+- **Odinstalace:** nejdřív **vrať DNS v routeru**: http://tplinkmodem.net → Advanced → Network →
+  LAN Settings → Primary DNS zpět na `0.0.0.0`, ulož a zařízení znovu připoj k Wi-Fi.
+  Pak v terminálu spusť `sudo bash /opt/hlidac/uninstall.sh`. Data v `/var/lib/hlidac` zůstanou,
+  takže nová instalace naváže tam, kde jsi skončil. Úplné smazání včetně dat:
+  `sudo bash /opt/hlidac/uninstall.sh --purge`.
+
+### Přenos z notebooku (Windows)
+
+1. **Historie měření LTE:** zkopíruj `lte_log.csv` z notebooku (např. na flashku) a na stránce
+   **Připojení** ho naimportuj tlačítkem *Import*. Nebo v terminálu:
+   `sudo hlidac-import /media/$USER/FLASHKA/lte_log.csv` (cestu doplníš tak, že soubor přetáhneš do okna terminálu).
+   Opakovaný import nevadí, duplicity se přeskočí.
+2. **Router:** na stránce **Připojení** zadej znovu heslo k routeru a měření zapni.
+3. **Upozornění do mobilu:** v **Nastavení → Upozornění do mobilu** vyber Telegram a zadej token bota
+   a chat ID. Hlídač uložený token nezobrazuje, proto ho vezmi u @BotFather (`/mybots` → bot → *API Token*).
+   Chat ID je vidět v nastavení Hlídače na notebooku, případně pošli botovi zprávu a klikni na *Najít chat ID*.
+   U ntfy se v aplikaci přihlas k novému tématu.
+4. **Na notebooku vypni `lte_monitor.py`** (a také Hlídač nebo aspoň měření připojení v něm),
+   jinak by SMS z routeru a upozornění chodily do mobilu dvakrát a router by měl dvojnásobek přihlášení.
+
+### Co instalace na systému změní
+
+| Co | Kde |
+|---|---|
+| Program (vlastní Python venv) | `/opt/hlidac` |
+| Data: databáze, `hlidac.toml`, log | `/var/lib/hlidac` (jen pro uživatele `hlidac`, obsahuje i heslo k routeru) |
+| Služba | `/etc/systemd/system/hlidac.service`, běží pod systémovým uživatelem `hlidac`, ne pod rootem |
+| Záložní DNS tohoto PC = router | `/etc/systemd/resolved.conf.d/hlidac.conf` |
+| Firewall (jen když je nainstalovaný `ufw`) | povoleno 53/udp, 53/tcp a 8080/tcp jen z místní sítě |
+| Příkaz pro import a zástupce | `/usr/local/bin/hlidac-import`, `/usr/share/applications/hlidac.desktop` |
+
+**Port 53 a systemd-resolved:** Mint má vlastní DNS mezipaměť (systemd-resolved), která drží adresu
+`127.0.0.53:53`. Hlídač proto neposlouchá na všech adresách, ale jen na IP adrese PC v místní síti
+(`listen = "auto"` v `hlidac.toml`). Systémové DNS se tak nemění a internet samotného PC funguje dál.
+Když PC dostane jinou IP, Hlídač se do 30 s přesune na novou (DNS v routeru je pak ale potřeba opravit,
+proto rezervace IP). Port 53 smí služba otevřít díky oprávnění `CAP_NET_BIND_SERVICE` bez práv roota.
+Když Hlídač neběží, PC samo použije router (záložní DNS). Vrácení: odinstalace soubor odstraní, ručně
+`sudo rm /etc/systemd/resolved.conf.d/hlidac.conf && sudo systemctl restart systemd-resolved`.
+
 ## Jak do Hlídače poslat provoz
 
 ### Varianta A: test na jednom zařízení (doporučený začátek)
@@ -76,7 +152,7 @@ Když notebook vypneš nebo usne, internet přestane fungovat jen tomuto zaříz
 ⚠️ **Dokud notebook neběží, nefunguje internet v celé síti.** Vypni uspávání
 (Nastavení → Napájení → Při napájení ze sítě přejít do režimu spánku: *Nikdy*).
 **Jak to vrátit:** v routeru nastav Primary DNS zpět na `0.0.0.0` (původní hodnota = DNS dělá router sám).
-Tahle varianta dává smysl hlavně na stále zapnutém počítači (plánovaný linuxový box).
+Tahle varianta dává smysl hlavně na stále zapnutém počítači (viz [Instalace na Linuxu](#instalace-na-linuxu-mint)).
 
 ## Upozornění
 
@@ -153,6 +229,7 @@ python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activa
 pip install -e ".[dev]"
 pytest
 HLIDAC_DNS_PORT=5353 HLIDAC_WEB_PORT=8080 python -m hlidac --home ./instance
+bash -n scripts/linux/*.sh && shellcheck scripts/linux/*.sh   # instalační skripty pro Linux
 ```
 
 ## Řešení problémů
@@ -160,6 +237,8 @@ HLIDAC_DNS_PORT=5353 HLIDAC_WEB_PORT=8080 python -m hlidac --home ./instance
 | Problém | Řešení |
 |---|---|
 | „DNS senzor neběží – nelze otevřít port 53“ | Port drží jiný program (např. sdílení připojení k internetu ve Windows, Hyper-V/WSL DNS proxy, AdGuard). Zjistíš to příkazem `netstat -ano \| findstr :53`. |
+| Linux: „DNS senzor neběží“ | `journalctl -u hlidac -n 50` ukáže důvod. Port 53 drží jiný program (`sudo ss -lunp 'sport = :53'`; systemd-resolved na `127.0.0.53` nevadí), nebo je v `/var/lib/hlidac/hlidac.toml` `listen = "0.0.0.0"` místo `"auto"`. Po úpravě `sudo systemctl restart hlidac`. |
+| Linux: web nejde otevřít z telefonu | Je zapnutý `ufw` s jinou sítí? `sudo ufw status`. Nebo se změnila IP PC: `ip -4 addr`. |
 | Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall povoluje port 53 (instalace jako správce, síť je *Soukromá*). Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
 | Zařízení se v dotazech neobjevuje | Používá šifrované DNS (DoH) nebo pevně nastavený DNS (např. 8.8.8.8). Vypni na něm *Soukromé / zabezpečené DNS*. |
 | Výrobce „Soukromá (náhodná) MAC“ | Telefon používá pro Wi-Fi náhodnou adresu. Zařízení pojmenuj ručně, adresa je pro jednu síť stálá. |

@@ -49,18 +49,43 @@ def parse_arp_output(text: str) -> dict[str, str]:
     return table
 
 
-def read_arp_table() -> dict[str, str]:
-    cmds = [["arp", "-a"]] if IS_WINDOWS else [["ip", "neigh"], ["arp", "-an"]]
-    for cmd in cmds:
-        try:
-            out = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=10,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            ).stdout
-            return parse_arp_output(out)
-        except (OSError, subprocess.SubprocessError):
+def parse_proc_net_arp(text: str) -> dict[str, str]:
+    """/proc/net/arp (Linux) - záloha, když chybí příkazy `ip` i `arp`.
+    Neúplné záznamy (flags 0x0, MAC 00:00:...) se vynechají."""
+    table: dict[str, str] = {}
+    for line in text.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 4 or parts[2] == "0x0":
             continue
-    return {}
+        table.update(parse_arp_output(f"{parts[0]} {parts[3]}"))
+    return table
+
+
+def _run(cmd: list[str]) -> str | None:
+    try:
+        res = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=10, errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def read_arp_table() -> dict[str, str]:
+    if IS_WINDOWS:
+        out = _run(["arp", "-a"])
+        return parse_arp_output(out) if out is not None else {}
+    # Linux: `ip -4 neigh` (balík iproute2), starší `arp -an` (net-tools), nakonec /proc/net/arp
+    for cmd in (["ip", "-4", "neigh", "show"], ["arp", "-an"]):
+        out = _run(cmd)
+        if out is not None:
+            return parse_arp_output(out)
+    try:
+        with open("/proc/net/arp", encoding="ascii", errors="replace") as f:
+            return parse_proc_net_arp(f.read())
+    except OSError:
+        return {}
 
 
 def local_ip() -> str:
