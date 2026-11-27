@@ -34,7 +34,8 @@ DEFAULTS = {
     "notify_new_device": "1",
     "notify_malware": "1",
     "notify_domains": "0",             # ostatní nové domény (bývá jich hodně)
-    "notify_router": "1",              # změny nastavení routeru (zabezpečení Wi-Fi, vzdálená správa...)
+    "notify_router": "1",
+    "notify_sms": "1",                 # přeposílat SMS z routeru              # změny nastavení routeru (zabezpečení Wi-Fi, vzdálená správa...)
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
 }
@@ -55,6 +56,7 @@ class NotifySettings:
     malware: bool
     domains: bool
     router: bool
+    sms: bool
     outage_min: int
     data_daily_mb: int
 
@@ -82,6 +84,7 @@ def load_settings(db: Database) -> NotifySettings:
         tg_token=g("notify_tg_token").strip(), tg_chat=g("notify_tg_chat").strip(), detail=g("notify_detail"),
         new_device=g("notify_new_device") == "1", malware=g("notify_malware") == "1", domains=g("notify_domains") == "1",
         router=g("notify_router") == "1",
+        sms=g("notify_sms") == "1",
         outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
     )
 
@@ -101,6 +104,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.outage_min > 0
     if t == "data_usage":
         return st.data_daily_mb > 0
+    if t == "sms":
+        return st.sms
     if t == "router_config":
         return st.router or alert["severity"] == "high"
     return alert["severity"] == "high"
@@ -112,12 +117,23 @@ SHORT_TITLES = {
     "lte_outage": "Výpadek internetu",
     "data_usage": "Spotřeba dat",
     "router_config": "Změna nastavení routeru",
+    "sms": "SMS z routeru",
 }
 
 
 def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
     """(nadpis, text). V režimu 'short' bez jmen zařízení, IP a domén."""
     when = datetime.fromtimestamp(a["ts"]).strftime("%d.%m. %H:%M")
+    if a["type"] == "sms":
+        try:
+            d = json.loads(a.get("detail") or "{}")
+        except ValueError:
+            d = {}
+        if d.get("summary"):
+            return "Hlídač: SMS", a["title"] + ". Najdeš je v Hlídači (Připojení → SMS). Nové budu přeposílat."
+        if st.detail == "short":
+            return "Hlídač", f"Nová SMS z routeru ({when}). Text najdeš v Hlídači."
+        return f"SMS od {d.get('sender', '?')} ({d.get('received') or when})", d.get("content", "")
     if st.detail == "short":
         return "Hlídač", f"{SHORT_TITLES.get(a['type'], 'Upozornění')} ({when}). Podrobnosti v Hlídači."
     body = a["title"]
@@ -214,9 +230,22 @@ class Notifier:
         if not rows:
             return 0
         todo = [a for a in rows if wanted(a, st)]
+        sms_todo = [a for a in todo if a["type"] == "sms"]       # SMS jdou vždy celé, zvlášť
+        todo = [a for a in todo if a["type"] != "sms"]
         self._sent = [t for t in self._sent if t > time.time() - 3600]
         sent = 0
         try:
+            done = set(json.loads(self.db.get_setting("notify_sms_sent") or "[]"))
+            try:
+                for a in sms_todo:
+                    if a["id"] in done:       # už odesláno při předchozím (přerušeném) pokusu
+                        continue
+                    title, msg = format_alert(a, st)
+                    self._send(st, title, msg, "info")
+                    done.add(a["id"])
+                    sent += 1
+            finally:
+                self.db.set_setting("notify_sms_sent", json.dumps(sorted(done)[-200:]))
             if len(todo) > BATCH_SUMMARY:
                 lines = [format_alert(a, st)[1].split("\n")[0] for a in todo[:10]]
                 more = f"\n… a dalších {len(todo) - 10}" if len(todo) > 10 else ""

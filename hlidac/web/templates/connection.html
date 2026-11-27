@@ -140,6 +140,20 @@
   {% if s.total %}Zkus delší období (30 dní).{% endif %}</div></div>
 {% endif %}
 
+{% if sms_inbox %}
+<div class="panel" style="margin-top:16px" id="sms">
+  <h2>SMS z routeru <span class="muted small">kopie ze SIM karty v routeru, v routeru zůstávají beze změny</span></h2>
+  <table>
+    <tr><th>Přijato</th><th>Od</th><th>Text</th></tr>
+    {% for m in sms_inbox %}
+    <tr {% if m.unread %}style="font-weight:600"{% endif %}><td class="small muted" style="white-space:nowrap">{{ m.received_at|ts('%d.%m. %H:%M') if m.received_at else '' }}</td>
+      <td style="white-space:nowrap">{{ m.sender }}</td><td>{{ m.content }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Tučně nepřečtené v routeru. Nové SMS se přeposílají do mobilu, pokud je zapnuté v Nastavení → Upozornění do mobilu.</p>
+</div>
+{% endif %}
+
 <div class="grid g2" style="margin-top:16px">
   <div class="panel">
     <h2>Nastavení měření</h2>

@@ -91,6 +91,7 @@
           <tr><td colspan="2"><label><input type="checkbox" name="malware" value="1" {% if ns.malware %}checked{% endif %}> škodlivá doména</label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="domains" value="1" {% if ns.domains %}checked{% endif %}> ostatní nové domény <span class="muted small">(bývá jich hodně)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="router" value="1" {% if ns.router %}checked{% endif %}> změny nastavení routeru <span class="muted small">(vážné chodí vždy)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="sms_fwd" value="1" {% if ns.sms %}checked{% endif %}> SMS z routeru <span class="muted small">(celý text; ve stručném režimu jen „nová SMS“)</span></label></td></tr>
           <tr><td>Výpadek internetu delší než</td><td><input type="number" name="outage_min" min="0" max="1440" value="{{ ns.outage_min }}" style="width:70px"> min <span class="muted small">0 = ne</span></td></tr>
           <tr><td>Denní spotřeba dat nad</td><td><input type="number" name="data_daily_mb" min="0" value="{{ ns.data_daily_mb }}" style="width:90px"> MB <span class="muted small">0 = ne</span></td></tr>
         </table>

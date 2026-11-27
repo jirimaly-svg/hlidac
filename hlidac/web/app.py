@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, lte, notify, queries, routercheck, traffic, wifi
+from .. import __version__, lte, notify, queries, routercheck, sms, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -312,7 +312,7 @@ def create_app(svc) -> FastAPI:
     def notify_settings(channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
                         tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
-                        router: str = Form(""),
+                        router: str = Form(""), sms_fwd: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0)):
         old = notify.load_settings(db)
         channel = channel if channel in ("ntfy", "telegram") else ""
@@ -327,6 +327,7 @@ def create_app(svc) -> FastAPI:
             "notify_malware": "1" if malware else "0",
             "notify_domains": "1" if domains else "0",
             "notify_router": "1" if router else "0",
+            "notify_sms": "1" if sms_fwd else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
@@ -431,6 +432,7 @@ def create_app(svc) -> FastAPI:
                 u=traffic.summary(conn),
                 u_devices=traffic.by_device(conn, int(datetime.now().timestamp()) - 7 * 86400, 15),
                 u_now=traffic.now_by_device(conn)[:6],
+                sms_inbox=sms.inbox(conn, 20),
             )
         st = lte.load_settings(db)
         return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
@@ -477,6 +479,11 @@ def create_app(svc) -> FastAPI:
     def api_router_events(limit: int = 100):
         with db.session() as conn:
             return wifi.events(conn, max(1, min(limit, 1000)))
+
+    @app.get("/api/sms")
+    def api_sms(limit: int = 50):
+        with db.session() as conn:
+            return sms.inbox(conn, max(1, min(limit, 500)))
 
     @app.get("/api/traffic/summary")
     def api_traffic_summary():
