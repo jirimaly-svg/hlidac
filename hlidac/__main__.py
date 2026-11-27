@@ -15,6 +15,7 @@ from .db import Database
 from .discovery import Discovery
 from .dns_sensor import DNSSensor
 from .lists import recategorize_all, seed_sources
+from .lte import LteMonitor
 from . import netutil
 from .store import Recorder, apply_retention, fix_self_device
 from .web.app import create_app
@@ -41,18 +42,21 @@ class Services:
         self.recorder = Recorder(self.db, self.cfg, self.categorizer)
         self.dns = DNSSensor(self.cfg, self.recorder)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)
+        self.lte = LteMonitor(self.db)
         self._stop = threading.Event()
 
     def start(self) -> None:
         self.recorder.start()
         self.dns.start()
         self.discovery.start()
+        self.lte.start()
         threading.Thread(target=self._maintenance, name="maintenance", daemon=True).start()
 
     def stop(self) -> None:
         self._stop.set()
         self.dns.stop()
         self.discovery.stop()
+        self.lte.stop()
         self.recorder.stop()
 
     def _maintenance(self) -> None:

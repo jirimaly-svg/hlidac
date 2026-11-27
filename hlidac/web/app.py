@@ -9,13 +9,13 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, queries
+from .. import __version__, lte, queries, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -82,6 +82,10 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["ts"] = fmt_ts
     templates.env.filters["ago"] = ago
     templates.env.filters["label"] = device_label
+    templates.env.filters["grade_of"] = lambda v, kind: lte.grade(kind, v)
+    templates.env.globals["CONN_LABELS"] = wifi.CONN_LABELS
+    templates.env.globals["EVENT_LABELS"] = wifi.EVENT_LABELS
+    templates.env.filters["num"] = lambda v, d=0: "—" if v is None else (f"{v:.{d}f}".replace(".", ","))
     templates.env.globals.update(CATEGORIES=CATEGORIES, DEVICE_TYPES=DEVICE_TYPES,
                                  PRIVACY=PRIVACY_CATEGORIES, version=__version__)
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
@@ -171,11 +175,17 @@ def create_app(svc) -> FastAPI:
     def devices_page(request: Request):
         with db.session() as conn:
             rows = conn.execute(
-                "SELECT v.*, (SELECT COUNT(*) FROM dns_queries q WHERE q.device_id=v.id AND q.ts>=?) AS q24 "
-                "FROM devices v ORDER BY v.is_self DESC, v.last_seen DESC",
+                "SELECT v.*, (SELECT COUNT(*) FROM dns_queries q WHERE q.device_id=v.id AND q.ts>=?) AS q24, "
+                "rc.conn AS rc_conn, rc.online AS rc_online, rc.since AS rc_since, rc.last_seen AS rc_last "
+                "FROM devices v LEFT JOIN router_clients rc ON rc.device_id = v.id "
+                "ORDER BY v.is_self DESC, COALESCE(rc.online, 0) DESC, v.last_seen DESC",
                 (int(datetime.now().timestamp()) - 86400,),
             ).fetchall()
-        return render(request, "devices.html", devices=[dict(r) for r in rows])
+            online = wifi.current(conn)
+            events = wifi.events(conn, 40)
+            has_router = conn.execute("SELECT COUNT(*) FROM router_clients").fetchone()[0] > 0
+        return render(request, "devices.html", devices=[dict(r) for r in rows], online=online,
+                      events=events, has_router=has_router)
 
     @app.get("/devices/{device_id}", response_class=HTMLResponse)
     def device_page(request: Request, device_id: int, hours: int = 24):
@@ -187,8 +197,11 @@ def create_app(svc) -> FastAPI:
             ips = conn.execute("SELECT * FROM device_ips WHERE device_id=? ORDER BY last_seen DESC",
                                (device_id,)).fetchall()
             recent = queries.recent_queries(conn, device_id, 100)
+            rc = conn.execute("SELECT * FROM router_clients WHERE device_id=? ORDER BY last_seen DESC LIMIT 1",
+                              (device_id,)).fetchone()
+            wev = wifi.events(conn, 30, device_id=device_id)
         return render(request, "device.html", a=act, d=act["device"], hours=hours,
-                      ips=[dict(r) for r in ips], recent=recent)
+                      ips=[dict(r) for r in ips], recent=recent, rc=dict(rc) if rc else None, wifi_events=wev)
 
     @app.post("/devices/{device_id}")
     def device_update(device_id: int, name: str = Form(""), type: str = Form("other"), notes: str = Form("")):
@@ -323,6 +336,83 @@ def create_app(svc) -> FastAPI:
         db.set_setting("password_hash", hash_password(new))
         return RedirectResponse("/settings?msg=Heslo+změněno", status_code=303)
 
+    # ------------------------------------------------------------ připojení (LTE)
+    @app.get("/connection", response_class=HTMLResponse)
+    def connection_page(request: Request, hours: int = 24, msg: str | None = None):
+        hours = max(1, min(hours, 24 * 30))
+        with db.session() as conn:
+            ctx = dict(
+                hours=hours,
+                s=queries.lte_summary(conn, hours),
+                outages=queries.lte_outages(conn, hours, limit=20),
+                recent=queries.lte_recent(conn, 30),
+            )
+        st = lte.load_settings(db)
+        return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
+
+    @app.post("/connection/settings")
+    def connection_settings(enabled: str = Form(""), router_url: str = Form("http://192.168.1.1"),
+                            password: str = Form(""), clear_password: str = Form(""),
+                            interval: int = Form(60), speedtest_minutes: int = Form(30),
+                            speedtest_mb: int = Form(10)):
+        db.set_setting("lte_enabled", "1" if enabled else "0")
+        db.set_setting("lte_router_url", router_url.strip() or lte.DEFAULTS["lte_router_url"])
+        if clear_password:
+            db.set_setting("lte_router_password", "")
+        elif password:
+            db.set_setting("lte_router_password", password)
+        db.set_setting("lte_interval", str(max(30, min(interval, 3600))))
+        db.set_setting("lte_speedtest_minutes", str(max(0, min(speedtest_minutes, 1440))))
+        db.set_setting("lte_speedtest_mb", str(max(1, min(speedtest_mb, 100))))
+        svc.lte.reload()
+        return RedirectResponse("/connection?msg=Nastavení+uloženo", status_code=303)
+
+    @app.post("/connection/measure")
+    def connection_measure():
+        svc.lte.reload()
+        return RedirectResponse("/connection?msg=Měřím+–+obnov+stránku+za+chvíli", status_code=303)
+
+    @app.post("/connection/import")
+    async def connection_import(file: UploadFile = File(...)):
+        raw = await file.read()
+        try:
+            added, skipped = lte.import_csv(db, raw.decode("utf-8", errors="replace"))
+            msg = f"Importováno {added} měření" + (f", přeskočeno {skipped} (duplicitní nebo vadné)" if skipped else "")
+        except ValueError as exc:
+            msg = f"Import selhal: {exc}"
+        from urllib.parse import quote
+        return RedirectResponse("/connection?hours=720&msg=" + quote(msg), status_code=303)
+
+    @app.get("/api/router/clients")
+    def api_router_clients():
+        with db.session() as conn:
+            return wifi.current(conn)
+
+    @app.get("/api/router/events")
+    def api_router_events(limit: int = 100):
+        with db.session() as conn:
+            return wifi.events(conn, max(1, min(limit, 1000)))
+
+    @app.get("/api/lte/summary")
+    def api_lte_summary(hours: int = 24):
+        with db.session() as conn:
+            return queries.lte_summary(conn, max(1, min(hours, 24 * 30)))
+
+    @app.get("/api/lte/series")
+    def api_lte_series(hours: int = 24):
+        with db.session() as conn:
+            return queries.lte_series(conn, max(1, min(hours, 24 * 30)))
+
+    @app.get("/api/lte/by-hour")
+    def api_lte_by_hour(days: int = 30):
+        with db.session() as conn:
+            return queries.lte_by_hour(conn, max(1, min(days, 365)))
+
+    @app.get("/api/lte/outages")
+    def api_lte_outages(hours: int = 24 * 30):
+        with db.session() as conn:
+            return queries.lte_outages(conn, max(1, min(hours, 24 * 365)))
+
     # ------------------------------------------------------------ JSON API
     @app.get("/api/summary")
     def api_summary(hours: int = 24):
@@ -386,6 +476,8 @@ def create_app(svc) -> FastAPI:
                          "queue": svc.recorder.queue.qsize()},
             "discovery": {"subnet": svc.discovery.subnet, "last_scan": svc.discovery.last_scan,
                           "devices": svc.discovery.last_count, "error": svc.discovery.error},
+            "lte": {"enabled": lte.load_settings(db).enabled, "router_model": svc.lte.router_model,
+                    "last": svc.lte.last, "error": svc.lte.last_error},
         }
 
     return app

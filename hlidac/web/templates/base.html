@@ -16,6 +16,7 @@
     <a class="item {% if path == '/' %}active{% endif %}" href="/">Přehled</a>
     <a class="item {% if path.startswith('/devices') %}active{% endif %}" href="/devices">Zařízení</a>
     <a class="item {% if path.startswith('/domains') %}active{% endif %}" href="/domains">Domény</a>
+    <a class="item {% if path.startswith('/connection') %}active{% endif %}" href="/connection">Připojení</a>
     <a class="item {% if path.startswith('/alerts') %}active{% endif %}" href="/alerts">Upozornění<span id="alert-count" class="badge-count" {% if not unread %}style="display:none"{% endif %}>{{ unread }}</span></a>
     <a class="item {% if path.startswith('/settings') %}active{% endif %}" href="/settings">Nastavení</a>
     <span class="spacer"></span>

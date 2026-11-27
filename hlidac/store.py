@@ -276,4 +276,5 @@ def apply_retention(db: Database, days: int) -> int:
     with db.session() as conn:
         cur = conn.execute("DELETE FROM dns_queries WHERE ts < ?", (cutoff,))
         conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 1", (cutoff,))
+        conn.execute("DELETE FROM wifi_events WHERE ts < ?", (cutoff - 335 * 86400,))  # historie Wi-Fi: rok
         return cur.rowcount

@@ -1,0 +1,402 @@
+"""Měření kvality LTE připojení.
+
+Každou minutu (nastavitelné):
+  - signál z routeru TP-Link (RSRP, RSRQ, SNR) přes knihovnu tplinkrouterc6u,
+  - odezva, ztráta paketů a kolísání (jitter) na internet (ping 1.1.1.1),
+  - odezva routeru (odliší problém Wi-Fi od problému LTE),
+  - rychlost DNS přes router (dotaz na náhodnou subdoménu, aby nebyl v cache),
+  - jednou za čas rychlost stahování (speed.cloudflare.com).
+
+Ve výchozím stavu je VYPNUTO: měření posílá pakety na internet, a Hlídač
+bez pokynu uživatele nic navenek nedělá. Zapíná se v GUI (stránka Připojení),
+kde se ukládá i adresa a heslo routeru (tabulka settings v lokální DB).
+
+Vychází ze skriptu lte_monitor.py; jeho lte_log.csv jde naimportovat.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import logging
+import random
+import re
+import socket
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime
+
+from .db import Database, now
+
+log = logging.getLogger(__name__)
+
+IS_WINDOWS = sys.platform.startswith("win")
+
+DEFAULTS = {
+    "lte_enabled": "0",
+    "lte_router_url": "http://192.168.1.1",
+    "lte_router_password": "",
+    "lte_interval": "60",
+    "lte_ping_host": "1.1.1.1",
+    "lte_speedtest_minutes": "30",
+    "lte_speedtest_mb": "10",
+}
+
+# BEZ SÍTĚ = neodpovídá ani router: problém počítače/Wi-Fi, ne výpadek LTE
+VERDICTS = ("OK", "ZHORŠENÉ", "POMALÉ", "VÝPADEK", "BEZ SÍTĚ")
+
+# (vyšší = lépe?, [(hranice, název)...], název pod poslední hranicí)
+GRADES = {
+    "rsrp": (True, [(-80, "výborný"), (-90, "dobrý"), (-100, "průměrný")], "slabý"),
+    "rsrq": (True, [(-10, "výborná"), (-15, "průměrná")], "slabá"),
+    "snr": (True, [(20, "výborný"), (13, "dobrý"), (0, "slabší")], "špatný"),
+    "latency_ms": (False, [(50, "výborná"), (100, "dobrá"), (300, "znatelná")], "špatná"),
+    "loss_pct": (False, [(1, "výborná"), (10.5, "drobná"), (30.5, "znatelná")], "špatná"),
+    "jitter_ms": (False, [(10, "výborný"), (30, "dobrý"), (100, "znatelný")], "špatný"),
+    "dns_ms": (False, [(50, "výborné"), (150, "dobré")], "pomalé"),
+    "download_mbps": (True, [(8, "plná"), (5, "snížená")], "nízká"),
+}
+
+COLUMNS = ("rsrp", "rsrq", "snr", "latency_ms", "loss_pct", "jitter_ms", "router_ms", "dns_ms",
+           "download_mbps")
+
+
+def _missing(x) -> bool:
+    return x is None or x == "" or (isinstance(x, float) and x != x)
+
+
+def grade(kind: str, value) -> str:
+    if _missing(value) or kind not in GRADES:
+        return ""
+    v = float(value)
+    higher_better, limits, last = GRADES[kind]
+    for h, name in limits:
+        if (v > h) if higher_better else (v < h):
+            return name
+    return last
+
+
+JITTER_DEGRADED_MS = 50  # kolísání odezvy, od kterého je měření ZHORŠENÉ (hovory, hry)
+
+
+def verdict(snr, latency, download, loss=None, jitter=None) -> str:
+    """Celkové hodnocení jednoho měření (stejné jako v lte_monitor.py)."""
+    if _missing(latency):
+        return "VÝPADEK"
+    z = None if _missing(loss) else float(loss)
+    j = None if _missing(jitter) else float(jitter)
+    if float(latency) > 300 or (not _missing(download) and float(download) < 5) or (z is not None and z > 30):
+        return "POMALÉ"
+    if float(latency) > 100 or (not _missing(snr) and float(snr) < 0) or (z is not None and z > 10) \
+            or (j is not None and j > JITTER_DEGRADED_MS):
+        return "ZHORŠENÉ"
+    return "OK"
+
+
+# ---------------------------------------------------------------- měření
+
+def parse_ping(out: str) -> list[float]:
+    """Časy odpovědí (ms) z výstupu systémového pingu, česky i anglicky.
+    Bere jen řádky odpovědí (obsahují TTL), souhrn min/max/průměr se nezapočítá."""
+    vals = []
+    for line in out.splitlines():
+        if "ttl=" not in line.lower():
+            continue
+        m = re.search(r"[=<]\s?(\d+(?:[.,]\d+)?)\s?ms", line)
+        if m:
+            vals.append(float(m.group(1).replace(",", ".")))
+    return vals
+
+
+def ping(host: str, count: int = 10) -> tuple[float | None, int | None, float | None]:
+    """(medián ms, ztráta %, jitter ms). Bez odpovědi -> (None, 100, None)."""
+    if IS_WINDOWS:
+        cmd = ["ping", "-n", str(count), "-w", "1000", host]
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    else:
+        cmd = ["ping", "-c", str(count), "-i", "0.2", "-W", "1", host]
+        kw = {}
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=count * 3 + 10,
+                             errors="ignore", **kw).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None, None, None
+    vals = parse_ping(out)
+    loss = round(100 * (count - min(len(vals), count)) / count)
+    if not vals:
+        return None, loss, None
+    jitter = round(statistics.mean(abs(a - b) for a, b in zip(vals, vals[1:])), 1) if len(vals) > 1 else None
+    return round(statistics.median(vals), 1), loss, jitter
+
+
+def dns_time(server: str, timeout: float = 3.0) -> int | None:
+    """Doba odpovědi DNS (ms) na dotaz přes router. Dotaz jde přímo routeru,
+    ne přes Hlídačův DNS senzor, takže se neobjeví mezi dotazy zařízení."""
+    label = "".join(random.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(12))
+    q = random.randint(0, 0xFFFF).to_bytes(2, "big") + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    for part in (label, "seznam", "cz"):
+        q += bytes([len(part)]) + part.encode()
+    q += b"\x00\x00\x01\x00\x01"
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(timeout)
+    try:
+        t0 = time.perf_counter()
+        s.sendto(q, (server, 53))
+        while True:
+            data, _ = s.recvfrom(4096)
+            if data[:2] == q[:2]:
+                return round((time.perf_counter() - t0) * 1000)
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def download_mbps(mb: int) -> float:
+    url = f"https://speed.cloudflare.com/__down?bytes={mb * 1_000_000}"
+    req = urllib.request.Request(url, headers={"User-Agent": "hlidac-lte"})
+    t0 = time.perf_counter()
+    total = 0
+    with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (pevná URL)
+        while chunk := r.read(256 * 1024):
+            total += len(chunk)
+    return round(total * 8 / (time.perf_counter() - t0) / 1_000_000, 2)
+
+
+def router_host(url: str) -> str:
+    return url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+
+
+class RouterSignal:
+    """Čtení RSRP/RSRQ/SNR z routeru TP-Link (řada MR) přes tplinkrouterc6u."""
+
+    CLIENTS = ("TPLinkMRClient", "TPLinkMRClientGCM", "TPLinkMR200Client",
+               "TPLinkMR6400v7Client", "TPLinkMR600Client")
+
+    def __init__(self, url: str, password: str):
+        self.url, self.password = url, password
+        self._cls = None
+        self.model: str | None = None
+
+    def _find_client(self):
+        import tplinkrouterc6u as t
+        try:
+            c = t.TplinkRouterProvider.get_client(self.url, self.password)
+            return type(c)
+        except Exception:
+            pass
+        for name in self.CLIENTS:
+            cls = getattr(t, name, None)
+            if cls is None:
+                continue
+            try:
+                c = cls(self.url, self.password)
+                c.authorize()
+                c.logout()
+                return cls
+            except Exception:
+                continue
+        raise RuntimeError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)")
+
+    def read(self, with_clients: bool = False):
+        """Jedno přihlášení: (rsrp, rsrq, snr) a s with_clients i seznam připojených zařízení
+        (None, když ho router nevydá). Méně přihlášení = méně záznamů v logu routeru."""
+        if self._cls is None:
+            self._cls = self._find_client()
+            self.model = self._cls.__name__
+        client = self._cls(self.url, self.password)
+        client.authorize()
+        try:
+            lte = client.get_lte_status()
+            snr = lte.snr / 10 if lte.snr is not None else None  # router hlásí desetiny dB
+            clients = None
+            if with_clients:
+                try:
+                    from .wifi import read_clients
+                    clients = read_clients(client)
+                except Exception as exc:
+                    log.warning("Seznam zařízení z routeru nejde přečíst: %s", exc)
+            return lte.rsrp, lte.rsrq, snr, clients
+        finally:
+            try:
+                client.logout()  # ať se do routeru můžeš přihlásit i ty
+            except Exception:
+                pass
+
+
+# ---------------------------------------------------------------- uložení
+
+def save(conn, ts: int, values: dict, error: str = "", source: str = "hlidac", place: str = "",
+         local_down: bool = False) -> None:
+    row = {c: values.get(c) for c in COLUMNS}
+    row = {k: (None if _missing(v) else v) for k, v in row.items()}
+    v = "BEZ SÍTĚ" if local_down else verdict(row["snr"], row["latency_ms"], row["download_mbps"],
+                                              row["loss_pct"], row["jitter_ms"])
+    conn.execute(
+        "INSERT OR IGNORE INTO lte_measurements(ts, rsrp, rsrq, snr, latency_ms, loss_pct, jitter_ms, "
+        "router_ms, dns_ms, download_mbps, verdict, error, source, place) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (ts, *[row[c] for c in COLUMNS], v, error or None, source, place or None),
+    )
+
+
+def import_csv(db: Database, text: str) -> tuple[int, int]:
+    """Import lte_log.csv ze skriptu lte_monitor.py (stará i nová verze). Vrací (přidáno, přeskočeno)."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
+    if not reader.fieldnames or "time" not in reader.fieldnames:
+        raise ValueError("Soubor nevypadá jako lte_log.csv (chybí sloupec 'time').")
+    added = skipped = 0
+    with db.session() as conn:
+        for r in reader:
+            try:
+                ts = int(datetime.fromisoformat(r["time"].strip()).timestamp())
+            except (ValueError, AttributeError, KeyError):
+                skipped += 1
+                continue
+            vals = {}
+            for c in COLUMNS:
+                raw = (r.get(c) or "").strip().replace(",", ".")
+                try:
+                    vals[c] = float(raw) if raw else None
+                except ValueError:
+                    vals[c] = None
+            before = conn.total_changes
+            save(conn, ts, vals, r.get("error") or "", source="lte_monitor", place=(r.get("place") or "").strip())
+            if conn.total_changes > before:
+                added += 1
+            else:
+                skipped += 1
+    return added, skipped
+
+
+# ---------------------------------------------------------------- vlákno
+
+@dataclass
+class LteSettings:
+    enabled: bool
+    router_url: str
+    password: str
+    interval: int
+    ping_host: str
+    speedtest_minutes: int
+    speedtest_mb: int
+
+
+def load_settings(db: Database) -> LteSettings:
+    def g(k):
+        if k == "lte_router_password":
+            return db.get_setting(k) or ""
+        return db.get_setting(k) or DEFAULTS[k]
+
+    def num(k, lo, hi):
+        try:
+            return max(lo, min(hi, int(float(g(k)))))
+        except ValueError:
+            return int(DEFAULTS[k])
+    return LteSettings(
+        enabled=g("lte_enabled") == "1",
+        router_url=g("lte_router_url").strip(),
+        password=g("lte_router_password"),
+        interval=num("lte_interval", 30, 3600),
+        ping_host=g("lte_ping_host").strip(),
+        speedtest_minutes=num("lte_speedtest_minutes", 0, 1440),
+        speedtest_mb=num("lte_speedtest_mb", 1, 100),
+    )
+
+
+class LteMonitor:
+    def __init__(self, db: Database):
+        self.db = db
+        self._stop = threading.Event()
+        self._wake = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._signal: RouterSignal | None = None
+        self._last_speedtest = 0.0
+        self.last: dict | None = None
+        self.last_error: str | None = None
+        self.clients_count: int | None = None
+        self.wifi_events: list = []
+
+    @property
+    def router_model(self) -> str | None:
+        return self._signal.model if self._signal else None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="lte", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake.set()
+
+    def reload(self) -> None:
+        """Po změně nastavení: nové přihlášení k routeru a měření hned."""
+        self._signal = None
+        self._wake.set()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            st = load_settings(self.db)
+            if st.enabled:
+                try:
+                    self.measure(st)
+                except Exception as exc:
+                    self.last_error = str(exc)
+                    log.exception("Měření LTE selhalo")
+            self._wake.wait(st.interval if st.enabled else 30)
+            self._wake.clear()
+
+    def measure(self, st: LteSettings) -> dict:
+        ts = now()
+        errors: list[str] = []
+        vals: dict = {}
+        clients = None
+        if st.password:
+            if self._signal is None or (self._signal.url, self._signal.password) != (st.router_url, st.password):
+                self._signal = RouterSignal(st.router_url, st.password)
+            try:
+                vals["rsrp"], vals["rsrq"], vals["snr"], clients = self._signal.read(with_clients=True)
+            except ImportError:
+                errors.append("chybí knihovna tplinkrouterc6u")
+            except Exception as exc:
+                self._signal._cls = None  # příště zkusíme model rozpoznat znovu
+                errors.append(f"router: {exc}")
+        lat, loss, jit = ping(st.ping_host, 10)
+        vals.update(latency_ms=lat, loss_pct=loss, jitter_ms=jit)
+        if lat is None:
+            errors.append("bez internetu")
+        host = router_host(st.router_url)
+        vals["router_ms"] = ping(host, 3)[0]
+        if vals["router_ms"] is None:
+            errors.append("router neodpovídá (Wi-Fi?)")
+        vals["dns_ms"] = dns_time(host)
+        if st.speedtest_minutes and lat is not None and \
+                time.time() - self._last_speedtest >= st.speedtest_minutes * 60:
+            self._last_speedtest = time.time()
+            try:
+                vals["download_mbps"] = download_mbps(st.speedtest_mb)
+            except Exception as exc:
+                errors.append(f"test rychlosti: {exc}")
+        local_down = lat is None and vals["router_ms"] is None
+        if local_down:
+            errors = ["počítač není v síti (neodpovídá ani router) – nepočítá se jako výpadek LTE"]
+        err = "; ".join(errors)
+        with self.db.session() as conn:
+            save(conn, ts, vals, err, local_down=local_down)
+            if clients is not None:
+                from . import netutil, wifi
+                try:
+                    if not getattr(self, "_own_mac", None):
+                        self._own_mac = netutil.own_mac()
+                    self.wifi_events = wifi.sync(conn, clients, ts, own_mac=self._own_mac)
+                    self.clients_count = len(clients)
+                except Exception:
+                    log.exception("Uložení zařízení z routeru selhalo")
+        self.last = vals | {"ts": ts, "error": err, "verdict": "BEZ SÍTĚ" if local_down else
+                            verdict(vals.get("snr"), lat, vals.get("download_mbps"), loss, jit)}
+        self.last_error = err or None
+        return self.last

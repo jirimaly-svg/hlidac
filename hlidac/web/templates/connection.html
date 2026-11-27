@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Připojení{% endblock %}
+{% block autorefresh %}{% if st.enabled %}{{ m.refresh_control(60) }}{% endif %}{% endblock %}
+{% macro v(kind, value, unit='', d=0) -%}
+<div class="v">{{ value|num(d) }}{% if value is not none %}<span class="unit">{{ unit }}</span>{% endif %}</div>
+{%- if value is not none %}<div class="grade grade-{{ kind }}">{{ value|grade_of(kind) }}</div>{% endif -%}
+{%- endmacro %}
+{% block content %}
+<div class="row" style="justify-content:space-between">
+  <div><h1>Připojení k internetu</h1>
+    <div class="sub">Kvalita LTE: signál z routeru, odezva, ztráta paketů a výpadky · posledních {{ hours }} h
+      {% if s.total %}· celkem {{ s.total }} měření od {{ s.first_ts|ts('%d.%m.%Y') }}{% endif %}</div></div>
+  {{ m.period_tabs('/connection', hours) }}
+</div>
+
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if not st.enabled %}
+<div class="info-banner">
+  <strong>Měření je vypnuté.</strong> Zapni ho v nastavení dole. Hlídač pak každou minutu pošle pár pingů na internet
+  a dotaz na router; jednou za čas stáhne testovací soubor (nastavitelné). Bez zapnutí nic neodesílá.
+  Data z dřívějšího skriptu <span class="mono">lte_monitor.py</span> můžeš naimportovat i bez zapnutí.
+</div>
+{% elif mon.last_error %}
+<div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.last_error }}</div>
+{% endif %}
+
+{% if s.count %}
+<div class="grid g4">
+  <div class="panel stat"><div class="v">{{ s.ok_pct|num(0) }} %</div><div class="l">měření v pořádku (verdikt OK){% if s.verdicts['BEZ SÍTĚ'] %} · bez {{ s.verdicts['BEZ SÍTĚ'] }} měření mimo síť{% endif %}</div></div>
+  <div class="panel stat">{{ v('latency_ms', s.latency_ms, ' ms') }}<div class="l">odezva na internet (medián)</div></div>
+  <div class="panel stat"><div class="v">{{ s.loss_avg|num(1) }} %</div>
+    <div class="grade">{{ s.loss_avg|grade_of('loss_pct') }}</div>
+    <div class="l">ztráta paketů průměrně · se ztrátou {{ s.with_loss_pct|num(0) }} % měření</div></div>
+  <div class="panel stat"><div class="v">{{ s.verdicts['VÝPADEK'] }}</div><div class="l">minut bez internetu · {{ outages|length }} výpadků</div></div>
+</div>
+<div class="grid g4" style="margin-top:16px">
+  <div class="panel stat">{{ v('snr', s.snr, ' dB', 1) }}<div class="l">SNR – signál/šum (medián)</div></div>
+  <div class="panel stat">{{ v('rsrp', s.rsrp, ' dBm') }}<div class="l">RSRP – síla signálu · RSRQ {{ s.rsrq|num(0) }} dB ({{ s.rsrq|grade_of('rsrq') }})</div></div>
+  <div class="panel stat">{{ v('download_mbps', s.download_mbps, ' Mbit/s', 1) }}<div class="l">rychlost stahování (medián)</div></div>
+  <div class="panel stat">{{ v('jitter_ms', s.jitter_ms, ' ms') }}<div class="l">jitter · DNS {{ s.dns_ms|num(0) }} ms · router {{ s.router_ms|num(0) }} ms</div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel"><h2>Odezva a ztráta paketů</h2><div class="chart-box"><canvas id="lte-lat"></canvas></div></div>
+  <div class="panel"><h2>Signál z routeru</h2><div class="chart-box"><canvas id="lte-sig"></canvas></div></div>
+</div>
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel"><h2>Podle hodiny dne <span class="muted small">(posledních 30 dní)</span></h2>
+    <div class="chart-box"><canvas id="lte-hours"></canvas></div>
+    <p class="small muted">Když je odezva večer vyšší, ale signál (SNR) stejný, je přetížená buňka operátora –
+      to lepší anténa nevyřeší.</p></div>
+  <div class="panel"><h2>Rychlost stahování</h2><div class="chart-box"><canvas id="lte-speed"></canvas></div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Výpadky internetu</h2>
+    {% if outages %}
+    <table>
+      <tr><th>Začátek</th><th>Konec</th><th class="num">Délka</th></tr>
+      {% for o in outages %}
+      <tr><td>{{ o.start|ts }}</td><td class="muted">{{ o.end|ts('%H:%M') }}</td><td class="num">{{ o.minutes }} min</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">Za zvolené období žádné výpadky.</div>{% endif %}
+    <p class="small muted">Výpadek = měření bez jediné odpovědi z internetu. Když notebook/PC spí, neměří se – mezera v grafu není výpadek.</p>
+  </div>
+  <div class="panel">
+    <h2>Verdikty</h2>
+    <table>
+      {% for k, n in s.verdicts.items() %}
+      <tr><td><span class="verdict verdict-{{ loop.index }}">{{ k }}</span></td>
+          <td><div class="bar" style="flex:1"><i style="width:{{ (100 * n / s.count)|round(1) }}%"></i></div></td>
+          <td class="num">{{ n }}</td><td class="num muted">{{ (100 * n / s.count)|round(1) }} %</td></tr>
+      {% endfor %}
+    </table>
+    <p class="small muted">ZHORŠENÉ: odezva nad 100 ms, SNR pod 0, ztráta nad 10 % nebo kolísání (jitter) nad 50 ms.
+      POMALÉ: odezva nad 300 ms, rychlost pod 5 Mbit/s nebo ztráta nad 30 %.
+      BEZ SÍTĚ: neodpovídal ani router (počítač odpojený od Wi-Fi) – nepočítá se jako výpadek LTE ani do podílu OK.</p>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px">
+  <h2>Poslední měření</h2>
+  <table>
+    <tr><th>Čas</th><th class="num">RSRP</th><th class="num">RSRQ</th><th class="num">SNR</th><th class="num">Odezva</th>
+        <th class="num">Ztráta</th><th class="num">Jitter</th><th class="num">Router</th><th class="num">DNS</th>
+        <th class="num">Mbit/s</th><th>Verdikt</th><th>Poznámka</th></tr>
+    {% for r in recent %}
+    <tr><td class="small muted" style="white-space:nowrap">{{ r.ts|ts('%d.%m. %H:%M') }}</td>
+      <td class="num">{{ r.rsrp|num(0) }}</td><td class="num">{{ r.rsrq|num(0) }}</td><td class="num">{{ r.snr|num(1) }}</td>
+      <td class="num">{{ r.latency_ms|num(0) }}</td><td class="num">{{ r.loss_pct|num(0) }}{% if r.loss_pct is not none %} %{% endif %}</td>
+      <td class="num">{{ r.jitter_ms|num(0) }}</td><td class="num">{{ r.router_ms|num(0) }}</td><td class="num">{{ r.dns_ms|num(0) }}</td>
+      <td class="num">{{ r.download_mbps|num(1) }}</td>
+      <td class="small">{{ r.verdict }}</td>
+      <td class="small muted">{{ r.error or '' }}{% if r.source == 'lte_monitor' %} import{% if r.place %} · {{ r.place }}{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% else %}
+<div class="panel"><div class="empty">Za zvolené období žádná měření.
+  {% if s.total %}Zkus delší období (30 dní).{% endif %}</div></div>
+{% endif %}
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel">
+    <h2>Nastavení měření</h2>
+    <form method="post" action="/connection/settings">
+      <table>
+        <tr><td>Měření</td><td><label><input type="checkbox" name="enabled" value="1" {% if st.enabled %}checked{% endif %}> zapnuto</label></td></tr>
+        <tr><td>Adresa routeru</td><td><input name="router_url" value="{{ st.router_url }}" style="width:100%"></td></tr>
+        <tr><td>Heslo do routeru</td><td>
+          <input type="password" name="password" autocomplete="new-password"
+                 placeholder="{{ 'uloženo – nech prázdné pro zachování' if st.password else 'pro čtení signálu (RSRP, SNR)' }}" style="width:100%">
+          {% if st.password %}<label class="small muted"><input type="checkbox" name="clear_password" value="1"> smazat uložené heslo</label>{% endif %}
+        </td></tr>
+        <tr><td>Interval</td><td><input type="number" name="interval" min="30" max="3600" value="{{ st.interval }}" style="width:90px"> s</td></tr>
+        <tr><td>Test rychlosti</td><td>každých <input type="number" name="speedtest_minutes" min="0" max="1440" value="{{ st.speedtest_minutes }}" style="width:80px"> min,
+          <input type="number" name="speedtest_mb" min="1" max="100" value="{{ st.speedtest_mb }}" style="width:70px"> MB
+          <div class="small muted">0 = vypnuto. Spotřeba dat ≈ {{ ((1440 // st.speedtest_minutes) * st.speedtest_mb) if st.speedtest_minutes else 0 }} MB/den.</div></td></tr>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary">Uložit</button>
+        {% if st.enabled %}<button class="btn" formaction="/connection/measure">Změřit teď</button>{% endif %}
+        {% if mon.router_model %}<span class="small muted">Router: {{ mon.router_model }}</span>{% endif %}
+      </div>
+    </form>
+    <p class="small muted">Heslo se ukládá jen do lokální databáze Hlídače. Bez hesla se měří odezva, ztráta a výpadky, jen ne signál.
+      Při každém měření se Hlídač k routeru přihlásí a hned odhlásí, takže se do administrace dostaneš i ty.</p>
+  </div>
+  <div class="panel">
+    <h2>Import z lte_monitor.py</h2>
+    <form method="post" action="/connection/import" enctype="multipart/form-data" class="row">
+      <input type="file" name="file" accept=".csv,text/csv" required>
+      <button class="btn">Importovat</button>
+    </form>
+    <p class="small muted">Nahraj <span class="mono">lte_log.csv</span> (starou i novou verzi). Měření se stejným časem se nepřidají dvakrát,
+      import jde klidně zopakovat s novějším souborem.</p>
+    <h2 style="margin-top:16px">Jak číst hodnoty</h2>
+    <table class="small">
+      <tr><td>RSRP</td><td>síla signálu: nad −80 výborný, −80 až −90 dobrý, −90 až −100 průměrný, pod −100 slabý</td></tr>
+      <tr><td>RSRQ</td><td>kvalita vč. zatížení buňky: nad −10 výborná, −10 až −15 průměrná, pod −15 slabá</td></tr>
+      <tr><td>SNR</td><td>signál/šum: nad 20 výborný, 13–20 dobrý, 0–13 slabší, pod 0 špatný</td></tr>
+      <tr><td>Odezva</td><td>pod 50 ms výborná, do 100 dobrá, do 300 znatelná</td></tr>
+      <tr><td>Router</td><td>vysoká odezva routeru = problém Wi-Fi k počítači, ne LTE</td></tr>
+    </table>
+  </div>
+</div>
+
+{% if s.count %}
+<script>drawLte({{ hours if hours <= 720 else 720 }});</script>
+{% endif %}
+{% endblock %}

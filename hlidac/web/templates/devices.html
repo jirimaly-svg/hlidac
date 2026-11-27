@@ -4,15 +4,30 @@
 {% block autorefresh %}{{ m.refresh_control(30) }}{% endblock %}
 {% block content %}
 <h1>Zařízení</h1>
-<div class="sub">Nalezená ARP skenem sítě a z DNS dotazů. Klikni na zařízení a pojmenuj ho.</div>
+<div class="sub">Nalezená ARP skenem sítě, z DNS dotazů a ze seznamu připojených zařízení v routeru. Klikni na zařízení a pojmenuj ho.</div>
+{% if has_router %}
+<div class="panel" style="margin-bottom:16px">
+  <h2>Právě připojeno k routeru ({{ online|length }})</h2>
+  {% if online %}
+  <div class="row" style="gap:8px;flex-wrap:wrap">
+    {% for c in online %}
+    <a class="chip" href="{{ '/devices/%d' % c.device_id if c.device_id else '#' }}">
+      <span class="dot on"></span>{{ c.name or c.hostname or c.vendor or c.mac }}
+      <span class="muted small">{{ CONN_LABELS.get(c.conn, c.conn) }}{% if c.since %} · od {{ c.since|ts('%d.%m. %H:%M') }}{% endif %}</span></a>
+    {% endfor %}
+  </div>
+  {% else %}<div class="empty">Router teď nehlásí žádné připojené zařízení.</div>{% endif %}
+</div>
+{% endif %}
 <div class="panel">
   {% if devices %}
   <table>
-    <tr><th>Název</th><th>Typ</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
+    <tr><th>Název</th><th>Typ</th><th>Připojení</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
     {% for d in devices %}
     <tr>
       <td><a href="/devices/{{ d.id }}">{{ d|label }}</a>{% if d.hostname and d.name %}<div class="muted small">{{ d.hostname }}</div>{% endif %}</td>
       <td>{{ DEVICE_TYPES.get(d.type, d.type) }}</td>
+      <td class="small">{% if d.rc_conn %}<span class="dot {{ 'on' if d.rc_online else 'off' }}"></span>{{ CONN_LABELS.get(d.rc_conn, d.rc_conn) }}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="mono">{{ d.ip or '—' }}</td>
       <td class="mono">{{ d.mac or '—' }}</td>
       <td>{{ d.vendor or '—' }}</td>
@@ -23,6 +38,27 @@
   </table>
   {% else %}<div class="empty">Zatím žádná zařízení. První sken proběhne do minuty po spuštění.</div>{% endif %}
 </div>
+{% if has_router %}
+<div class="panel" style="margin-top:16px">
+  <h2>Historie připojení k síti</h2>
+  {% if events %}
+  <table>
+    <tr><th>Čas</th><th>Zařízení</th><th>Událost</th><th>Připojení</th><th>IP</th></tr>
+    {% for e in events %}
+    <tr><td class="small muted" style="white-space:nowrap">{{ e.ts|ts('%d.%m. %H:%M') }}</td>
+      <td>{% if e.device_id %}<a href="/devices/{{ e.device_id }}">{{ e.name or e.hostname or e.vendor or e.mac }}</a>{% else %}{{ e.hostname or e.mac }}{% endif %}</td>
+      <td>{{ EVENT_LABELS.get(e.event, e.event) }}</td>
+      <td class="small">{{ CONN_LABELS.get(e.conn, e.conn or '') }}</td>
+      <td class="mono small">{{ e.ip or '' }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Zatím žádné události.</div>{% endif %}
+  <p class="small muted">Router se kontroluje jednou za minutu (při měření připojení), krátká připojení kratší než minuta nemusí být zachycena.</p>
+</div>
+{% else %}
+<p class="small muted">Seznam zařízení přímo z routeru (Wi-Fi 2,4/5 GHz, kabel) a historie připojení se zapnou s měřením
+  na stránce <a href="/connection">Připojení</a> s vyplněným heslem do routeru.</p>
+{% endif %}
 <p class="small muted">Výrobce „Soukromá (náhodná) MAC“: telefon nebo počítač používá pro tuto Wi-Fi náhodnou adresu,
   výrobce z ní nejde poznat. Zařízení si pojmenuj ručně.</p>
 {% endblock %}
