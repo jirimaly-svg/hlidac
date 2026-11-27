@@ -176,6 +176,37 @@ def send(st: NotifySettings, title: str, message: str, severity: str = "warn") -
         raise RuntimeError("Není nastavený kanál upozornění")
 
 
+def describe_error(exc: BaseException, channel: str = "") -> str:
+    """Chyba odeslání česky a srozumitelně (místo surového textu z urllib)."""
+    import socket
+    import urllib.error
+    who = {"telegram": "Telegram", "ntfy": "Server ntfy"}.get(channel, "Server")
+    if isinstance(exc, urllib.error.HTTPError):
+        code = exc.code
+        if channel == "telegram":
+            msg = {401: "Telegram nezná tento token bota – zkontroluj token od @BotFather",
+                   404: "Telegram nezná tento token bota – zkontroluj token od @BotFather",
+                   400: "Telegram odmítl chat ID – pošli botovi zprávu a chat ID načti znovu",
+                   403: "Bot nemůže psát do tohoto chatu – nezablokoval jsi ho?",
+                   429: "Telegram dočasně omezil počet zpráv, zkusí se to znovu později"}.get(code)
+        else:
+            msg = {401: "Server ntfy odmítl přístup – zkontroluj přístupový token",
+                   403: "Server ntfy odmítl přístup k tématu – zkontroluj token a adresu",
+                   404: "Server ntfy adresu nezná – zkontroluj adresu tématu",
+                   429: "Server ntfy dočasně omezil počet zpráv, zkusí se to znovu později"}.get(code)
+        return msg or f"{who} vrátil chybu {code}"
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, (socket.timeout, TimeoutError)) or isinstance(exc, (socket.timeout, TimeoutError)):
+        return f"{who} neodpověděl včas – je počítač připojený k internetu?"
+    if isinstance(reason, socket.gaierror):
+        return f"{who} nejde najít (DNS) – je počítač připojený k internetu?"
+    if isinstance(reason, ConnectionResetError) or isinstance(exc, ConnectionResetError):
+        return f"Spojení se serverem bylo přerušeno – zkus to znovu; opakovaně to dělá firemní firewall"
+    if isinstance(reason, ConnectionRefusedError) or isinstance(exc, urllib.error.URLError):
+        return f"{who} není dostupný – je počítač připojený k internetu?"
+    return str(exc) or exc.__class__.__name__
+
+
 def telegram_chat_id(token: str) -> str | None:
     """Najde chat ID z poslední zprávy, kterou uživatel poslal svému botovi."""
     with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/getUpdates", timeout=15) as r:  # noqa: S310
@@ -264,7 +295,7 @@ class Notifier:
             finally:
                 self.db.set_setting("notify_sms_sent", json.dumps(sorted(done)[-200:]))
         except Exception as exc:
-            self.last_error = f"{datetime.now():%d.%m. %H:%M}: {exc}"
+            self.last_error = f"{datetime.now():%d.%m. %H:%M}: {describe_error(exc, st.channel)}"
             self._retry_after = time.time() + 300   # zkusíme znovu za 5 minut, nic se neztratí
             log.warning("Upozornění nejde odeslat: %s", exc)
             return sent

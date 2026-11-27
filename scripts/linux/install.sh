@@ -332,7 +332,7 @@ printf '  Web Hlídače:          %shttp://%s:%s%s   (na tomto PC i http://local
 printf '  DNS server pro síť:   %s%s%s  (tuto adresu zadej v routeru / na zařízení jako DNS)\n' "$B" "$SHOW_IP" "$N"
 printf '  Data:                 %s\n' "$DATA_DIR"
 printf '\n  Další kroky:\n'
-printf '   1. Otevři web a hned si nastav heslo (do té doby by ho mohl nastavit kdokoli v síti).\n'
+printf '   1. Na TOMTO PC otevři http://localhost:%s a nastav heslo (jinde to při prvním spuštění nejde).\n' "$WEB_PORT"
 printf '   2. V routeru zarezervuj tomuto PC pevnou IP %s (viz README, Varianta B).\n' "$SHOW_IP"
 printf '   3. Stav služby: systemctl status hlidac    Log: journalctl -u hlidac -f\n'
 printf '   4. Aktualizace: spusť tento instalační příkaz znovu.  Odinstalace: sudo bash %s/uninstall.sh\n' "$APP_DIR"
