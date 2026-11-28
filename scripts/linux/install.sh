@@ -125,7 +125,7 @@ ok "Instaluji závislosti (poprvé stahuje cca 30 MB, chvíli to trvá)…"
 "${PIP[@]}" install --upgrade "$TMP/build" || die "pip install selhal – je PC připojené k internetu?"
 "${PIP[@]}" install --force-reinstall --no-deps "$TMP/build" || die "pip install Hlídače selhal"
 install -m 0755 "$SRC/scripts/linux/uninstall.sh" "$APP_DIR/uninstall.sh"
-VERSION=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.__version__)')
+VERSION=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())')
 ok "Hlídač $VERSION nainstalován ($VENV)"
 
 # ---------------------------------------------------------------- 5) síť (IP, brána, rozsah)

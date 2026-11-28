@@ -20,6 +20,7 @@
     <a class="item {% if path.startswith('/alerts') %}active{% endif %}" href="/alerts">Upozornění<span id="alert-count" class="badge-count" {% if not unread %}style="display:none"{% endif %}>{{ unread }}</span></a>
     <a class="item {% if path.startswith('/settings') %}active{% endif %}" href="/settings">Nastavení</a>
     <span class="spacer"></span>
+    <span class="small muted" title="Verze Hlídače: {{ VERSION }}" style="margin-right:12px">v{{ VERSION_SHORT }}</span>
     {% block autorefresh %}{% endblock %}
     <span class="small muted" title="Stav DNS senzoru"><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>DNS {{ 'běží' if dns_ok else 'neběží' }}</span>
     <form class="inline" method="post" action="/logout" style="margin-left:12px"><button class="btn small">Odhlásit</button></form>

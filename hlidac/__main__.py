@@ -14,7 +14,7 @@ from logging.handlers import RotatingFileHandler
 
 import uvicorn
 
-from . import __version__
+from . import __version__, version_label
 from .categorize import CATEGORIZER_VERSION, Categorizer
 from .config import load_config
 from .db import Database
@@ -161,7 +161,7 @@ def run(home: str | None = None, on_ready=None) -> None:
     """Spustí služby a webové GUI; skončí po Ctrl+C (služby se čistě zastaví)."""
     cfg = load_config(home)
     setup_logging(cfg.home)
-    log.info("Hlídač %s, data v %s", __version__, cfg.home)
+    log.info("Hlídač %s, data v %s", version_label(), cfg.home)
 
     svc = Services(home)
     svc.start()
@@ -169,7 +169,7 @@ def run(home: str | None = None, on_ready=None) -> None:
     if on_ready:
         on_ready(svc)
     else:
-        print(f"\n  Hlídač běží:  http://{'localhost' if svc.cfg.web_host in ('127.0.0.1', '0.0.0.0') else svc.cfg.web_host}:{svc.cfg.web_port}\n")
+        print(f"\n  Hlídač {version_label()} běží:  http://{'localhost' if svc.cfg.web_host in ('127.0.0.1', '0.0.0.0') else svc.cfg.web_host}:{svc.cfg.web_port}\n")
     try:
         uvicorn.run(app, host=svc.cfg.web_host, port=svc.cfg.web_port, log_level="warning")
     finally:
