@@ -6,10 +6,13 @@ import hmac
 import json
 import secrets
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -26,6 +29,116 @@ DEVICE_TYPES = {
     "iot": "Chytrá domácnost", "printer": "Tiskárna", "router": "Síťový prvek", "other": "Jiné",
 }
 PUBLIC_PATHS = ("/login", "/setup", "/static")
+# Heslo při prvním spuštění jde nastavit jen z počítače, kde Hlídač běží
+# ("testclient" je adresa testovacího klienta, ze sítě nikdy nepřijde).
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+SESSION_DAYS = 14
+LOGIN_WINDOW = 15 * 60          # okno pro počítání neúspěšných pokusů (s)
+LOGIN_MAX_PER_CLIENT = 5        # pokusů z jedné adresy v okně
+LOGIN_MAX_TOTAL = 20            # pokusů celkem v okně (ochrana proti zkoušení z více adres)
+FIELD_LABELS = {
+    "interval": "interval měření", "outage_min": "délka výpadku", "speedtest_minutes": "test rychlosti",
+    "speedtest_mb": "velikost testu", "data_limit_gb": "datový limit", "hours": "období",
+}
+
+
+class Sessions:
+    """Seznam platných přihlášení v databázi. Cookie nese jen náhodné ID, takže odhlášení
+    nebo změna hesla stará přihlášení opravdu zneplatní (ne jen smaže cookie v prohlížeči)."""
+
+    KEY = "web_sessions"
+
+    def __init__(self, db):
+        self.db = db
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict[str, int]:
+        try:
+            return {k: int(v) for k, v in json.loads(self.db.get_setting(self.KEY) or "{}").items()}
+        except (ValueError, AttributeError, TypeError):
+            return {}
+
+    def _save(self, data: dict[str, int]) -> None:
+        t = int(time.time())
+        data = {k: v for k, v in data.items() if v > t}
+        if len(data) > 30:  # nejvýš 30 zařízení; nejstarší přihlášení vypadnou
+            data = dict(sorted(data.items(), key=lambda kv: kv[1])[-30:])
+        self.db.set_setting(self.KEY, json.dumps(data))
+
+    def create(self) -> str:
+        sid = secrets.token_urlsafe(24)
+        with self._lock:
+            data = dict(self._load())
+            data[sid] = int(time.time()) + SESSION_DAYS * 86400
+            self._save(data)
+        return sid
+
+    def valid(self, sid) -> bool:
+        if not isinstance(sid, str):
+            return False
+        with self._lock:
+            return self._load().get(sid, 0) > time.time()
+
+    def drop(self, sid) -> None:
+        with self._lock:
+            data = dict(self._load())
+            if data.pop(sid, None) is not None:
+                self._save(data)
+
+    def drop_others(self, keep) -> None:
+        with self._lock:
+            data = self._load()
+            self._save({k: v for k, v in data.items() if k == keep})
+
+
+class LoginLimiter:
+    """Omezení hádání hesla: po 5 chybách z jedné adresy (nebo 20 celkem) za 15 minut
+    se přihlášení na chvíli zablokuje."""
+
+    def __init__(self):
+        self._fails: list[tuple[float, str]] = []
+        self._lock = threading.Lock()
+
+    def _recent(self) -> list[tuple[float, str]]:
+        cut = time.time() - LOGIN_WINDOW
+        self._fails = [f for f in self._fails if f[0] > cut]
+        return self._fails
+
+    def wait_seconds(self, client: str) -> int:
+        with self._lock:
+            fails = self._recent()
+            mine = [t for t, c in fails if c == client]
+            blocking = mine if len(mine) >= LOGIN_MAX_PER_CLIENT else (
+                [t for t, _ in fails] if len(fails) >= LOGIN_MAX_TOTAL else [])
+            if not blocking:
+                return 0
+            return max(1, int(blocking[-1] + LOGIN_WINDOW - time.time()))
+
+    def failed(self, client: str) -> None:
+        with self._lock:
+            self._recent().append((time.time(), client))
+
+    def reset(self, client: str) -> None:
+        with self._lock:
+            self._fails = [f for f in self._recent() if f[1] != client]
+
+
+def client_addr(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+
+def same_origin(request: Request) -> bool:
+    """Formuláře (POST) smí posílat jen stránky samotného Hlídače. Prohlížeč posílá Origin
+    nebo Referer; když chybí oba (starší klienti, curl), požadavek se pustí – cookie je
+    navíc SameSite=Strict."""
+    host = request.headers.get("host", "")
+    for name in ("origin", "referer"):
+        val = request.headers.get(name)
+        if val:
+            if val == "null":
+                return False
+            return urlsplit(val).netloc == host
+    return True
 
 
 # ---------------------------------------------------------------- hesla
@@ -96,14 +209,39 @@ def create_app(svc) -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
     list_job = {"running": False, "message": None}
+    sessions = Sessions(db)
+    limiter = LoginLimiter()
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(request: Request, exc: RequestValidationError):
+        """Neplatná hodnota ve formuláři: místo holého JSON zpět na stránku s hláškou."""
+        if request.url.path.startswith("/api/") or request.method == "GET":
+            return JSONResponse({"detail": exc.errors()}, status_code=422)
+        fields = []
+        for err in exc.errors():
+            name = str(err.get("loc", ["", "?"])[-1])
+            fields.append(FIELD_LABELS.get(name, name))
+        msg = "Neplatná hodnota: " + ", ".join(dict.fromkeys(fields)) + " – zadej číslo"
+        ref = request.headers.get("referer") or "/settings"
+        parts = urlsplit(ref)
+        if parts.netloc and parts.netloc != request.headers.get("host", ""):
+            parts = urlsplit("/settings")
+        path = parts.path or "/settings"
+        if not path.startswith("/") or path.startswith("//"):
+            path = "/settings"
+        anchor = f"#{parts.fragment}" if parts.fragment else ""
+        return RedirectResponse(f"{path}?msg={quote(msg)}{anchor}", status_code=303)
 
     @app.middleware("http")
     async def auth_guard(request: Request, call_next):
         path = request.url.path
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request):
+            return JSONResponse({"detail": "Požadavek nepřišel ze stránky Hlídače"}, status_code=403)
         if not path.startswith(PUBLIC_PATHS):
             if not db.get_setting("password_hash"):
                 return RedirectResponse("/setup", status_code=303)
-            if not request.session.get("auth"):
+            if not sessions.valid(request.session.get("sid")):
+                request.session.clear()
                 if path.startswith("/api/"):
                     return JSONResponse({"detail": "Nepřihlášen"}, status_code=401)
                 return RedirectResponse("/login", status_code=303)
@@ -112,7 +250,7 @@ def create_app(svc) -> FastAPI:
     # Přidáno až po auth_guard => SessionMiddleware je vnější vrstva a session je k dispozici
     # Zkušební verze má vlastní cookie, aby se na localhostu nepřepisovala s plnou instalací
     app.add_middleware(SessionMiddleware, secret_key=secret, same_site="strict",
-                       max_age=14 * 86400, session_cookie="hlidac_zkusebni" if trial else "hlidac_session")
+                       max_age=SESSION_DAYS * 86400, session_cookie="hlidac_zkusebni" if trial else "hlidac_session")
 
     def render(request: Request, name: str, **ctx):
         with db.session() as conn:
@@ -124,23 +262,31 @@ def create_app(svc) -> FastAPI:
         return templates.TemplateResponse(request, name, ctx)
 
     # ------------------------------------------------------------ přihlášení
+    REMOTE_SETUP = ("Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží: "
+                    "otevři tam v prohlížeči http://localhost:" + str(getattr(getattr(svc, "cfg", None), "web_port", 8080))
+                    + ". Pak už se přihlásíš odkudkoli z domácí sítě.")
+
     @app.get("/setup", response_class=HTMLResponse)
     def setup_page(request: Request):
         if db.get_setting("password_hash"):
             return RedirectResponse("/login", status_code=303)
-        return templates.TemplateResponse(request, "setup.html", {"error": None})
+        error = None if client_addr(request) in LOCAL_CLIENTS else REMOTE_SETUP
+        return templates.TemplateResponse(request, "setup.html", {"error": error})
 
     @app.post("/setup")
     def setup_submit(request: Request, password: str = Form(...), password2: str = Form(...)):
         if db.get_setting("password_hash"):
             return RedirectResponse("/login", status_code=303)
+        if client_addr(request) not in LOCAL_CLIENTS:
+            return templates.TemplateResponse(request, "setup.html", {"error": REMOTE_SETUP}, status_code=403)
         if len(password) < 8 or password != password2:
             return templates.TemplateResponse(
                 request, "setup.html",
                 {"error": "Heslo musí mít aspoň 8 znaků a obě hesla se musí shodovat."},
                 status_code=400)
         db.set_setting("password_hash", hash_password(password))
-        request.session["auth"] = True
+        request.session.clear()
+        request.session["sid"] = sessions.create()
         return RedirectResponse("/", status_code=303)
 
     @app.get("/login", response_class=HTMLResponse)
@@ -149,15 +295,26 @@ def create_app(svc) -> FastAPI:
 
     @app.post("/login")
     def login_submit(request: Request, password: str = Form(...)):
+        client = client_addr(request)
+        wait = limiter.wait_seconds(client)
+        if wait:
+            return templates.TemplateResponse(
+                request, "login.html",
+                {"error": f"Příliš mnoho chybných pokusů. Zkus to znovu za {max(1, round(wait / 60))} min."},
+                status_code=429)
         stored = db.get_setting("password_hash")
         if stored and verify_password(password, stored):
-            request.session["auth"] = True
+            limiter.reset(client)
+            request.session.clear()
+            request.session["sid"] = sessions.create()
             return RedirectResponse("/", status_code=303)
+        limiter.failed(client)
         return templates.TemplateResponse(request, "login.html", {"error": "Nesprávné heslo."},
                                           status_code=401)
 
     @app.post("/logout")
     def logout(request: Request):
+        sessions.drop(request.session.get("sid"))
         request.session.clear()
         return RedirectResponse("/login", status_code=303)
 
@@ -353,7 +510,7 @@ def create_app(svc) -> FastAPI:
         try:
             notify.send(st, "Hlídač: zkušební upozornění", "Upozornění do mobilu fungují.", "info")
         except Exception as exc:
-            return _back(f"Zkušební upozornění se nepodařilo odeslat: {exc}")
+            return _back(f"Zkušební upozornění se nepodařilo odeslat: {notify.describe_error(exc, st.channel)}")
         return _back("Zkušební upozornění odesláno – zkontroluj mobil")
 
     @app.post("/settings/notify/telegram-chat")
@@ -364,7 +521,7 @@ def create_app(svc) -> FastAPI:
         try:
             chat = notify.telegram_chat_id(token)
         except Exception as exc:
-            return _back(f"Telegram neodpověděl: {exc}")
+            return _back(f"Chat se nepodařilo načíst: {notify.describe_error(exc, 'telegram')}")
         if not chat:
             return _back("Chat nenalezen – pošli svému botovi v Telegramu libovolnou zprávu a zkus to znovu")
         db.set_setting("notify_tg_token", token)
@@ -421,7 +578,9 @@ def create_app(svc) -> FastAPI:
             return RedirectResponse("/settings?msg=Heslo+nezměněno+(špatné+staré+nebo+krátké+nové)",
                                     status_code=303)
         db.set_setting("password_hash", hash_password(new))
-        return RedirectResponse("/settings?msg=Heslo+změněno", status_code=303)
+        sessions.drop_others(request.session.get("sid"))  # ostatní zařízení se musí přihlásit znovu
+        return RedirectResponse("/settings?msg=Heslo+změněno+(ostatní+zařízení+byla+odhlášena)",
+                                status_code=303)
 
     # ------------------------------------------------------------ připojení (LTE)
     @app.get("/connection", response_class=HTMLResponse)

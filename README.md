@@ -94,9 +94,9 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
    klikni pravým tlačítkem → *Otevřít v terminálu* a spusť `sudo bash scripts/linux/install.sh`.
 3. Skript doinstaluje, co chybí (Python venv, `ping`, `ip`), vytvoří službu `hlidac` a na konci vypíše
    **IP adresu PC** a **adresu webu**, např. `http://192.168.1.50:8080`.
-4. Web otevři **hned** (na tomto PC stačí `http://localhost:8080` nebo ikona *Hlídač* v nabídce aplikací)
-   a nastav si heslo. Web je dostupný i z ostatních zařízení v domácí síti, takže dokud heslo
-   nenastavíš, mohl by ho nastavit kdokoli v síti.
+4. **Na tomto PC** otevři `http://localhost:8080` (nebo ikonu *Hlídač* v nabídce aplikací) a nastav si heslo.
+   Při prvním spuštění to z jiného zařízení nejde, aby heslo nemohl nastavit nikdo jiný v síti.
+   Potom se přihlásíš odkudkoli z domácí sítě.
 5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
 6. V routeru PC zarezervuj pevnou IP a pak nastav DNS podle [Varianty B](#varianta-b-celá-síť-router-archer-mr600)
    (místo „notebook“ si dosaď tohle PC). Usínání PC vypni: *Nastavení systému → Řízení napájení* → uspávání *Nikdy*.
@@ -268,6 +268,9 @@ bash -n scripts/linux/*.sh && shellcheck scripts/linux/*.sh   # instalační skr
 | Linux: web nejde otevřít z telefonu | Je zapnutý `ufw` s jinou sítí? `sudo ufw status`. Nebo se změnila IP PC: `ip -4 addr`. |
 | Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall povoluje port 53 (instalace jako správce, síť je *Soukromá*). Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
 | Zařízení se v dotazech neobjevuje | Používá šifrované DNS (DoH) nebo pevně nastavený DNS (např. 8.8.8.8). Vypni na něm *Soukromé / zabezpečené DNS*. |
+| „Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží“ | Otevři Hlídač na tom počítači přes `http://localhost:8080` (zkušební verze `:8088`). |
+| „Příliš mnoho chybných pokusů“ | Po 5 špatných heslech se přihlášení na 15 minut zablokuje. Počkej, nebo se přihlas z počítače, kde Hlídač běží. |
+| Po změně hesla mě to odhlásilo na mobilu | Tak to má být: změna hesla i odhlášení zneplatní staré přihlášení. Přihlas se znovu. |
 | Výrobce „Soukromá (náhodná) MAC“ | Telefon používá pro Wi-Fi náhodnou adresu. Zařízení pojmenuj ručně, adresa je pro jednu síť stálá. |
 
 ## Licence

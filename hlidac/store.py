@@ -271,6 +271,9 @@ class Recorder:
 
 # ---------------------------------------------------------------- údržba
 
+LONG_DAYS = 730
+
+
 def apply_retention(db: Database, days: int) -> int:
     cutoff = now() - days * 86400
     with db.session() as conn:
@@ -285,4 +288,9 @@ def apply_retention(db: Database, days: int) -> int:
         conn.execute("DELETE FROM device_traffic WHERE ts < ? AND span < 3600", (cutoff,))
         conn.execute("DELETE FROM device_traffic WHERE ts < ?", (cutoff - 335 * 86400,))
         conn.execute("DELETE FROM lte_traffic WHERE ts < ?", (cutoff - 335 * 86400,))
+        # dlouhodobé údaje (měření LTE, hodinové souhrny DNS) se drží 2 roky – kvůli srovnání v čase.
+        # SMS se nemažou: slouží i jako evidence už přeposlaných zpráv a je jich málo.
+        long_cut = now() - LONG_DAYS * 86400
+        conn.execute("DELETE FROM lte_measurements WHERE ts < ?", (long_cut,))
+        conn.execute("DELETE FROM stats_hourly WHERE bucket < ?", (long_cut,))
         return cur.rowcount

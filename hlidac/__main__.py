@@ -71,7 +71,10 @@ class Services:
         self.recorder.stop()
 
     def _maintenance(self) -> None:
-        while not self._stop.wait(3600):
+        # první údržba krátce po startu (notebook nemusí běžet celou hodinu), pak každou hodinu
+        delay = 120
+        while not self._stop.wait(delay):
+            delay = 3600
             try:
                 deleted = apply_retention(self.db, self.cfg.retention_days)
                 if deleted:
