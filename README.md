@@ -254,6 +254,16 @@ spojení) a denní spotřeba dat nad hranicí; ostatní nové domény volitelně
 neposílají, víc upozornění najednou přijde jako jedna zpráva, nejvýš 20 zpráv za hodinu. Stručný režim
 neposílá jména zařízení ani domény. Bez nastaveného kanálu Hlídač nic neodesílá.
 
+### Hlídač hlídá sám sebe
+
+- **Mezera v běhu:** po spuštění Hlídač pozná, jak dlouho neběžel (víc než 10 minut), a pošle upozornění
+  „Hlídač neběžel 3 h“ s časem a pravděpodobnou příčinou (ukončen / pád nebo výpadek proudu).
+- **DNS senzor neběží** déle než 5 minut: upozornění vždy (zařízení v síti pak nemusí mít internet).
+- **Zvenku (volitelně):** když stojí celé PC, nemůže Hlídač poslat nic. V **Nastavení → Upozornění do mobilu**
+  jde vložit Ping URL bezplatné služby [healthchecks.io](https://healthchecks.io) (kontrola: Period 5 min, Grace 10 min,
+  v Integrations připojit Telegram nebo ntfy). Hlídač ji volá každých 5 minut jen tehdy, když je v pořádku;
+  když volání přestanou chodit, služba napíše sama. Posílá se jen prázdný požadavek, žádná data.
+
 ## SMS z routeru
 
 Router (Archer MR600) SMS sám přeposílat neumí. Hlídač je při měření připojení čte ze SIM karty

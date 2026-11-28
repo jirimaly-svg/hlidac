@@ -36,6 +36,7 @@ DEFAULTS = {
     "notify_domains": "0",             # ostatní nové domény (bývá jich hodně)
     "notify_router": "1",              # změny nastavení routeru (zabezpečení Wi-Fi, vzdálená správa...)
     "notify_sms": "1",                 # přeposílat SMS z routeru
+    "notify_health": "1",              # Hlídač neběžel / DNS senzor neběží (vážné chodí vždy)
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
 }
@@ -57,6 +58,7 @@ class NotifySettings:
     domains: bool
     router: bool
     sms: bool
+    health: bool
     outage_min: int
     data_daily_mb: int
 
@@ -85,6 +87,7 @@ def load_settings(db: Database) -> NotifySettings:
         new_device=g("notify_new_device") == "1", malware=g("notify_malware") == "1", domains=g("notify_domains") == "1",
         router=g("notify_router") == "1",
         sms=g("notify_sms") == "1",
+        health=g("notify_health") == "1",
         outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
     )
 
@@ -108,6 +111,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.sms
     if t == "router_config":
         return st.router or alert["severity"] == "high"
+    if t == "health":
+        return st.health or alert["severity"] == "high"
     return alert["severity"] == "high"
 
 
@@ -118,6 +123,7 @@ SHORT_TITLES = {
     "data_usage": "Spotřeba dat",
     "router_config": "Změna nastavení routeru",
     "sms": "SMS z routeru",
+    "health": "Stav Hlídače",
 }
 
 
@@ -147,6 +153,8 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += f"\nVýrobce: {d['vendor']}"
     if d.get("category"):
         body += f"\nKategorie: {d['category']}"
+    if a["type"] == "health":
+        body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
 
 

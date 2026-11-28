@@ -459,6 +459,7 @@ def create_app(svc) -> FastAPI:
         return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
                       size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
+                      health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
                       lte_on=lte.load_settings(db).enabled,
                       backups=backup.list_backups(svc.cfg.home),
@@ -523,7 +524,8 @@ def create_app(svc) -> FastAPI:
     def notify_settings(channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
                         tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
-                        router: str = Form(""), sms_fwd: str = Form(""),
+                        router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
+                        health_url: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0)):
         old = notify.load_settings(db)
         channel = channel if channel in ("ntfy", "telegram") else ""
@@ -539,9 +541,13 @@ def create_app(svc) -> FastAPI:
             "notify_domains": "1" if domains else "0",
             "notify_router": "1" if router else "0",
             "notify_sms": "1" if sms_fwd else "0",
+            "notify_health": "1" if health else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
+        from ..health import valid_ping_url
+        if not health_url.strip() or valid_ping_url(health_url):
+            sets["health_ping_url"] = health_url.strip()
         if ntfy_token.strip():
             sets["notify_ntfy_token"] = ntfy_token.strip()
         if tg_token.strip():

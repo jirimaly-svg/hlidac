@@ -33,6 +33,7 @@
       <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
       <li>stažením seznamů domén níže – <strong>jen když klikneš na tlačítko</strong>.</li>
       <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/connection">Připojení</a>.</li>
+      {% if health_url %}<li>voláním hlídací služby <span class="mono">{{ health_url.split('/')[2] if '//' in health_url else health_url }}</span> každých 5 minut (bez jakýchkoli dat).</li>{% endif %}
       <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> níže.</li>
     </ul>
     <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
@@ -99,6 +100,7 @@
           <tr><td colspan="2"><label><input type="checkbox" name="domains" value="1" {% if ns.domains %}checked{% endif %}> ostatní nové domény <span class="muted small">(bývá jich hodně)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="router" value="1" {% if ns.router %}checked{% endif %}> změny nastavení routeru <span class="muted small">(vážné chodí vždy)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="sms_fwd" value="1" {% if ns.sms %}checked{% endif %}> SMS z routeru <span class="muted small">(celý text; ve stručném režimu jen „nová SMS“)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="health" value="1" {% if ns.health %}checked{% endif %}> Hlídač neběžel (pád, vypnuté PC) <span class="muted small">(nefunkční DNS chodí vždy)</span></label></td></tr>
           <tr><td>Výpadek internetu delší než</td><td><input type="number" name="outage_min" min="0" max="1440" value="{{ ns.outage_min }}" style="width:70px"> min <span class="muted small">0 = ne</span></td></tr>
           <tr><td>Denní spotřeba dat nad</td><td><input type="number" name="data_daily_mb" min="0" value="{{ ns.data_daily_mb }}" style="width:90px"> MB <span class="muted small">0 = ne</span></td></tr>
         </table>
@@ -107,6 +109,16 @@
           Nejvýš {{ 20 }} zpráv za hodinu, víc upozornění najednou přijde jako jedna souhrnná zpráva.</p>
       </div>
     </div>
+    <h2 style="margin-top:14px">Hlídání Hlídače zvenku <span class="muted small">(volitelné)</span></h2>
+    <p class="small muted">Když Hlídač nebo celé PC úplně stojí, nemůže nic poslat sám. Pomůže bezplatná služba
+      <strong>healthchecks.io</strong>: založ si účet, přidej kontrolu (Period 5 minut, Grace 10 minut), v Integrations
+      připoj Telegram nebo ntfy a sem vlož její Ping URL. Hlídač ji volá každých 5 minut; když volání přestanou chodit
+      (nebo neběží DNS senzor), služba ti napíše sama.</p>
+    <input name="health_url" value="{{ health_url }}" placeholder="https://hc-ping.com/…" style="width:100%" autocomplete="off">
+    {% if health and health_url %}<p class="small muted">
+      {% if health.last_ping_ok %}Naposledy ozváno {{ health.last_ping_ok|ts }}. {% endif %}
+      {% if health.last_ping_error %}<span style="color:var(--high)">Chyba: {{ health.last_ping_error }}</span>{% endif %}
+      {% if not health.last_ping_ok and not health.last_ping_error %}První volání proběhne do minuty.{% endif %}</p>{% endif %}
     <div class="row" style="margin-top:10px">
       <button class="btn primary">Uložit</button>
       {% if ns.ready %}<button class="btn" formaction="/settings/notify/test">Poslat zkušební upozornění</button>{% endif %}
