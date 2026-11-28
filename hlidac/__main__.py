@@ -53,12 +53,18 @@ class Services:
         self.dns = DNSSensor(self.cfg, self.recorder)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)
         self.lte = LteMonitor(self.db)
+        from .health import HealthMonitor
+        self.health = HealthMonitor(self.db, self.dns, trial=self.cfg.trial)
         from .notify import Notifier
         self.notifier = Notifier(self.db)
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
 
     def start(self) -> None:
+        if not self.cfg.trial:      # zkušební verze běží jen občas - mezery nehlásit
+            from .health import check_startup_gap
+            check_startup_gap(self.db)
+        self.health.start()
         self.recorder.start()
         self.dns.start()
         self.discovery.start()
@@ -67,7 +73,10 @@ class Services:
         threading.Thread(target=self._maintenance, name="maintenance", daemon=True).start()
 
     def stop(self) -> None:
+        if self._stop.is_set():
+            return
         self._stop.set()
+        self.health.stop(clean=True)
         self.dns.stop()
         self.discovery.stop()
         self.lte.stop()
