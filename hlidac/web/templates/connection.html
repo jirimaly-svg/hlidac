@@ -90,6 +90,38 @@
   <div class="panel"><h2>Rychlost stahování</h2><div class="chart-box"><canvas id="lte-speed"></canvas></div></div>
 </div>
 
+{% set c = causes %}
+<div class="panel" style="margin-top:16px" id="priciny">
+  <h2>Proč to drhlo <span class="muted small">(problémová měření za zvolené období)</span></h2>
+  {% if c.total %}
+  <table>
+    {% for key, n in c.counts.items() if n %}
+    <tr><td style="white-space:nowrap"><strong>{{ c.labels[key][0] }}</strong></td>
+        <td><div class="bar" style="flex:1"><i style="width:{{ (100 * n / c.total)|round(1) }}%"></i></div></td>
+        <td class="num">{{ n }}×</td><td class="small muted">{{ c.labels[key][1] }}</td></tr>
+    {% endfor %}
+  </table>
+  <h2 style="margin-top:16px">Poslední problémová měření</h2>
+  <table>
+    <tr><th>Čas</th><th>Verdikt</th><th class="num">Odezva</th><th class="num">Ztráta</th><th class="num">SNR</th>
+        <th class="num">Provoz doma</th><th>Příčina</th><th>Kdo stahoval</th></tr>
+    {% for m in c["items"] %}
+    <tr><td class="small muted" style="white-space:nowrap">{{ m.ts|ts('%d.%m. %H:%M') }}</td>
+      <td class="small">{{ m.verdict }}</td>
+      <td class="num">{{ m.latency_ms|num(0) }}</td>
+      <td class="num">{{ m.loss_pct|num(0) }}{% if m.loss_pct is not none %} %{% endif %}</td>
+      <td class="num">{{ m.snr|num(1) }}</td>
+      <td class="num">{% if m.home_mbps is not none %}{{ m.home_mbps|num(1) }} Mbit/s{% else %}—{% endif %}</td>
+      <td class="small">{{ c.labels[m.cause][0] }}</td>
+      <td class="small">{% for d in m.devices %}{{ d.label }} ({{ d.mbps|num(1) }} Mbit/s){% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Za zvolené období žádná problémová měření.</div>{% endif %}
+  <p class="small muted">Linka doma se bere jako plná od {{ c.threshold|num(1) }} Mbit/s provozu (polovina kapacity
+    {{ c.capacity|num(1) }} Mbit/s podle testů rychlosti za 7 dní). Provoz domácnosti je v grafu odezvy šedá plocha –
+    plná výška = kapacita linky. „Kdo stahoval“ vyžaduje zapnuté statistiky provozu v routeru.</p>
+</div>
+
 <div class="grid g2" style="margin-top:16px">
   <div class="panel">
     <h2>Výpadky internetu</h2>

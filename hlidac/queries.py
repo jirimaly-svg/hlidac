@@ -236,7 +236,11 @@ def lte_series(conn, hours: int = 24) -> dict:
         for k in keys:
             v = r[k] if r else None
             series[k].append(None if v is None else round(v, 1))
-    return {"buckets": buckets, "step": step, "series": series}
+    from .cause import busy_threshold, capacity_mbps, home_series
+    series["home_mbps"] = home_series(conn, buckets, step)
+    cap = capacity_mbps(conn)
+    return {"buckets": buckets, "step": step, "series": series,
+            "capacity": cap, "busy_threshold": busy_threshold(cap)}
 
 
 def lte_by_hour(conn, days: int = 30) -> list[dict]:

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, version_label, lte, notify, queries, routercheck, sms, traffic, wifi
+from .. import __version__, backup, cause, version_label, lte, notify, queries, routercheck, sms, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -646,6 +646,7 @@ def create_app(svc) -> FastAPI:
                 u_devices=traffic.by_device(conn, int(datetime.now().timestamp()) - 7 * 86400, 15),
                 u_now=traffic.now_by_device(conn)[:6],
                 sms_inbox=sms.inbox(conn, 20),
+                causes=cause.analyze(conn, hours),
             )
         st = lte.load_settings(db)
         return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
@@ -728,6 +729,12 @@ def create_app(svc) -> FastAPI:
     def api_lte_series(hours: int = 24):
         with db.session() as conn:
             return queries.lte_series(conn, max(1, min(hours, 24 * 30)))
+
+    @app.get("/api/lte/causes")
+    def api_lte_causes(hours: int = 24):
+        """Příčiny problémových měření: plná linka doma / síť operátora / signál / výpadek."""
+        with db.session() as conn:
+            return cause.analyze(conn, max(1, min(hours, 24 * 30)))
 
     @app.get("/api/lte/by-hour")
     def api_lte_by_hour(days: int = 30):
