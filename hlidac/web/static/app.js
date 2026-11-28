@@ -128,11 +128,15 @@ async function drawLte(hours) {
       line("Odezva (ms)", s.latency_ms, "#2563eb", "y"),
       line("Router (ms)", s.router_ms, "#94a3b8", "y", { borderDash: [4, 3] }),
       { type: "bar", label: "Ztráta paketů (%)", data: s.loss_pct, backgroundColor: "#c92a2a", yAxisID: "y2" },
+      // provoz domácnosti jako šedá plocha: plná výška grafu = kapacita linky (medián testů rychlosti)
+      line("Provoz domácnosti (Mbit/s)", s.home_mbps || [], "rgba(148,163,184,0.9)", "y3",
+           { fill: "origin", backgroundColor: "rgba(148,163,184,0.25)", borderWidth: 1, order: 10 }),
     ] },
     options: { ...common, scales: {
       x: { ticks: { maxTicksLimit: 12 }, grid: { display: false } },
       y: { beginAtZero: true, title: { display: true, text: "ms" } },
       y2: { position: "right", beginAtZero: true, suggestedMax: 20, grid: { display: false }, title: { display: true, text: "%" } },
+      y3: { display: false, min: 0, suggestedMax: data.capacity || 10 },
     } },
   });
 
