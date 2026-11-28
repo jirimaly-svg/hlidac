@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import threading
 import time
@@ -13,12 +14,12 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, lte, notify, queries, routercheck, sms, traffic, wifi
+from .. import __version__, backup, lte, notify, queries, routercheck, sms, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -457,7 +458,54 @@ def create_app(svc) -> FastAPI:
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
                       size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
-                      lte_on=lte.load_settings(db).enabled)
+                      lte_on=lte.load_settings(db).enabled,
+                      backups=backup.list_backups(svc.cfg.home),
+                      bak_last=int(db.get_setting("backup_last") or 0),
+                      bak_error=db.get_setting("backup_error") or "",
+                      restore_pending=backup.has_pending(svc.cfg.home),
+                      restored=getattr(svc, "restored", False),
+                      under_systemd=bool(os.environ.get("INVOCATION_ID")))
+
+    # ------------------------------------------------------------ zálohy
+    def _bak(msg: str):
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#backup", status_code=303)
+
+    @app.post("/settings/backup/now")
+    def backup_now():
+        path = svc.backup_if_due(force=True)
+        if not path:
+            return _bak("Záloha se nepodařila: " + (db.get_setting("backup_error") or "neznámá chyba"))
+        return _bak(f"Záloha vytvořena: {path.name}")
+
+    @app.get("/settings/backup/download/{name}")
+    def backup_download(name: str):
+        path = backup.backup_path(svc.cfg.home, name)
+        if not path:
+            raise HTTPException(404, "Záloha nenalezena")
+        return FileResponse(path, media_type="application/gzip", filename=name)
+
+    @app.post("/settings/backup/restore")
+    def backup_restore(file: UploadFile = File(...)):
+        err = backup.stage_restore(file.file, svc.cfg.home)
+        if err:
+            return _bak(f"Obnova nepřipravena: {err}")
+        if os.environ.get("INVOCATION_ID"):     # služba systemd: po ukončení ji systemd spustí znovu
+            def _restart():
+                time.sleep(1.5)
+                try:
+                    svc.stop()
+                finally:
+                    os._exit(75)                # nenulový kód -> Restart=on-failure
+            threading.Thread(target=_restart, daemon=True).start()
+            return _bak("Záloha nahrána. Hlídač se teď restartuje a obnoví ji – za 10–20 s obnov stránku "
+                        "a přihlas se heslem, které platilo v době zálohy.")
+        return _bak("Záloha nahrána. Obnova proběhne při příštím spuštění: ukonči Hlídač (ikona vedle hodin → "
+                    "Ukončit) a spusť ho znovu. Pak se přihlas heslem, které platilo v době zálohy.")
+
+    @app.post("/settings/backup/cancel-restore")
+    def backup_cancel_restore():
+        backup.cancel_pending(svc.cfg.home)
+        return _bak("Čekající obnova zrušena")
 
     @app.post("/settings/router-check")
     def router_check_now():

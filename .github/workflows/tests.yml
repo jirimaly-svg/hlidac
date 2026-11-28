@@ -1,17 +1,36 @@
 name: testy
-on: [push, pull_request]
+# Úspora minut GitHub Actions (soukromý repozitář):
+#  - PR se testuje jednou (dřív push + pull_request = dvakrát), push jen do main,
+#  - automaticky jen Ubuntu; Windows (minuty se počítají dvojnásob) jen ručně:
+#    Actions → testy → Run workflow → zaškrtnout "windows".
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: "Testovat i na Windows"
+        type: boolean
+        default: true
+concurrency:
+  group: testy-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: ${{ (github.event_name == 'workflow_dispatch' && inputs.windows) && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest -q

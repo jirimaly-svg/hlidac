@@ -1,0 +1,124 @@
+"""Zálohy databáze: vytvoření, promazávání, stažení, obnova (i přes web) a ochrana proti vadným souborům."""
+import gzip
+import io
+import sqlite3
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hlidac import backup
+from hlidac.__main__ import Services
+from hlidac.web import app as webapp
+
+PW = {"password": "tajneheslo", "password2": "tajneheslo"}
+
+
+@pytest.fixture
+def svc(tmp_path, monkeypatch):
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    return Services(str(tmp_path))
+
+
+def logged_in(svc):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data=PW)
+    return c
+
+
+def test_backup_is_consistent_copy(svc):
+    svc.db.set_setting("znacka", "puvodni")
+    path = svc.backup_if_due(force=True)
+    assert path and path.name.endswith(".db.gz")
+    raw = gzip.decompress(path.read_bytes())
+    restored = svc.cfg.home / "kontrola.db"
+    restored.write_bytes(raw)
+    conn = sqlite3.connect(restored)
+    assert conn.execute("SELECT value FROM settings WHERE key='znacka'").fetchone()[0] == "puvodni"
+    conn.close()
+    assert svc.db.get_setting("backup_last")
+
+
+def test_daily_schedule_and_prune(svc):
+    svc.db.set_setting("backup_last", str(int(time.time())))
+    assert svc.backup_if_due() is None                      # dnes už zálohováno
+    svc.db.set_setting("backup_last", str(int(time.time()) - 86400))
+    assert svc.backup_if_due() is not None
+    for _ in range(10):
+        backup.make_backup(svc.cfg.db_path, svc.cfg.home, keep=3)
+    assert len(backup.list_backups(svc.cfg.home)) == 3
+
+
+def test_backup_path_rejects_traversal(svc):
+    assert backup.backup_path(svc.cfg.home, "../hlidac.db") is None
+    assert backup.backup_path(svc.cfg.home, "hlidac.toml") is None
+
+
+def test_restore_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    s = Services(str(tmp_path))
+    s.db.set_setting("znacka", "ze-zalohy")
+    data = s.backup_if_due(force=True).read_bytes()
+    s.db.set_setting("znacka", "novejsi")
+
+    assert backup.stage_restore(io.BytesIO(data), s.cfg.home) is None
+    assert backup.has_pending(s.cfg.home)
+    s2 = Services(str(tmp_path))                            # "restart"
+    assert s2.restored
+    assert s2.db.get_setting("znacka") == "ze-zalohy"
+    assert not backup.has_pending(s2.cfg.home)
+    before = [b for b in backup.list_backups(s2.cfg.home) if b["before_restore"]]
+    assert len(before) == 1                                 # původní stav jde vrátit
+
+
+@pytest.mark.parametrize("payload, hint", [
+    (b"tohle neni databaze", "není databáze"),
+    (gzip.compress(b"x" * 100), "není databáze"),
+    (b"\x1f\x8b\x08\x00poskozene", "poškozený"),
+])
+def test_restore_rejects_bad_files(svc, payload, hint):
+    err = backup.stage_restore(io.BytesIO(payload), svc.cfg.home)
+    assert err and hint in err
+    assert not backup.has_pending(svc.cfg.home)
+
+
+def test_restore_rejects_foreign_and_newer_db(svc, tmp_path):
+    foreign = tmp_path / "cizi.db"
+    sqlite3.connect(foreign).execute("CREATE TABLE x(a)").connection.commit()
+    assert "ne Hlídače" in backup.stage_restore(open(foreign, "rb"), svc.cfg.home)
+    path = svc.backup_if_due(force=True)
+    newer = tmp_path / "novejsi.db"
+    newer.write_bytes(gzip.decompress(path.read_bytes()))
+    c = sqlite3.connect(newer)
+    c.execute("PRAGMA user_version=999")
+    c.commit()
+    c.close()
+    assert "novější verze" in backup.stage_restore(open(newer, "rb"), svc.cfg.home)
+
+
+def test_web_backup_download_and_restore(svc):
+    c = logged_in(svc)
+    r = c.post("/settings/backup/now")
+    assert "Záloha vytvořena" in r.text
+    name = backup.list_backups(svc.cfg.home)[0]["name"]
+    assert name in r.text
+    dl = c.get(f"/settings/backup/download/{name}")
+    assert dl.status_code == 200 and dl.content[:2] == b"\x1f\x8b"
+    assert c.get("/settings/backup/download/..%2Fhlidac.db").status_code == 404
+
+    r = c.post("/settings/backup/restore", files={"file": (name, dl.content, "application/gzip")})
+    assert "příštím spuštění" in r.text and "Obnova čeká na restart" in r.text
+    r = c.post("/settings/backup/cancel-restore")
+    assert not backup.has_pending(svc.cfg.home)
+
+    r = c.post("/settings/backup/restore", files={"file": ("x.db.gz", b"nesmysl", "application/gzip")})
+    assert "Obnova nepřipravena" in r.text
+
+
+def test_backup_requires_login(svc):
+    svc.backup_if_due(force=True)
+    name = backup.list_backups(svc.cfg.home)[0]["name"]
+    c = TestClient(webapp.create_app(svc), follow_redirects=False)
+    c.post("/setup", data=PW)
+    anon = TestClient(webapp.create_app(svc), follow_redirects=False)
+    assert anon.get(f"/settings/backup/download/{name}").status_code in (303, 307, 401)

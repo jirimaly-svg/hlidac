@@ -53,6 +53,11 @@ notify_ads_tracking = false
 
 [retention]
 raw_days = 30
+
+[backup]
+# Denní záloha databáze do složky "zalohy" v datovém adresáři; kolik posledních nechat.
+enabled = true
+keep = 7
 """
 
 
@@ -75,6 +80,8 @@ class Config:
     learning_days: int = 3
     notify_ads_tracking: bool = False
     retention_days: int = 30
+    backup_enabled: bool = True
+    backup_keep: int = 7
     trial: bool = False
 
     @property
@@ -113,6 +120,7 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     disc = data.get("discovery", {})
     alerts = data.get("alerts", {})
     ret = data.get("retention", {})
+    bak = data.get("backup", {})
 
     cfg = Config(home=home_path)
     cfg.dns_listen = os.environ.get("HLIDAC_DNS_LISTEN") or dns.get("listen", cfg.dns_listen)
@@ -127,6 +135,8 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     cfg.learning_days = int(alerts.get("learning_days", cfg.learning_days))
     cfg.notify_ads_tracking = bool(alerts.get("notify_ads_tracking", cfg.notify_ads_tracking))
     cfg.retention_days = int(ret.get("raw_days", cfg.retention_days))
+    cfg.backup_enabled = bool(bak.get("enabled", cfg.backup_enabled))
+    cfg.backup_keep = max(1, int(bak.get("keep", cfg.backup_keep)))
     cfg.trial = _flag(os.environ.get("HLIDAC_ZKUSEBNI"), False)
     if cfg.trial:
         # Zkušební verze nesmí zasáhnout do sítě: bez proměnných prostředí jen lokálně,
