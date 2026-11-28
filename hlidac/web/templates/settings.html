@@ -119,6 +119,43 @@
     Zprávy jdou přes server ntfy.sh nebo Telegram; ve stručném režimu neobsahují jména zařízení ani domény.</p>
 </div>
 
+<div class="panel" style="margin-top:16px" id="backup">
+  <div class="row" style="justify-content:space-between">
+    <h2>Zálohy databáze</h2>
+    <form method="post" action="/settings/backup/now"><button class="btn">Zálohovat teď</button></form>
+  </div>
+  {% if restored %}<div class="info-banner small">Při tomto spuštění byla databáze obnovena ze zálohy. Původní stav je uložený
+    jako záloha „před obnovou“ níže.</div>{% endif %}
+  {% if restore_pending %}<div class="alert-banner small"><strong>Obnova čeká na restart.</strong>
+    {% if under_systemd %}Pokud se Hlídač nerestartoval sám, spusť <span class="mono">sudo systemctl restart hlidac</span>.
+    {% else %}Ukonči Hlídač (ikona vedle hodin → Ukončit) a spusť ho znovu.{% endif %}
+    <form class="inline" method="post" action="/settings/backup/cancel-restore"><button class="btn small">Zrušit obnovu</button></form></div>{% endif %}
+  <p class="small muted">
+    {% if cfg.backup_enabled %}Automaticky jednou denně, drží se posledních {{ cfg.backup_keep }} záloh{% else %}Automatické zálohy jsou vypnuté (<span class="mono">[backup] enabled</span> v hlidac.toml){% endif %}
+    · složka <span class="mono">{{ cfg.home }}/zalohy</span>{% if bak_last %} · naposledy {{ bak_last|ts }}{% endif %}.
+    {% if bak_error %}<span style="color:var(--high)">Poslední záloha selhala: {{ bak_error }}</span>{% endif %}</p>
+  {% if backups %}
+  <table>
+    <tr><th>Záloha</th><th>Vytvořena</th><th class="num">Velikost</th><th></th></tr>
+    {% for b in backups %}
+    <tr><td class="mono small">{{ b.name }}{% if b.before_restore %} <span class="muted">(stav před obnovou)</span>{% endif %}</td>
+      <td class="small">{{ b.ts|ts('%d.%m.%Y %H:%M') }}</td><td class="num">{{ b.size|bytes }}</td>
+      <td class="num"><a class="btn small" href="/settings/backup/download/{{ b.name }}">Stáhnout</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Zatím žádná záloha – první vznikne do pár minut po spuštění, nebo klikni na „Zálohovat teď“.</div>{% endif %}
+
+  <h2 style="margin-top:16px">Obnova ze zálohy / přenos na jiný počítač</h2>
+  <form method="post" action="/settings/backup/restore" enctype="multipart/form-data" class="row"
+        onsubmit="return confirm('Nahradit všechna data Hlídače obsahem zálohy? Současný stav se předtím uloží jako záloha.')">
+    <input type="file" name="file" accept=".gz,.db" required>
+    <button class="btn">Obnovit ze zálohy</button>
+  </form>
+  <p class="small muted">Nahraj soubor <span class="mono">.db.gz</span> stažený odsud (třeba z notebooku). Nahradí se všechno:
+    zařízení, historie, nastavení i heslo do Hlídače (platí heslo z doby zálohy). Současná data se předtím uloží jako záloha.
+    <strong>Záloha obsahuje i heslo k routeru a token Telegramu</strong> – neposílej ji nikomu a neukládej do cloudu.</p>
+</div>
+
 <div class="panel" style="margin-top:16px">
   <div class="row" style="justify-content:space-between">
     <h2>Seznamy reklamních a sledovacích domén</h2>

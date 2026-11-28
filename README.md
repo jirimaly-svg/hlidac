@@ -121,6 +121,10 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 
 ### Přenos z notebooku (Windows)
 
+0. **Nejjednodušší – celá databáze:** na notebooku v **Nastavení → Zálohy databáze** klikni na *Zálohovat teď*
+   a zálohu *Stáhni*. Na Linuxu ji tamtéž nahraj tlačítkem *Obnovit ze zálohy*. Přenese se všechno
+   (zařízení, historie, měření, nastavení, heslo k routeru i Telegram) a Hlídač se sám restartuje.
+   Přihlásíš se pak heslem z notebooku. Body 1–3 tím odpadají, zbývá bod 4.
 1. **Historie měření LTE:** zkopíruj `lte_log.csv` z notebooku (např. na flashku) a na stránce
    **Připojení** ho naimportuj tlačítkem *Import*. Nebo v terminálu:
    `sudo hlidac-import /media/$USER/FLASHKA/lte_log.csv` (cestu doplníš tak, že soubor přetáhneš do okna terminálu).
@@ -222,6 +226,20 @@ a nepočítá se jako výpadek LTE.
 
 Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
 `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).
+
+## Zálohy databáze
+
+Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři
+(`%LOCALAPPDATA%\Hlidac\zalohy`, na Linuxu `/var/lib/hlidac/zalohy`) a drží posledních 7.
+V **Nastavení → Zálohy databáze** jde zálohovat hned, zálohu stáhnout a obnovit (i na jiném počítači).
+Před obnovou se současný stav uloží jako záloha „před obnovou“, takže jde vrátit.
+Záloha obsahuje i heslo k routeru a token Telegramu – patří jen na tvůj disk nebo flashku.
+
+```toml
+[backup]
+enabled = true
+keep = 7
+```
 
 ## Upozornění do mobilu
 

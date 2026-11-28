@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 import threading
+import time
 from logging.handlers import RotatingFileHandler
 
 import uvicorn
@@ -31,6 +32,8 @@ log = logging.getLogger("hlidac")
 class Services:
     def __init__(self, home: str | None = None):
         self.cfg = load_config(home)
+        from . import backup
+        self.restored = backup.apply_pending_restore(self.cfg.db_path, self.cfg.home)
         self.db = Database(self.cfg.db_path)
         self.db.init()
         seed_sources(self.db)
@@ -53,6 +56,7 @@ class Services:
         from .notify import Notifier
         self.notifier = Notifier(self.db)
         self._stop = threading.Event()
+        self._backup_lock = threading.Lock()
 
     def start(self) -> None:
         self.recorder.start()
@@ -81,6 +85,24 @@ class Services:
                     log.info("Retence: smazáno %d starých DNS záznamů", deleted)
             except Exception:
                 log.exception("Údržba selhala")
+            self.backup_if_due()
+
+    def backup_if_due(self, force: bool = False):
+        """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""
+        from . import backup
+        if not force and not (self.cfg.backup_enabled
+                              and backup.due(int(self.db.get_setting("backup_last") or 0))):
+            return None
+        with self._backup_lock:
+            try:
+                path = backup.make_backup(self.cfg.db_path, self.cfg.home, self.cfg.backup_keep)
+            except Exception as exc:
+                log.exception("Záloha databáze selhala")
+                self.db.set_setting("backup_error", str(exc)[:300])
+                return None
+            self.db.set_setting("backup_last", str(int(time.time())))
+            self.db.set_setting("backup_error", "")
+            return path
 
 
 def trial_safety(db: Database) -> list[str]:
