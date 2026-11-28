@@ -144,8 +144,10 @@ async function drawLte(hours) {
     ] },
     options: { ...common, scales: {
       x: { ticks: { maxTicksLimit: 12 }, grid: { display: false } },
-      y: { title: { display: true, text: "SNR, RSRQ (dB)" } },
-      y2: { position: "right", grid: { display: false }, title: { display: true, text: "RSRP (dBm)" } },
+      // pevné rozumné rozsahy: jinak Chart.js roztáhne osu na data a změna o 0,1 dB vypadá jako skok
+      y: { suggestedMin: -20, suggestedMax: 20, ticks: { precision: 0 }, title: { display: true, text: "SNR, RSRQ (dB)" } },
+      y2: { position: "right", suggestedMin: -120, suggestedMax: -70, ticks: { precision: 0 }, grid: { display: false },
+            title: { display: true, text: "RSRP (dBm)" } },
     } },
   });
 
