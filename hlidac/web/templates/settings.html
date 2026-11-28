@@ -10,6 +10,7 @@
   <div class="panel">
     <h2>Stav</h2>
     <table>
+      <tr><td>Verze</td><td>{{ VERSION }}</td></tr>
       <tr><td>DNS senzor</td><td><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>{{ 'běží' if dns_ok else 'neběží' }} na portu {{ cfg.dns_port }}</td></tr>
       <tr><td>Přeposílá na</td><td class="mono">{{ cfg.dns_upstream|join(', ') }}</td></tr>
       <tr><td>Zpracováno dotazů</td><td>{{ rec.processed }}{% if rec.dropped %} <span style="color:var(--high)">(zahozeno {{ rec.dropped }})</span>{% endif %}</td></tr>

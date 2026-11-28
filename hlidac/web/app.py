@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, lte, notify, queries, routercheck, sms, traffic, wifi
+from .. import __version__, backup, version_label, lte, notify, queries, routercheck, sms, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -199,6 +199,8 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["grade_of"] = lambda v, kind: lte.grade(kind, v)
     templates.env.globals["CONN_LABELS"] = wifi.CONN_LABELS
     templates.env.filters["bytes"] = traffic.fmt_bytes
+    templates.env.globals["VERSION"] = version_label()
+    templates.env.globals["VERSION_SHORT"] = version_label(short=True)
     templates.env.filters["rate"] = lambda bps: "—" if bps is None else (
         f"{bps * 8 / 1e6:.1f} Mbit/s" if bps * 8 >= 1e6 else f"{bps * 8 / 1e3:.0f} kbit/s").replace(".", ",")
     templates.env.globals["EVENT_LABELS"] = wifi.EVENT_LABELS

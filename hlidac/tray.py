@@ -22,6 +22,8 @@ import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from hlidac import version_label
+
 log = logging.getLogger("hlidac.tray")
 
 APP_NAME = "Hlídač"
@@ -212,6 +214,7 @@ class App:
         menu = pystray.Menu(
             pystray.MenuItem("Otevřít Hlídač", self.open_ui, default=True),
             pystray.MenuItem(lambda _i: self.status_text(), None, enabled=False),
+            pystray.MenuItem("Verze " + version_label(), None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Spouštět po přihlášení", self.toggle_autostart,
                              checked=lambda _i: autostart_enabled(),

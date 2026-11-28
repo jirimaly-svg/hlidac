@@ -123,3 +123,28 @@ def test_categorize_precedence_real_cases():
     assert c.categorize("bad.google.com").category == "malware"                    # malware vždy
     assert c.categorize("uploads.example.org").category == "unknown"               # 'ads' jen jako celá část
     assert c.categorize("metrics.somevendor.example").category == "telemetry"      # heuristika pro neznámé
+
+
+def test_version_label_from_archive(monkeypatch):
+    import hlidac
+    from hlidac import _build
+    monkeypatch.setattr(_build, "COMMIT", "9aca8ee")
+    monkeypatch.setattr(_build, "DATE", "2026-11-28 05:03:11 +0100")
+    monkeypatch.setattr(hlidac, "BUILD_COMMIT", None)
+    c, d = hlidac._detect_build()
+    monkeypatch.setattr(hlidac, "BUILD_COMMIT", c)
+    monkeypatch.setattr(hlidac, "BUILD_DATE", d)
+    assert hlidac.version_label() == f"{hlidac.__version__} · 28. 11. 2026 05:03 · 9aca8ee"
+    assert hlidac.version_label(short=True) == f"{hlidac.__version__} · 28. 11. 05:03"
+
+
+def test_version_shown_in_web(tmp_path):
+    from fastapi.testclient import TestClient
+    from hlidac import version_label
+    from hlidac.__main__ import Services
+    from hlidac.web import app as webapp
+    c = TestClient(webapp.create_app(Services(str(tmp_path))))
+    assert version_label() in c.get("/login").text
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    assert version_label(short=True) in c.get("/").text
+    assert version_label() in c.get("/settings").text
