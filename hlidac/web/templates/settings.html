@@ -34,6 +34,7 @@
       <li>stažením seznamů domén níže – <strong>jen když klikneš na tlačítko</strong>.</li>
       <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/connection">Připojení</a>.</li>
       {% if health_url %}<li>voláním hlídací služby <span class="mono">{{ health_url.split('/')[2] if '//' in health_url else health_url }}</span> každých 5 minut (bez jakýchkoli dat).</li>{% endif %}
+      {% if upd.has_token %}<li>kontrolou nové verze na GitHubu jednou denně (a stažením, když klikneš na Aktualizovat).</li>{% endif %}
       <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> níže.</li>
     </ul>
     <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
@@ -131,6 +132,49 @@
     {% if notifier.last_error %}<span style="color:var(--high)">Chyba: {{ notifier.last_error }} (zkusí se znovu za 5 minut)</span>{% endif %}
     Zprávy jdou přes server ntfy.sh nebo Telegram; ve stručném režimu neobsahují jména zařízení ani domény.</p>
 </div>
+
+{% if not trial %}
+<div class="panel" style="margin-top:16px" id="update">
+  <div class="row" style="justify-content:space-between">
+    <h2>Aktualizace</h2>
+    {% if upd.has_token %}<form method="post" action="/settings/update/check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
+  </div>
+  <table>
+    <tr><td>Běží verze</td><td>{{ VERSION }}</td></tr>
+    {% if upd.latest %}<tr><td>Na GitHubu</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
+      {% if upd.newer %} <strong>– nová verze</strong>{% elif upd.newer == false %} <span class="muted">– máš ji</span>{% endif %}</td></tr>{% endif %}
+    {% if upd.checked %}<tr><td>Zkontrolováno</td><td>{{ upd.checked|ts }}{% if upd.error %} · <span style="color:var(--high)">{{ upd.error }}</span>{% endif %}</td></tr>{% endif %}
+  </table>
+  {% if upd.can_update %}
+    {% if upd.pending or (upd.state and upd.state.state == 'running') %}
+    <div class="info-banner small">Aktualizace běží… Hlídač se na chvíli vypne, stránka se obnoví sama.</div>
+    <script>setTimeout(() => location.reload(), 15000);</script>
+    {% elif upd.has_token %}
+    <form method="post" action="/settings/update/run" style="margin-top:8px"
+          onsubmit="return confirm('Stáhnout nejnovější verzi z GitHubu a nainstalovat ji? DNS v síti na chvíli vypadne.')">
+      <button class="btn {{ 'primary' if upd.newer else '' }}">Aktualizovat teď</button></form>
+    {% endif %}
+    {% if upd.state and upd.state.state != 'running' %}
+    <p class="small {{ 'muted' if upd.state.state == 'ok' else '' }}" {% if upd.state.state == 'failed' %}style="color:var(--high)"{% endif %}>
+      Poslední aktualizace {{ upd.state.ts|ts }}: {{ upd.state.message }}</p>
+    {% if upd.state.state == 'failed' and upd.state.log %}<details><summary class="small">Log</summary><pre class="small mono" style="white-space:pre-wrap">{{ upd.state.log }}</pre></details>{% endif %}
+    {% endif %}
+  {% else %}
+  <p class="small muted">Aktualizace tlačítkem funguje v instalaci na Linuxu. Tady: stáhni nový ZIP z GitHubu, rozbal ho přes
+    starý a spusť <span class="mono">Instalovat.bat</span>.</p>
+  {% endif %}
+  <form method="post" action="/settings/update/token" class="row" style="margin-top:10px">
+    <input type="password" name="token" autocomplete="off" style="flex:1"
+           placeholder="{{ 'token GitHubu uložen – vlož nový pro změnu' if upd.has_token else 'token GitHubu (github_pat_…)' }}">
+    <button class="btn">Uložit token</button>
+    {% if upd.has_token %}<button class="btn small" name="clear" value="1" formnovalidate>Smazat</button>{% endif %}
+  </form>
+  <p class="small muted">Repozitář je soukromý, proto Hlídač potřebuje token jen pro čtení: GitHub → Settings → Developer settings →
+    Personal access tokens → <strong>Fine-grained tokens</strong> → Generate new token; Repository access: <em>Only select
+    repositories</em> → <span class="mono">jirimaly-svg/hlidac</span>; Permissions → Repository → <em>Contents: Read-only</em>.
+    Hlídač s ním jednou denně zkontroluje novou verzi (přijde upozornění) a stáhne ji, když klikneš na Aktualizovat.</p>
+</div>
+{% endif %}
 
 <div class="panel" style="margin-top:16px" id="backup">
   <div class="row" style="justify-content:space-between">

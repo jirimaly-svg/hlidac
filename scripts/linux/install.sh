@@ -2,7 +2,8 @@
 # Instalace / aktualizace Hlídače na Linux Mint 22 / Ubuntu 24.04 (stále zapnuté PC v domácí síti).
 #
 #   Ze staženého repozitáře:   sudo bash scripts/linux/install.sh
-#   Jedním příkazem z GitHubu: curl -fsSL https://raw.githubusercontent.com/jirimaly-svg/hlidac/main/scripts/linux/install.sh | sudo bash
+#   Repozitář je soukromý: stáhni ZIP z GitHubu (Code → Download ZIP), rozbal a spusť skript z něj.
+#   Další aktualizace jdou tlačítkem v Nastavení → Aktualizace (s přístupovým tokenem k GitHubu).
 #
 # Opakované spuštění = aktualizace (data v /var/lib/hlidac zůstanou).
 # Co skript udělá:
@@ -27,7 +28,9 @@ UNIT_FILE=/etc/systemd/system/hlidac.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
 IMPORT_CMD=/usr/local/bin/hlidac-import
 DESKTOP_FILE=/usr/share/applications/hlidac.desktop
-SRC_URL=${HLIDAC_SRC_URL:-https://codeload.github.com/jirimaly-svg/hlidac/tar.gz/refs/heads/main}
+SRC_URL=${HLIDAC_SRC_URL:-https://api.github.com/repos/jirimaly-svg/hlidac/tarball/main}
+UPDATE_UNIT=/etc/systemd/system/hlidac-update.service
+UPDATE_PATH=/etc/systemd/system/hlidac-update.path
 
 if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; N=$'\e[0m'; else B=''; G=''; Y=''; R=''; C=''; N=''; fi
 step() { printf '\n%s==> %s%s\n' "$C$B" "$*" "$N"; }
@@ -66,7 +69,10 @@ fi
 if [ -z "$SRC" ]; then
     command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl; }
     ok "Stahuji aktuální verzi z GitHubu…"
-    curl -fsSL "$SRC_URL" -o "$TMP/hlidac.tar.gz" || die "Stažení z GitHubu selhalo – je PC připojené k internetu?"
+    AUTH=()
+    [ -n "${HLIDAC_GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $HLIDAC_GITHUB_TOKEN")
+    curl -fsSL "${AUTH[@]}" "$SRC_URL" -o "$TMP/hlidac.tar.gz" \
+        || die "Stažení z GitHubu selhalo. Repozitář je soukromý: stáhni ZIP (Code → Download ZIP), rozbal ho a spusť  sudo bash scripts/linux/install.sh  z rozbalené složky."
     mkdir -p "$TMP/dl"
     tar -xzf "$TMP/hlidac.tar.gz" -C "$TMP/dl" --strip-components=1
     SRC=$TMP/dl
@@ -125,6 +131,7 @@ ok "Instaluji závislosti (poprvé stahuje cca 30 MB, chvíli to trvá)…"
 "${PIP[@]}" install --upgrade "$TMP/build" || die "pip install selhal – je PC připojené k internetu?"
 "${PIP[@]}" install --force-reinstall --no-deps "$TMP/build" || die "pip install Hlídače selhal"
 install -m 0755 "$SRC/scripts/linux/uninstall.sh" "$APP_DIR/uninstall.sh"
+install -m 0755 "$SRC/scripts/linux/update.sh" "$APP_DIR/update.sh"
 VERSION=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())')
 ok "Hlídač $VERSION nainstalován ($VENV)"
 
@@ -253,6 +260,36 @@ UNIT
 chmod 0644 "$UNIT_FILE"
 ok "Služba: $UNIT_FILE"
 
+# Aktualizace z webu: Hlídač (bez práv roota) jen vytvoří soubor-žádost, systemd pak jako root
+# spustí update.sh, který stáhne novou verzi z GitHubu (pevný repozitář) a spustí tuto instalaci.
+install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR/aktualizace"
+install -d -m 0755 /var/lib/hlidac-update
+cat > "$UPDATE_UNIT" <<UNIT
+# Vytvořeno instalačním skriptem Hlídače – aktualizace spuštěná z webu (Nastavení → Aktualizace).
+[Unit]
+Description=Hlídač – aktualizace z GitHubu
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/update.sh
+TimeoutStartSec=900
+UNIT
+cat > "$UPDATE_PATH" <<UNIT
+# Vytvořeno instalačním skriptem Hlídače – čeká na žádost o aktualizaci z webu.
+[Unit]
+Description=Hlídač – žádost o aktualizaci
+
+[Path]
+PathExists=$DATA_DIR/aktualizace/pozadavek
+Unit=hlidac-update.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+chmod 0644 "$UPDATE_UNIT" "$UPDATE_PATH"
+ok "Aktualizace z webu: hlidac-update.path"
+
 # ---------------------------------------------------------------- 9) systemd-resolved: záložní DNS pro toto PC
 step "DNS tohoto počítače (systemd-resolved)"
 if [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet systemd-resolved; then
@@ -302,6 +339,7 @@ SVC_OK=0
 if [ "$HAVE_SYSTEMD" = 1 ]; then
     systemctl daemon-reload
     systemctl enable hlidac >/dev/null 2>&1
+    systemctl enable --now hlidac-update.path >/dev/null 2>&1 || warn "Nepodařilo se zapnout hlidac-update.path (aktualizace z webu)"
     systemctl restart hlidac
     for _ in $(seq 1 30); do
         if python3 - "$WEB_PORT" <<'PY' 2>/dev/null
@@ -335,4 +373,4 @@ printf '\n  Další kroky:\n'
 printf '   1. Na TOMTO PC otevři http://localhost:%s a nastav heslo (jinde to při prvním spuštění nejde).\n' "$WEB_PORT"
 printf '   2. V routeru zarezervuj tomuto PC pevnou IP %s (viz README, Varianta B).\n' "$SHOW_IP"
 printf '   3. Stav služby: systemctl status hlidac    Log: journalctl -u hlidac -f\n'
-printf '   4. Aktualizace: spusť tento instalační příkaz znovu.  Odinstalace: sudo bash %s/uninstall.sh\n' "$APP_DIR"
+printf '   4. Aktualizace: v Nastavení → Aktualizace (vlož token GitHubu).  Odinstalace: sudo bash %s/uninstall.sh\n' "$APP_DIR"

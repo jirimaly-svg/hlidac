@@ -95,6 +95,12 @@ class Services:
             except Exception:
                 log.exception("Údržba selhala")
             self.backup_if_due()
+            if not self.cfg.trial:
+                try:
+                    from .update import daily_check
+                    daily_check(self.db)
+                except Exception:
+                    log.exception("Kontrola nové verze selhala")
 
     def backup_if_due(self, force: bool = False):
         """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""

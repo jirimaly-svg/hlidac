@@ -460,6 +460,7 @@ def create_app(svc) -> FastAPI:
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
                       size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
+                      upd=_update_ctx(),
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
                       lte_on=lte.load_settings(db).enabled,
                       backups=backup.list_backups(svc.cfg.home),
@@ -468,6 +469,69 @@ def create_app(svc) -> FastAPI:
                       restore_pending=backup.has_pending(svc.cfg.home),
                       restored=getattr(svc, "restored", False),
                       under_systemd=bool(os.environ.get("INVOCATION_ID")))
+
+    # ------------------------------------------------------------ aktualizace
+    def _update_ctx() -> dict:
+        from .. import update
+        try:
+            latest = json.loads(db.get_setting("update_latest") or "null")
+        except ValueError:
+            latest = None
+        return {
+            "has_token": bool(db.get_setting("update_github_token")),
+            "latest": latest, "latest_date": update.fmt_date(latest["date"]) if latest else "",
+            "newer": update.is_newer(latest) if latest else None,
+            "error": db.get_setting("update_error") or "",
+            "checked": int(float(db.get_setting("update_checked") or 0)),
+            "can_update": update.can_update(svc.cfg.home), "pending": update.pending(svc.cfg.home),
+            "state": update.last_state(), "commit": update.current_commit(),
+        }
+
+    def _upd(msg: str):
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#update", status_code=303)
+
+    def _check_now() -> str:
+        from .. import update
+        db.set_setting("update_checked", str(int(time.time())))
+        try:
+            latest = update.check_latest(db.get_setting("update_github_token") or "")
+        except RuntimeError as exc:
+            db.set_setting("update_error", str(exc))
+            return f"Kontrola selhala: {exc}"
+        db.set_setting("update_error", "")
+        db.set_setting("update_latest", json.dumps(latest))
+        newer = update.is_newer(latest)
+        if newer is None:
+            return f"Na GitHubu je verze z {update.fmt_date(latest['date'])} ({latest['sha']}); tahle kopie verzi nezná"
+        return (f"Je k dispozici nová verze z {update.fmt_date(latest['date'])}: {latest['message']}" if newer
+                else "Máš nejnovější verzi")
+
+    @app.post("/settings/update/token")
+    def update_token(token: str = Form(""), clear: str = Form("")):
+        from .. import update
+        if clear:
+            db.set_setting("update_github_token", "")
+            return _upd("Token smazán")
+        token = token.strip()
+        if not update.valid_token(token):
+            return _upd("Tohle nevypadá jako token GitHubu (github_pat_… nebo ghp_…)")
+        db.set_setting("update_github_token", token)
+        return _upd("Token uložen. " + _check_now())
+
+    @app.post("/settings/update/check")
+    def update_check():
+        return _upd(_check_now())
+
+    @app.post("/settings/update/run")
+    def update_run():
+        from .. import update
+        if trial or not update.can_update(svc.cfg.home):
+            return _upd("Aktualizace z webu jde jen v instalaci na Linuxu")
+        if not db.get_setting("update_github_token"):
+            return _upd("Nejdřív vlož token GitHubu")
+        update.request_update(svc.cfg.home)
+        return _upd("Aktualizace spuštěna – Hlídač se za chvíli na pár desítek sekund vypne. "
+                    "Stránka se sama obnoví.")
 
     # ------------------------------------------------------------ zálohy
     def _bak(msg: str):

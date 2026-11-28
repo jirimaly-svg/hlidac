@@ -83,15 +83,14 @@ spustí se sám po zapnutí počítače, nikdo nemusí být přihlášený a po 
 Ikona vedle hodin tu není, vše se ovládá přes web.
 
 1. Otevři **Terminál** (nabídka vlevo dole → Terminál, nebo Ctrl+Alt+T).
-2. Vlož tento příkaz (v terminálu se vkládá Ctrl+Shift+V) a stiskni Enter:
+2. Repozitář je soukromý, takže první instalace jde ze ZIPu: na GitHubu (přihlášený) **Code → Download ZIP**,
+   ZIP rozbal, ve složce `hlidac-main` klikni pravým tlačítkem → *Otevřít v terminálu* a spusť:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/jirimaly-svg/hlidac/main/scripts/linux/install.sh | sudo bash
+   sudo bash scripts/linux/install.sh
    ```
 
    Zeptá se na tvoje heslo k počítači (při psaní se nic nezobrazuje, to je v pořádku).
-   *Bez curl:* na stránce repozitáře **Code → Download ZIP**, rozbal ho, ve složce `hlidac-main`
-   klikni pravým tlačítkem → *Otevřít v terminálu* a spusť `sudo bash scripts/linux/install.sh`.
 3. Skript doinstaluje, co chybí (Python venv, `ping`, `ip`), vytvoří službu `hlidac` a na konci vypíše
    **IP adresu PC** a **adresu webu**, např. `http://192.168.1.50:8080`.
 4. **Na tomto PC** otevři `http://localhost:8080` (nebo ikonu *Hlídač* v nabídce aplikací) a nastav si heslo.
@@ -111,8 +110,11 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 
 ### Aktualizace a odinstalace
 
-- **Aktualizace:** spusť znovu stejný instalační příkaz z bodu 2. Hlídač se na pár sekund zastaví,
-  aktualizuje a znovu spustí. Data, heslo i nastavení zůstávají.
+- **Aktualizace tlačítkem:** v **Nastavení → Aktualizace** vlož přístupový token GitHubu (jen pro čtení, návod je
+  přímo tam). Hlídač pak jednou denně zkontroluje novou verzi, pošle upozornění a tlačítkem *Aktualizovat teď*
+  ji stáhne a nainstaluje (dělá to systémová služba `hlidac-update` s právy správce; Hlídač sám je nemá).
+  Log poslední aktualizace: `/var/lib/hlidac-update/posledni.log`.
+- **Aktualizace ručně:** nový ZIP a znovu `sudo bash scripts/linux/install.sh`. Data, heslo i nastavení zůstávají.
 - **Odinstalace:** nejdřív **vrať DNS v routeru**: http://tplinkmodem.net → Advanced → Network →
   LAN Settings → Primary DNS zpět na `0.0.0.0`, ulož a zařízení znovu připoj k Wi-Fi.
   Pak v terminálu spusť `sudo bash /opt/hlidac/uninstall.sh`. Data v `/var/lib/hlidac` zůstanou,
