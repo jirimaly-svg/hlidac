@@ -16,7 +16,7 @@ from dnslib import DNSRecord, QTYPE, RCODE
 from dnslib.server import BaseResolver, DNSHandler, DNSLogger, DNSServer
 
 from . import netutil
-from .config import Config
+from .config import Config, split_upstream
 from .store import QueryEvent, Recorder
 
 log = logging.getLogger(__name__)
@@ -31,10 +31,7 @@ class ForwardingResolver(BaseResolver):
 
     @staticmethod
     def _split(addr: str) -> tuple[str, int]:
-        if ":" in addr and addr.count(":") == 1:
-            host, port = addr.split(":")
-            return host, int(port)
-        return addr, 53
+        return split_upstream(addr)
 
     def resolve(self, request: DNSRecord, handler: DNSHandler) -> DNSRecord:
         client_ip = handler.client_address[0]
@@ -106,7 +103,11 @@ class DNSSensor:
 
     def start(self) -> None:
         self._stop.clear()
-        self.check()
+        try:
+            self.check()
+        except Exception as exc:   # hlídací vlákno to za chvíli zkusí znovu
+            self.error = f"DNS senzor nejde spustit: {' '.join(str(exc).split())[:200]}"
+            log.exception("Spuštění DNS senzoru selhalo")
         if self._watch is None:
             self._watch = threading.Thread(target=self._watchdog, name="dns-watch", daemon=True)
             self._watch.start()
@@ -150,6 +151,10 @@ class DNSSensor:
             self._close()
             self.error = f"Nelze otevřít port {self.cfg.dns_port} na {addr}: {exc}. " + _bind_hint(exc)
             log.error(self.error)
+        except Exception as exc:
+            self._close()
+            self.error = f"DNS senzor nejde spustit na {addr}: {' '.join(str(exc).split())[:200]}"
+            log.exception(self.error)
 
     def _close(self) -> None:
         for srv in self.servers:

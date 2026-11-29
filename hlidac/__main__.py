@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import argparse
 import logging
+import signal
 import threading
 import time
 from logging.handlers import RotatingFileHandler
-
-import uvicorn
 
 from . import __version__, version_label
 from .categorize import CATEGORIZER_VERSION, Categorizer
@@ -24,22 +23,56 @@ from .lists import recategorize_all, seed_sources
 from .lte import LteMonitor
 from . import netutil
 from .store import Recorder, apply_retention, fix_self_device
-from .web.app import create_app
+from .webserver import WebServer
 
 log = logging.getLogger("hlidac")
 
 
 class Services:
-    def __init__(self, home: str | None = None):
+    """Všechny služby Hlídače.
+
+    ``early_dns=True`` (běžný provoz): DNS senzor se spustí jako úplně první věc a všechno
+    ostatní (obnova zálohy, databáze, seznamy domén) až po něm. Když něco z toho selže,
+    Hlídač běží v nouzovém režimu - DNS dál přeposílá, jen se nic nezaznamenává
+    (``storage_error``). Bez ``early_dns`` (testy, příkazy bez DNS) chyba vyletí ven."""
+
+    def __init__(self, home: str | None = None, early_dns: bool = False):
         self.cfg = load_config(home)
+        self.restored = False
+        self.storage_error: str | None = None
+        self.categorizer = Categorizer()
+        self.db = Database(self.cfg.db_path)
+        self.recorder = Recorder(self.db, self.cfg, self.categorizer)
+        self.dns = DNSSensor(self.cfg, self.recorder)
+        self.discovery = self.lte = self.health = self.notifier = None
+        self._stop = threading.Event()
+        self._backup_lock = threading.Lock()
+        for msg in self.cfg.errors:
+            log.error("Konfigurace: %s", msg)
+        if not early_dns:
+            self._init_storage()
+            return
+        self.dns.start()
+        try:
+            self._init_storage()
+        except Exception as exc:
+            self.storage_error = " ".join(str(exc).split())[:300] or type(exc).__name__
+            self.recorder.discard = True
+            with self.recorder.queue.mutex:
+                self.recorder.queue.queue.clear()
+            log.exception("Nouzový režim: DNS přeposílá, ale databáze nejde otevřít - nic se nezaznamenává")
+
+    @property
+    def storage_ok(self) -> bool:
+        return self.notifier is not None
+
+    def _init_storage(self) -> None:
         from . import backup
         self.restored = backup.apply_pending_restore(self.cfg.db_path, self.cfg.home)
-        self.db = Database(self.cfg.db_path)
         self.db.init()
         seed_sources(self.db)
         with self.db.session() as conn:
             fix_self_device(conn, netutil.own_mac(), netutil.local_ip())
-        self.categorizer = Categorizer()
         with self.db.session() as conn:
             n = self.categorizer.load_lists(conn)
         log.info("Načteno %d domén ze seznamů", n)
@@ -49,21 +82,23 @@ class Services:
             log.info("Nová verze kategorizace: překategorizováno %d domén", changed)
         if self.cfg.trial:
             trial_safety(self.db)
-        self.recorder = Recorder(self.db, self.cfg, self.categorizer)
-        self.dns = DNSSensor(self.cfg, self.recorder)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)
         self.lte = LteMonitor(self.db)
         from .health import HealthMonitor
         self.health = HealthMonitor(self.db, self.dns, trial=self.cfg.trial)
         from .notify import Notifier
         self.notifier = Notifier(self.db)
-        self._stop = threading.Event()
-        self._backup_lock = threading.Lock()
 
     def start(self) -> None:
+        if not self.storage_ok:     # nouzový režim: jen DNS
+            self.dns.start()
+            return
         if not self.cfg.trial:      # zkušební verze běží jen občas - mezery nehlásit
             from .health import check_startup_gap
-            check_startup_gap(self.db)
+            try:
+                check_startup_gap(self.db)
+            except Exception:
+                log.exception("Kontrola mezery v běhu selhala")
         self.health.start()
         self.recorder.start()
         self.dns.start()
@@ -76,11 +111,12 @@ class Services:
         if self._stop.is_set():
             return
         self._stop.set()
-        self.health.stop(clean=True)
+        if self.health:
+            self.health.stop(clean=True)
         self.dns.stop()
-        self.discovery.stop()
-        self.lte.stop()
-        self.notifier.stop()
+        for s in (self.discovery, self.lte, self.notifier):
+            if s:
+                s.stop()
         self.recorder.stop()
 
     def _maintenance(self) -> None:
@@ -167,27 +203,46 @@ def setup_logging(svc_home) -> None:
     console = logging.StreamHandler()
     console.setFormatter(fmt)
     root.addHandler(console)
-    fileh = RotatingFileHandler(svc_home / "hlidac.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    try:
+        fileh = RotatingFileHandler(svc_home / "hlidac.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    except OSError:
+        log.exception("Soubor s logem nejde otevřít - loguji jen do konzole")
+        return
     fileh.setFormatter(fmt)
     root.addHandler(fileh)
 
 
 def run(home: str | None = None, on_ready=None) -> None:
-    """Spustí služby a webové GUI; skončí po Ctrl+C (služby se čistě zastaví)."""
+    """Spustí služby a webové GUI; skončí po Ctrl+C nebo SIGTERM (služby se čistě zastaví).
+
+    Pořadí je kvůli internetu doma: nejdřív DNS, pak zbytek. Web běží ve vlákně, takže jeho
+    chyba (obsazený port) DNS nezastaví - web se zkouší spustit znovu."""
     cfg = load_config(home)
     setup_logging(cfg.home)
     log.info("Hlídač %s, data v %s", version_label(), cfg.home)
 
-    svc = Services(home)
-    svc.start()
-    app = create_app(svc)
-    if on_ready:
-        on_ready(svc)
-    else:
-        print(f"\n  Hlídač {version_label()} běží:  http://{'localhost' if svc.cfg.web_host in ('127.0.0.1', '0.0.0.0') else svc.cfg.web_host}:{svc.cfg.web_port}\n")
+    shutdown = threading.Event()
     try:
-        uvicorn.run(app, host=svc.cfg.web_host, port=svc.cfg.web_port, log_level="warning")
+        signal.signal(signal.SIGTERM, lambda *_: shutdown.set())
+    except (ValueError, OSError, AttributeError):
+        pass  # mimo hlavní vlákno / platforma bez SIGTERM
+
+    svc = Services(home, early_dns=True)
+    web = WebServer(svc)
+    svc.web = web
+    try:
+        svc.start()
+        web.start()
+        if on_ready:
+            on_ready(svc)
+        else:
+            print(f"\n  Hlídač {version_label()} běží:  http://{'localhost' if svc.cfg.web_host in ('127.0.0.1', '0.0.0.0') else svc.cfg.web_host}:{svc.cfg.web_port}\n")
+        while not shutdown.wait(1):
+            pass
+    except KeyboardInterrupt:
+        pass
     finally:
+        web.stop()
         svc.stop()
         log.info("Hlídač ukončen")
 

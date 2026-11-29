@@ -9,6 +9,7 @@ Priorita (první shoda vyhrává):
 from __future__ import annotations
 
 import re
+import logging
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,7 +95,11 @@ class Categorizer:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._rules: dict[str, Match] = load_rules()
+        try:
+            self._rules: dict[str, Match] = load_rules()
+        except Exception:   # vadná aktualizace bez data/rules.txt: kategorizace horší, DNS běží
+            logging.getLogger(__name__).exception("Vlastní pravidla kategorizace nejde načíst")
+            self._rules = {}
         self._lists: dict[str, Match] = {}
 
     def load_lists(self, conn) -> int:

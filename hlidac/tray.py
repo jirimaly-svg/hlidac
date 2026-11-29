@@ -114,13 +114,29 @@ def port_in_use(host: str, port: int) -> bool:
         return False
 
 
+def hlidac_answers(host: str, port: int) -> bool:
+    """Odpovídá na portu opravdu Hlídač (hlavička X-Hlidac), ne jiný program?"""
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/login", timeout=2) as r:
+            return r.headers.get("X-Hlidac") == "1"
+    except urllib.error.HTTPError as e:       # nouzový režim vrací 503
+        return e.headers.get("X-Hlidac") == "1"
+    except Exception:
+        return False
+
+
 def setup_logging(home: Path) -> None:
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     root = logging.getLogger()
     root.setLevel(logging.INFO)
-    fh = RotatingFileHandler(home / "hlidac.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
-    fh.setFormatter(fmt)
-    root.addHandler(fh)
+    try:
+        fh = RotatingFileHandler(home / "hlidac.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+        fh.setFormatter(fmt)
+        root.addHandler(fh)
+    except OSError:
+        pass  # bez souboru s logem, Hlídač poběží i tak
     if sys.stderr is not None:  # pythonw nemá konzoli
         sh = logging.StreamHandler()
         sh.setFormatter(fmt)
@@ -129,30 +145,30 @@ def setup_logging(home: Path) -> None:
 
 class App:
     def __init__(self, home: str | None):
-        import uvicorn
-
         from .__main__ import Services
-        from .web.app import create_app
+        from .webserver import WebServer
 
-        self.svc = Services(home)
+        self.svc = Services(home, early_dns=True)   # DNS jako první, chyby zbytku ho neshodí
         self.home = self.svc.cfg.home
         host = "127.0.0.1" if self.svc.cfg.web_host in ("0.0.0.0", "::") else self.svc.cfg.web_host
         self.url = f"http://{'localhost' if host == '127.0.0.1' else host}:{self.svc.cfg.web_port}"
         self.svc.start()
-        config = uvicorn.Config(create_app(self.svc), host=self.svc.cfg.web_host,
-                                port=self.svc.cfg.web_port, log_level="warning", log_config=None)
-        self.server = uvicorn.Server(config)
-        self.server_thread = threading.Thread(target=self.server.run, name="web", daemon=True)
-        self.server_thread.start()
+        self.web = WebServer(self.svc)
+        self.svc.web = self.web
+        self.web.start()
         self.icon = None
         self._stop = threading.Event()
-        with self.svc.db.session() as conn:
-            self.last_alert_id = conn.execute("SELECT COALESCE(MAX(id),0) FROM alerts").fetchone()[0]
+        self.last_alert_id = 0
+        try:
+            with self.svc.db.session() as conn:
+                self.last_alert_id = conn.execute("SELECT COALESCE(MAX(id),0) FROM alerts").fetchone()[0]
+        except Exception:
+            log.exception("Upozornění nejde načíst (nouzový režim?)")
 
     def wait_ready(self, timeout: float = 15) -> bool:
         end = time.time() + timeout
         while time.time() < end:
-            if self.server.started:
+            if self.web.started:
                 return True
             time.sleep(0.1)
         return False
@@ -163,11 +179,13 @@ class App:
     def status_text(self) -> str:
         if not self.svc.dns.running:
             return "DNS senzor NEBĚŽÍ – otevři Hlídač"
+        if not self.svc.storage_ok:
+            return "Nouzový režim: DNS běží, nic se nezaznamenává (viz hlidac.log)"
         return f"DNS běží · zpracováno {self.svc.recorder.processed} dotazů"
 
     def quit(self, icon, _item=None):
         self._stop.set()
-        self.server.should_exit = True
+        self.web.stop()
         try:
             self.svc.stop()
         finally:
@@ -189,6 +207,8 @@ class App:
                 last_ok = ok
             if self.icon:
                 self.icon.title = f"{APP_NAME} – {self.status_text()}"[:127]
+            if not self.svc.storage_ok:
+                continue      # nouzový režim: databáze nejde otevřít, nehlásit to každých 15 s
             try:
                 with self.svc.db.session() as conn:
                     rows = conn.execute(
@@ -263,10 +283,14 @@ def main() -> None:
 
     setup_logging(cfg.home)
     # Druhé spuštění: Hlídač už běží -> jen otevřeme prohlížeč
-    if port_in_use("127.0.0.1" if cfg.web_host in ("0.0.0.0", "::") else cfg.web_host, cfg.web_port):
-        log.info("Hlídač už běží, otevírám prohlížeč")
-        webbrowser.open(f"http://localhost:{cfg.web_port}")
-        return
+    host = "127.0.0.1" if cfg.web_host in ("0.0.0.0", "::") else cfg.web_host
+    if port_in_use(host, cfg.web_port):
+        if hlidac_answers(host, cfg.web_port):
+            log.info("Hlídač už běží, otevírám prohlížeč")
+            webbrowser.open(f"http://localhost:{cfg.web_port}")
+            return
+        # Port drží jiný program: DNS musí běžet i tak, web se bude zkoušet spustit znovu
+        log.warning("Port %s drží jiný program než Hlídač - spouštím Hlídač, web počká", cfg.web_port)
 
     log.info("Spouštím Hlídač jako aplikaci v oznamovací oblasti")
     try:

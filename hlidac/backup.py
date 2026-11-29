@@ -194,11 +194,19 @@ def apply_pending_restore(db_path: Path, home: Path) -> bool:
     err = check_db(pending)
     if err:
         log.error("Čekající obnova zrušena: %s", err)
-        pending.rename(pending.with_suffix(".vadna"))
+        os.replace(pending, pending.with_suffix(".vadna"))
         return False
     db_path = Path(db_path)
     if db_path.exists():
-        make_backup(db_path, home, keep=10**6, prefix="pred-obnovou")  # pravidelné zálohy nemazat
+        try:
+            make_backup(db_path, home, keep=10**6, prefix="pred-obnovou")  # pravidelné zálohy nemazat
+        except Exception:
+            # Poškozená databáze nejde zálohovat přes sqlite - právě pak je obnova potřeba nejvíc.
+            # Původní soubor zkopírujeme tak, jak je, a obnovu dokončíme.
+            raw = _unique(backup_dir(home), "pred-obnovou-poskozena")
+            raw = raw.with_name(raw.name[:-3])            # bez .gz: surová kopie
+            shutil.copy2(db_path, raw)
+            log.exception("Zálohu před obnovou nešlo udělat, původní soubor zkopírován do %s", raw.name)
     for suffix in ("-wal", "-shm"):
         Path(str(db_path) + suffix).unlink(missing_ok=True)
     os.replace(pending, db_path)

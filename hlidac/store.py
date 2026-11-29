@@ -132,9 +132,13 @@ class Recorder:
         self._alert_budget: dict[tuple[int, int], int] = {}  # (device, hodina) -> počet
         self.processed = 0
         self.dropped = 0
+        self.discard = False   # nouzový režim (databáze nejde otevřít): nic nehromadit v paměti
 
     # -- veřejné API pro DNS senzor
     def submit(self, ev: QueryEvent) -> None:
+        if self.discard:
+            self.dropped += 1
+            return
         try:
             self.queue.put_nowait(ev)
         except queue.Full:

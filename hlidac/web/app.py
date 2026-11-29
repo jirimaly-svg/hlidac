@@ -185,6 +185,8 @@ def device_label(d: dict) -> str:
 def create_app(svc) -> FastAPI:
     """svc: objekt se službami (db, cfg, categorizer, recorder, dns, discovery)."""
     app = FastAPI(title="Hlídač", version=__version__, docs_url="/api/docs", redoc_url=None)
+    from ..webserver import mark_app
+    mark_app(app)
     db = svc.db
 
     secret = db.get_setting("session_secret")
@@ -263,6 +265,7 @@ def create_app(svc) -> FastAPI:
         ctx.setdefault("unread", unread)
         ctx.setdefault("dns_ok", svc.dns.running)
         ctx.setdefault("dns_error", svc.dns.error)
+        ctx.setdefault("config_errors", svc.cfg.errors)
         ctx.setdefault("demo", trial and db.get_setting("demo_data") == "1")
         return templates.TemplateResponse(request, name, ctx)
 
