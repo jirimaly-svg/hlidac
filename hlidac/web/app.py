@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, cause, home, version_label, lte, notify, queries, routercheck, sms, store, traffic, wifi
+from .. import __version__, backup, cause, home, version_label, lte, notify, outbound, queries, routercheck, sms, store, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -748,7 +748,7 @@ def create_app(svc) -> FastAPI:
                         tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
-                        health_url: str = Form(""), weekly: str = Form(""),
+                        health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
@@ -787,6 +787,7 @@ def create_app(svc) -> FastAPI:
             "notify_sms": "1" if sms_fwd else "0",
             "notify_health": "1" if health else "0",
             "notify_weekly": "1" if weekly else "0",
+            "notify_upload": "1" if upload else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
@@ -971,6 +972,7 @@ def create_app(svc) -> FastAPI:
                 u=traffic.summary(conn),
                 u_devices=traffic.by_device(conn, int(datetime.now().timestamp()) - 7 * 86400, 15),
                 u_now=traffic.now_by_device(conn)[:6],
+                u_down=outbound.download_field(conn),
                 sms_inbox=sms.inbox(conn, 20),
                 causes=cause.analyze(conn, hours),
                 cells=queries.lte_cells(conn, max(hours, 24 * 7)),
