@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import errno
 import logging
+import socket
 import sys
 import threading
 import time
+from collections import defaultdict
 
 from dnslib import DNSRecord, QTYPE, RCODE
 from dnslib.server import BaseResolver, DNSHandler, DNSLogger, DNSServer
@@ -73,6 +75,76 @@ class _QuietLogger(DNSLogger):
         log.warning("DNS chyba od %s: %s", handler.client_address[0], e)
 
 
+class _Limits:
+    """Hranice souběhu jednoho DNS senzoru (posudek V2).
+
+    Dřív každé TCP spojení drželo vlákno a soket navždy: jedno zařízení v LAN s ~1000
+    nečinnými spojeními vyčerpalo deskriptory a všichni dostávali SERVFAIL. Teď:
+      - TCP spojení bez dat se po TCP_IDLE s zavře,
+      - TCP má vlastní strop (celkem i na jednu IP) - zahlcení TCP nesebere místo UDP,
+      - UDP má strop souběžných dotazů (při mrtvém upstreamu každý drží vlákno pár sekund);
+        dotaz nad strop se zahodí a klient ho za chvíli zopakuje.
+    """
+    TCP_IDLE = 5.0
+    TCP_MAX = 64
+    TCP_PER_CLIENT = 16
+    UDP_MAX = 256
+    TCP_BACKLOG = 128
+
+    def __init__(self):
+        self.udp = threading.BoundedSemaphore(self.UDP_MAX)
+        self.tcp = threading.BoundedSemaphore(self.TCP_MAX)
+        self._lock = threading.Lock()
+        self.tcp_by_client: dict[str, int] = defaultdict(int)
+        self.rejected = 0
+
+    def take_tcp(self, ip: str) -> bool:
+        with self._lock:
+            if self.tcp_by_client[ip] >= self.TCP_PER_CLIENT:
+                self.rejected += 1
+                return False
+            if not self.tcp.acquire(blocking=False):
+                self.rejected += 1
+                return False
+            self.tcp_by_client[ip] += 1
+            return True
+
+    def release_tcp(self, ip: str) -> None:
+        with self._lock:
+            self.tcp_by_client[ip] -= 1
+            if self.tcp_by_client[ip] <= 0:
+                del self.tcp_by_client[ip]
+            self.tcp.release()
+
+
+class GuardedHandler(DNSHandler):
+    """DNSHandler z dnslib s timeoutem a stropem souběhu (viz _Limits)."""
+
+    def handle(self):
+        limits: _Limits = self.server.limits
+        ip = self.client_address[0]
+        if self.server.socket_type == socket.SOCK_STREAM:
+            if not limits.take_tcp(ip):
+                return                                  # spojení se hned zavře
+            try:
+                self.request.settimeout(limits.TCP_IDLE)
+                super().handle()
+            except (OSError, socket.timeout):
+                pass                                    # nečinné / přerušené spojení
+            finally:
+                limits.release_tcp(ip)
+        else:
+            if not limits.udp.acquire(blocking=False):
+                limits.rejected += 1
+                return
+            try:
+                super().handle()
+            except OSError:
+                pass
+            finally:
+                limits.udp.release()
+
+
 class DNSSensor:
     """Spouští UDP+TCP server. ``listen = "auto"`` znamená IP adresu tohoto počítače v místní
     síti (rozhraní s výchozí cestou). Na Linuxu tak Hlídač nekoliduje se systemd-resolved,
@@ -84,6 +156,7 @@ class DNSSensor:
     def __init__(self, cfg: Config, recorder: Recorder):
         self.cfg = cfg
         self.resolver = ForwardingResolver(cfg.dns_upstream, cfg.dns_timeout, recorder)
+        self.limits = _Limits()
         self.servers: list[DNSServer] = []
         self.error: str | None = None
         self.address: str | None = None
@@ -140,7 +213,12 @@ class DNSSensor:
         logger = _QuietLogger()
         try:
             for tcp in (False, True):
-                srv = DNSServer(self.resolver, address=addr, port=self.cfg.dns_port, tcp=tcp, logger=logger)
+                srv = DNSServer(self.resolver, address=addr, port=self.cfg.dns_port, tcp=tcp,
+                                logger=logger, handler=GuardedHandler)
+                srv.server.limits = self.limits
+                srv.server.daemon_threads = True
+                if tcp:   # výchozí fronta 5 spojení: při zahlcení by čekali i ostatní
+                    srv.server.socket.listen(_Limits.TCP_BACKLOG)
                 srv.start_thread()
                 self.servers.append(srv)
             self.address = addr
