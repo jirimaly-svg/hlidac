@@ -9,12 +9,13 @@ from __future__ import annotations
 import errno
 import logging
 import socket
+import struct
 import sys
 import threading
 import time
 from collections import defaultdict
 
-from dnslib import DNSRecord, QTYPE, RCODE
+from dnslib import DNSError, DNSRecord, QTYPE, RCODE
 from dnslib.server import BaseResolver, DNSHandler, DNSLogger, DNSServer
 
 from . import netutil
@@ -36,6 +37,17 @@ class ForwardingResolver(BaseResolver):
         return split_upstream(addr)
 
     def resolve(self, request: DNSRecord, handler: DNSHandler) -> DNSRecord:
+        try:
+            return self._resolve(request, handler)
+        except Exception:
+            # Cokoli nečekaného: klient musí dostat odpověď hned, ne čekat na timeout.
+            log.exception("DNS dotaz se nepodařilo zpracovat")
+            self.errors += 1
+            reply = request.reply()
+            reply.header.rcode = RCODE.SERVFAIL
+            return reply
+
+    def _resolve(self, request: DNSRecord, handler: DNSHandler) -> DNSRecord:
         client_ip = handler.client_address[0]
         if client_ip.startswith("::ffff:"):
             client_ip = client_ip[7:]
@@ -55,6 +67,13 @@ class ForwardingResolver(BaseResolver):
             reply.header.rcode = RCODE.SERVFAIL
         latency = int((time.perf_counter() - t0) * 1000)
 
+        try:
+            self._record(request, reply, client_ip, latency)
+        except Exception:
+            log.exception("Zápis DNS dotazu selhal (odpověď se posílá i tak)")
+        return reply
+
+    def _record(self, request, reply, client_ip: str, latency: int) -> None:
         for q in request.questions:
             self.recorder.submit(QueryEvent(
                 ts=int(time.time()),
@@ -64,7 +83,6 @@ class ForwardingResolver(BaseResolver):
                 rcode=RCODE.get(reply.header.rcode, str(reply.header.rcode)),
                 latency_ms=latency,
             ))
-        return reply
 
 
 class _QuietLogger(DNSLogger):
@@ -80,69 +98,105 @@ class _Limits:
 
     Dřív každé TCP spojení drželo vlákno a soket navždy: jedno zařízení v LAN s ~1000
     nečinnými spojeními vyčerpalo deskriptory a všichni dostávali SERVFAIL. Teď:
-      - TCP spojení bez dat se po TCP_IDLE s zavře,
+      - TCP dotaz musí dorazit celý do TCP_IDLE s (celkový termín, ne na jeden recv -
+        jinak by šlo posílat po bajtu a slot držet hodiny),
       - TCP má vlastní strop (celkem i na jednu IP) - zahlcení TCP nesebere místo UDP,
-      - UDP má strop souběžných dotazů (při mrtvém upstreamu každý drží vlákno pár sekund);
-        dotaz nad strop se zahodí a klient ho za chvíli zopakuje.
+      - UDP má strop souběžných dotazů celkem i na jednu IP (při pomalém upstreamu každý
+        drží vlákno pár sekund); dotaz nad strop se zahodí a klient ho za chvíli zopakuje.
     """
     TCP_IDLE = 5.0
     TCP_MAX = 64
     TCP_PER_CLIENT = 16
-    UDP_MAX = 256
     TCP_BACKLOG = 128
+    UDP_MAX = 256
+    UDP_PER_CLIENT = 64
+    LOG_EVERY = 60.0
 
     def __init__(self):
-        self.udp = threading.BoundedSemaphore(self.UDP_MAX)
-        self.tcp = threading.BoundedSemaphore(self.TCP_MAX)
         self._lock = threading.Lock()
-        self.tcp_by_client: dict[str, int] = defaultdict(int)
+        self.max = {"tcp": self.TCP_MAX, "udp": self.UDP_MAX}
+        self.per_client = {"tcp": self.TCP_PER_CLIENT, "udp": self.UDP_PER_CLIENT}
+        self.active = {"tcp": 0, "udp": 0}
+        self.by_client: dict[str, dict[str, int]] = {"tcp": defaultdict(int), "udp": defaultdict(int)}
         self.rejected = 0
+        self._last_log = 0.0
+        self._since_log = 0
 
-    def take_tcp(self, ip: str) -> bool:
-        with self._lock:
-            if self.tcp_by_client[ip] >= self.TCP_PER_CLIENT:
-                self.rejected += 1
-                return False
-            if not self.tcp.acquire(blocking=False):
-                self.rejected += 1
-                return False
-            self.tcp_by_client[ip] += 1
-            return True
+    @property
+    def tcp_by_client(self) -> dict[str, int]:
+        return self.by_client["tcp"]
 
-    def release_tcp(self, ip: str) -> None:
+    def take(self, kind: str, ip: str) -> bool:
         with self._lock:
-            self.tcp_by_client[ip] -= 1
-            if self.tcp_by_client[ip] <= 0:
-                del self.tcp_by_client[ip]
-            self.tcp.release()
+            if self.active[kind] < self.max[kind] and self.by_client[kind][ip] < self.per_client[kind]:
+                self.active[kind] += 1
+                self.by_client[kind][ip] += 1
+                return True
+            if not self.by_client[kind][ip]:
+                del self.by_client[kind][ip]
+            self.rejected += 1
+            self._since_log += 1
+            now = time.monotonic()
+            if now - self._last_log >= self.LOG_EVERY:
+                log.warning("DNS je přetížené: odmítnuto %d dotazů/spojení (naposledy %s od %s). "
+                            "Ostatní zařízení dál dostávají odpovědi.", self._since_log, kind.upper(), ip)
+                self._last_log, self._since_log = now, 0
+            return False
+
+    def release(self, kind: str, ip: str) -> None:
+        with self._lock:
+            self.active[kind] -= 1
+            self.by_client[kind][ip] -= 1
+            if self.by_client[kind][ip] <= 0:
+                del self.by_client[kind][ip]
 
 
 class GuardedHandler(DNSHandler):
-    """DNSHandler z dnslib s timeoutem a stropem souběhu (viz _Limits)."""
+    """DNSHandler z dnslib s termínem pro TCP a stropem souběhu (viz _Limits)."""
 
     def handle(self):
         limits: _Limits = self.server.limits
         ip = self.client_address[0]
-        if self.server.socket_type == socket.SOCK_STREAM:
-            if not limits.take_tcp(ip):
-                return                                  # spojení se hned zavře
-            try:
-                self.request.settimeout(limits.TCP_IDLE)
+        kind = "tcp" if self.server.socket_type == socket.SOCK_STREAM else "udp"
+        if not limits.take(kind, ip):
+            return                                      # UDP: zahodit, TCP: spojení se hned zavře
+        try:
+            if kind == "tcp":
+                self._handle_tcp(limits)
+            else:
                 super().handle()
-            except (OSError, socket.timeout):
-                pass                                    # nečinné / přerušené spojení
-            finally:
-                limits.release_tcp(ip)
-        else:
-            if not limits.udp.acquire(blocking=False):
-                limits.rejected += 1
+        except (OSError, socket.timeout, DNSError):
+            pass                                        # nečinné / přerušené spojení, vadný paket
+        finally:
+            limits.release(kind, ip)
+
+    def _handle_tcp(self, limits: "_Limits") -> None:
+        self.protocol = "tcp"
+        deadline = time.monotonic() + limits.TCP_IDLE
+
+        def recv() -> bytes:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise socket.timeout("TCP dotaz nedorazil včas")
+            self.request.settimeout(left)
+            return self.request.recv(8192)
+
+        data = b""
+        while len(data) < 2:
+            chunk = recv()
+            if not chunk:
                 return
-            try:
-                super().handle()
-            except OSError:
-                pass
-            finally:
-                limits.udp.release()
+            data += chunk
+        length = struct.unpack("!H", data[:2])[0]
+        while len(data) - 2 < length:
+            chunk = recv()
+            if not chunk:
+                return
+            data += chunk
+        # termín platí jen pro čtení dotazu - dotaz na upstream má vlastní timeout
+        rdata = self.get_reply(data[2:2 + length])
+        self.request.settimeout(limits.TCP_IDLE)
+        self.request.sendall(struct.pack("!H", len(rdata)) + rdata)
 
 
 class DNSSensor:

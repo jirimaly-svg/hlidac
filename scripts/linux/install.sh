@@ -10,7 +10,7 @@
 #   - doinstaluje přes apt python3-venv, iproute2, iputils-ping (jen chybějící balíky),
 #   - vytvoří systémového uživatele "hlidac" (služba neběží pod rootem),
 #   - aplikaci nainstaluje do /opt/hlidac (vlastní Python venv), data do /var/lib/hlidac,
-#   - vytvoří a spustí službu systemd "hlidac" (start po zapnutí PC, restart po pádu),
+#   - vytvoří a spustí službu systemd "hlidac" (start po zapnutí PC, restart vždy, když skončí),
 #   - DNS senzor poslouchá jen na IP adrese PC v místní síti (listen = "auto"), takže
 #     nekoliduje se systemd-resolved (127.0.0.53:53) a internet tohoto PC zůstane beze změny,
 #   - systemd-resolved dostane záložní DNS = router (/etc/systemd/resolved.conf.d/hlidac.conf),

@@ -17,12 +17,22 @@ from hlidac.config import Config
 from hlidac.dns_sensor import DNSSensor, _Limits
 
 
-def free_port(kind=socket.SOCK_DGRAM) -> int:
-    s = socket.socket(socket.AF_INET, kind)
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+def free_port(kind=None) -> int:
+    """Port volný pro UDP i TCP (DNS senzor otevírá oba)."""
+    for _ in range(50):
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.bind(("127.0.0.1", 0))
+        p = u.getsockname()[1]
+        t = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            t.bind(("127.0.0.1", p))
+            return p
+        except OSError:
+            continue
+        finally:
+            u.close()
+            t.close()
+    raise RuntimeError("žádný volný port")
 
 
 class FakeUpstream(BaseResolver):
@@ -124,7 +134,7 @@ def test_tcp_query_still_works(sensor):
 def test_udp_overload_is_bounded(sensor, upstream, monkeypatch):
     """Upstream visí: souběžných UDP dotazů je nejvýš UDP_MAX, zbytek se zahodí (klient zopakuje)."""
     upstream[1].delay = 1.0
-    monkeypatch.setattr(sensor.limits, "udp", threading.BoundedSemaphore(3))
+    sensor.limits.max["udp"] = 3
     results = []
     th = [threading.Thread(target=lambda i=i: results.append(udp_ok(sensor.cfg.dns_port, f"d{i}.cz", 3)))
           for i in range(10)]
@@ -174,3 +184,103 @@ def test_fd_exhaustion_attack_from_review(upstream, tmp_path):
         for s in socks:
             s.close()
         p.kill()
+
+
+def test_slow_drip_connection_is_closed(sensor):
+    """Délka 65535 a pak bajt každé 2 s: dřív platil timeout na jeden recv a slot se držel hodiny."""
+    s = socket.create_connection(("127.0.0.1", sensor.cfg.dns_port), timeout=20)
+    s.sendall(b"\xff\xff")
+    t0 = time.time()
+    closed = False
+    while time.time() - t0 < _Limits.TCP_IDLE + 6:
+        try:
+            s.sendall(b"\x00")
+        except OSError:
+            closed = True
+            break
+        s.settimeout(2)
+        try:
+            if s.recv(10) == b"":
+                closed = True
+                break
+        except socket.timeout:
+            pass
+    s.close()
+    assert closed and time.time() - t0 < _Limits.TCP_IDLE + 4
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="adresy 127.0.0.x jen na Linuxu")
+def test_slow_clients_from_several_ips_leave_tcp_for_others(sensor):
+    socks = []
+    for i in range(2, 6):
+        for _ in range(_Limits.TCP_PER_CLIENT):
+            c = socket.socket()
+            c.bind((f"127.0.0.{i}", 0))
+            c.settimeout(2)
+            try:
+                c.connect(("127.0.0.1", sensor.cfg.dns_port))
+                c.sendall(b"\xff\xff")
+                socks.append(c)
+            except OSError:
+                c.close()
+    try:
+        end = time.time() + _Limits.TCP_IDLE + 5
+        while time.time() < end and not tcp_ok(sensor.cfg.dns_port):
+            time.sleep(0.5)
+        assert tcp_ok(sensor.cfg.dns_port)
+    finally:
+        for c in socks:
+            c.close()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="adresy 127.0.0.x jen na Linuxu")
+def test_one_device_cannot_take_all_udp(sensor, upstream):
+    upstream[1].delay = 1.0
+    sensor.limits.per_client["udp"] = 4
+    port = sensor.cfg.dns_port
+    flood = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    flood.bind(("127.0.0.2", 0))
+    for i in range(50):
+        flood.sendto(DNSRecord.question(f"f{i}.cz").pack(), ("127.0.0.1", port))
+    time.sleep(0.2)
+    other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    other.bind(("127.0.0.3", 0))
+    other.settimeout(4)
+    other.sendto(DNSRecord.question("www.seznam.cz").pack(), ("127.0.0.1", port))
+    r = DNSRecord.parse(other.recv(4096))
+    assert str(r.a.rdata) == "203.0.113.7"
+    assert sensor.limits.rejected >= 40
+    flood.close()
+    other.close()
+
+
+def test_resolver_exception_still_answers(sensor, monkeypatch):
+    """Chyba mimo přeposílání (zápis dotazu): klient dostane odpověď hned, ne timeout."""
+    def boom(ev):
+        raise RuntimeError("fronta rozbitá")
+    monkeypatch.setattr(sensor.resolver.recorder, "submit", boom)
+    assert udp_ok(sensor.cfg.dns_port, timeout=1)        # dotaz se přeposlal, zápis selhal
+    monkeypatch.setattr(sensor.resolver, "_resolve", lambda req, h: (_ for _ in ()).throw(ValueError("x")))
+    r = DNSRecord.parse(DNSRecord.question("a.cz").send("127.0.0.1", sensor.cfg.dns_port, timeout=1))
+    assert r.header.rcode == 2                           # SERVFAIL, ale hned
+
+
+def test_counters_return_to_zero(sensor):
+    socks = idle_tcp(sensor.cfg.dns_port, 40)
+    assert udp_ok(sensor.cfg.dns_port)
+    for s in socks:
+        s.close()
+    end = time.time() + _Limits.TCP_IDLE + 3
+    while time.time() < end and sensor.limits.active["tcp"]:
+        time.sleep(0.2)
+    assert sensor.limits.active == {"tcp": 0, "udp": 0}
+    assert not sensor.limits.by_client["tcp"] and not sensor.limits.by_client["udp"]
+
+
+def test_systemd_unit_restart_settings():
+    from pathlib import Path
+    text = Path(__file__).resolve().parents[1].joinpath("scripts/linux/install.sh").read_text(encoding="utf-8")
+    unit = text[text.index("[Unit]"):text.index("[Install]")]
+    assert "StartLimitIntervalSec=0" in unit[:unit.index("[Service]")]
+    service = unit[unit.index("[Service]"):]
+    assert "Restart=always" in service and "LimitNOFILE=8192" in service
