@@ -9,7 +9,9 @@
 # Co skript udělá:
 #   - doinstaluje přes apt python3-venv, iproute2, iputils-ping (jen chybějící balíky),
 #   - vytvoří systémového uživatele "hlidac" (služba neběží pod rootem),
-#   - aplikaci nainstaluje do /opt/hlidac (vlastní Python venv), data do /var/lib/hlidac,
+#   - aplikaci nainstaluje do /opt/hlidac/releases/<verze> (vlastní venv), /opt/hlidac/venv ukazuje
+#     na běžící verzi; nová se před přepnutím zkusí a při selhání se vrátí předchozí,
+#     data do /var/lib/hlidac,
 #   - vytvoří a spustí službu systemd "hlidac" (start po zapnutí PC, restart po pádu),
 #   - DNS senzor poslouchá jen na IP adrese PC v místní síti (listen = "auto"), takže
 #     nekoliduje se systemd-resolved (127.0.0.53:53) a internet tohoto PC zůstane beze změny,
@@ -69,9 +71,9 @@ fi
 if [ -z "$SRC" ]; then
     command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl; }
     ok "Stahuji aktuální verzi z GitHubu…"
-    AUTH=()
-    [ -n "${HLIDAC_GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $HLIDAC_GITHUB_TOKEN")
-    curl -fsSL "${AUTH[@]}" "$SRC_URL" -o "$TMP/hlidac.tar.gz" \
+    AUTHCFG=""   # token přes stdin, ne na příkazové řádce (viditelná v `ps`)
+    [ -n "${HLIDAC_GITHUB_TOKEN:-}" ] && AUTHCFG="header = \"Authorization: Bearer $HLIDAC_GITHUB_TOKEN\""
+    printf '%s\n' "$AUTHCFG" | curl -fsSL -K - "$SRC_URL" -o "$TMP/hlidac.tar.gz" \
         || die "Stažení z GitHubu selhalo. Repozitář je soukromý: stáhni ZIP (Code → Download ZIP), rozbal ho a spusť  sudo bash scripts/linux/install.sh  z rozbalené složky."
     mkdir -p "$TMP/dl"
     tar -xzf "$TMP/hlidac.tar.gz" -C "$TMP/dl" --strip-components=1
@@ -109,31 +111,32 @@ fi
 
 # ---------------------------------------------------------------- 4) aplikace do /opt/hlidac
 step "Aplikace do $APP_DIR"
-WAS_RUNNING=0
-if [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet hlidac 2>/dev/null; then
-    WAS_RUNNING=1
-    ok "Zastavuji běžící Hlídač (aktualizace) – DNS v síti na chvíli vypadne"
-    systemctl stop hlidac
-fi
-mkdir -p "$APP_DIR"
-if [ -x "$VENV/bin/python" ] && ! "$VENV/bin/python" -c 'import sys' >/dev/null 2>&1; then
-    warn "Staré virtuální prostředí nefunguje (nový Python po aktualizaci systému?) – vytvářím znovu"
-    rm -rf "$VENV"
-fi
-[ -x "$VENV/bin/python" ] || python3 -m venv "$VENV" || die "Nejde vytvořit Python venv (chybí python3-venv?)"
+# Nová verze jde do vlastní složky VEDLE běžící (posudek K2): Hlídač i DNS běží dál po celou
+# dobu stahování a instalace. Přepne se až po zkušebním spuštění (krok 11), při selhání zpět.
+# shellcheck source=releases.sh
+. "$SRC/scripts/linux/releases.sh"
+RELEASES=$APP_DIR/releases
+mkdir -p "$APP_DIR" "$RELEASES"
+migrate_legacy_venv "$VENV" "$RELEASES"
+PREV=$(current_release "$VENV")
+NEW=$RELEASES/$(date +%Y%m%d-%H%M%S)-${HLIDAC_SHA:-mistni}
+NEW=${NEW:0:200}
+rm -rf "$NEW"
+python3 -m venv "$NEW/venv" || die "Nejde vytvořit Python venv (chybí python3-venv?)"
+NEWPY=$NEW/venv/bin/python
 # build v dočasné kopii, ať v adresáři se staženým repem nevznikají soubory roota
 mkdir -p "$TMP/build"
 cp -a "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/hlidac" "$TMP/build/"
 [ -f "$SRC/LICENSE" ] && cp -a "$SRC/LICENSE" "$TMP/build/"
 find "$TMP/build" -name '__pycache__' -prune -exec rm -rf {} +
-PIP=("$VENV/bin/python" -m pip --disable-pip-version-check --no-input --quiet)
-ok "Instaluji závislosti (poprvé stahuje cca 30 MB, chvíli to trvá)…"
-"${PIP[@]}" install --upgrade "$TMP/build" || die "pip install selhal – je PC připojené k internetu?"
-"${PIP[@]}" install --force-reinstall --no-deps "$TMP/build" || die "pip install Hlídače selhal"
+PIP=("$NEWPY" -m pip --disable-pip-version-check --no-input --quiet)
+ok "Instaluji závislosti (stahuje cca 30 MB, chvíli to trvá – Hlídač zatím běží dál)…"
+"${PIP[@]}" install "$TMP/build" || { rm -rf "$NEW"; die "pip install selhal – je PC připojené k internetu? Hlídač běží dál ve staré verzi."; }
 install -m 0755 "$SRC/scripts/linux/uninstall.sh" "$APP_DIR/uninstall.sh"
 install -m 0755 "$SRC/scripts/linux/update.sh" "$APP_DIR/update.sh"
-VERSION=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())')
-ok "Hlídač $VERSION nainstalován ($VENV)"
+install -m 0644 "$SRC/scripts/linux/releases.sh" "$APP_DIR/releases.sh"
+VERSION=$("$NEWPY" -c 'import hlidac; print(hlidac.version_label())')
+ok "Hlídač $VERSION připraven v $NEW (zatím neběží)"
 
 # ---------------------------------------------------------------- 5) síť (IP, brána, rozsah)
 DEF_IF=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
@@ -150,7 +153,7 @@ step "Data v $DATA_DIR"
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR"
 TOML=$DATA_DIR/hlidac.toml
 if [ ! -f "$TOML" ]; then
-    "$VENV/bin/python" - "$TOML" "$UPSTREAM" <<'PY'
+    "$NEWPY" - "$TOML" "$UPSTREAM" <<'PY'
 import sys
 from hlidac.config import DEFAULT_TOML as t
 path, upstream = sys.argv[1], sys.argv[2]
@@ -173,8 +176,10 @@ else
     ok "Konfigurace zůstává: $TOML"
 fi
 # load_config může zapsat pojistku hlidac.toml.posledni-funkcni - proto před chown
-read -r WEB_PORT DNS_PORT < <(HLIDAC_HOME=$DATA_DIR "$VENV/bin/python" -c \
-    'from hlidac.config import load_config as l; c = l(); print(c.web_port, c.dns_port)')
+read -r WEB_PORT DNS_PORT DNS_LISTEN CFG_UPSTREAM < <(HLIDAC_HOME=$DATA_DIR "$NEWPY" -c \
+    'from hlidac.config import load_config as l, split_upstream as s; c = l(); u = c.dns_upstream[0]; print(c.web_port, c.dns_port, c.dns_listen, u)')
+# adresa pro kontrolu skutečného DNS po přepnutí verze
+case "$DNS_LISTEN" in auto|0.0.0.0|::) DNS_CHECK_ADDR=$LAN_IP ;; *) DNS_CHECK_ADDR=$DNS_LISTEN ;; esac
 chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
 chmod 0700 "$DATA_DIR"
 find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
@@ -337,29 +342,44 @@ if command -v ss >/dev/null && [ -n "$LAN_IP" ]; then
     [ -n "$BUSY" ] && warn "Port $DNS_PORT už drží jiný program ($BUSY) – DNS senzor se nespustí. Zjistíš: sudo ss -lunp 'sport = :$DNS_PORT'"
 fi
 SVC_OK=0
+
+ok "Zkušební spuštění nové verze (jiné porty, bez dat – doma se nic nemění)…"
+if ! smoke_test "$NEW/venv" "$SVC_USER" "${CFG_UPSTREAM:-$UPSTREAM}"; then
+    rm -rf "$NEW"
+    [ -n "$PREV" ] || die "Nová instalace se nespustila (viz výpis výše)."
+    printf '\n%sCHYBA: Nová verze se při zkoušce nespustila – NIC SE NEZMĚNILO, Hlídač běží dál ve staré verzi.%s\n' "$R$B" "$N" >&2
+    exit 3
+fi
+ok "Zkouška prošla, přepínám na novou verzi"
+switch_to "$VENV" "$NEW/venv" || die "Přepnutí na novou verzi selhalo"
 if [ "$HAVE_SYSTEMD" = 1 ]; then
     systemctl daemon-reload
     systemctl enable hlidac >/dev/null 2>&1
     systemctl enable --now hlidac-update.path >/dev/null 2>&1 || warn "Nepodařilo se zapnout hlidac-update.path (aktualizace z webu)"
     systemctl restart hlidac
-    for _ in $(seq 1 30); do
-        rc=0
-        python3 - "$WEB_PORT" <<'PY' 2>/dev/null || rc=$?
-import sys, urllib.error, urllib.request
-try:
-    urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/login", timeout=2)
-except urllib.error.HTTPError as e:
-    # 503 se značkou Hlídače = nouzový režim: DNS běží, databáze nejde otevřít
-    sys.exit(2 if e.code == 503 and e.headers.get("X-Hlidac") == "1" else 1)
-PY
-        if [ "$rc" = 0 ]; then SVC_OK=1; break; fi
-        if [ "$rc" = 2 ]; then SVC_OK=2; break; fi
-        systemctl is-active --quiet hlidac || break
-        sleep 1
-    done
-    if [ "$SVC_OK" = 1 ]; then
-        ok "Služba hlidac běží a spouští se sama po zapnutí PC"
-    elif [ "$SVC_OK" = 2 ]; then
+    rc=0
+    probe "$NEW/venv" "$DNS_CHECK_ADDR" "$DNS_PORT" "$WEB_PORT" 60 || rc=$?
+    if [ "$rc" = 0 ]; then
+        SVC_OK=1
+        ok "Služba hlidac běží (DNS i web odpovídají) a spouští se sama po zapnutí PC"
+        cleanup_releases "$RELEASES" 3 "$NEW" "${PREV%/venv}"
+    elif [ -n "$PREV" ] && [ -x "$PREV/bin/python" ]; then
+        if [ "$rc" = 2 ]; then
+            warn "Nová verze běží jen v NOUZOVÉM REŽIMU (databázi nejde otevřít) – vracím předchozí verzi."
+        else
+            warn "Nová verze po spuštění neodpovídá – vracím předchozí verzi."
+        fi
+        journalctl -u hlidac -n 30 --no-pager || true
+        switch_to "$VENV" "$PREV"
+        systemctl restart hlidac
+        if probe "$PREV" "$DNS_CHECK_ADDR" "$DNS_PORT" "$WEB_PORT" 60; then
+
+            printf '\n%sCHYBA: Nová verze nefungovala, Hlídač se VRÁTIL na předchozí verzi a běží.%s\n' "$R$B" "$N" >&2
+            exit 3
+        fi
+        die "Nová verze nefungovala a ani předchozí se nerozběhla. Stav: systemctl status hlidac"
+    elif [ "$rc" = 2 ]; then
+        SVC_OK=2
         warn "Hlídač běží v NOUZOVÉM REŽIMU: DNS (internet doma) funguje, ale databáze nejde otevřít."
         journalctl -u hlidac -n 30 --no-pager || true
     else
@@ -370,7 +390,7 @@ PY
 else
     warn "systemd tu neběží (kontejner?) – službu nespouštím. Ručně: sudo -u $SVC_USER HLIDAC_HOME=$DATA_DIR $VENV/bin/python -m hlidac"
 fi
-[ "$WAS_RUNNING" = 1 ] && [ "$SVC_OK" = 1 ] && ok "Aktualizace hotová, DNS zase běží"
+[ -n "$PREV" ] && [ "$SVC_OK" = 1 ] && ok "Aktualizace hotová. DNS v síti vypadlo jen na pár sekund při přepnutí."
 
 # ---------------------------------------------------------------- 12) shrnutí
 SHOW_IP=${LAN_IP:-"(nezjištěno – příkaz: ip -4 addr)"}
