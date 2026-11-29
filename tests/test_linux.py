@@ -109,7 +109,7 @@ def test_dns_auto_waits_for_network_and_follows_ip_change(tmp_path, monkeypatch)
         def submit(self, ev):
             pass
     ip = {"v": "127.0.0.1"}
-    monkeypatch.setattr(dns_sensor.netutil, "local_ip", lambda: ip["v"])
+    monkeypatch.setattr(dns_sensor.netutil, "local_ip", lambda *a: ip["v"])
     sensor = dns_sensor.DNSSensor(cfg, Rec())
     sensor.WATCH_SECONDS = 3600  # check() voláme ručně
     try:

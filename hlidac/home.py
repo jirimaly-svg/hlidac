@@ -104,6 +104,15 @@ def build(conn, svc, now: int | None = None) -> dict:
                        "text": (svc.dns.error or "Zařízení v síti se nedostanou na internet přes Hlídač.")[:300],
                        "actions": [{"label": "Nastavení", "href": "/settings"}]})
 
+    # --- VPN: DNS zůstalo v LAN, ale VPN s „kill switch“ může místní síť blokovat
+    from . import netutil
+    if netutil.vpn_active and svc.dns.running:
+        issues.append({"key": "vpn", "level": "warn", "icon": "shield", "title": "Na tomto počítači je zapnutá VPN",
+                       "text": f"DNS pro domácnost běží dál na {svc.dns.address or 'adrese v místní síti'}. "
+                               "Pokud VPN blokuje místní síť (kill switch), zařízení doma nemají internet – "
+                               "zapni ve VPN povolení místní sítě (LAN).",
+                       "actions": []})
+
     # --- neznámá zařízení (podrobnosti v PR „Známá zařízení“)
     unknown = conn.execute(
         "SELECT d.*, (SELECT rc.conn FROM router_clients rc WHERE rc.device_id=d.id "
