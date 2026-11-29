@@ -46,7 +46,11 @@ COMMITTED=0    # 1 = nová verze prošla kontrolou (nebo není kam se vracet)
 on_exit() {
     # Skript skončil po přepnutí, ale před úspěšnou kontrolou (chyba příkazu, Ctrl+C, SIGTERM
     # od systemd): nová verze není ověřená -> vrátit předchozí. Platí pro jakýkoli konec.
-    if [ "$SWITCHED" = 1 ] && [ "$COMMITTED" = 0 ]; then rollback_now || true; fi
+    if [ "$SWITCHED" = 1 ] && [ "$COMMITTED" = 0 ]; then
+        rollback_now || true
+    elif [ "$COMMITTED" = 0 ] && declare -F restore_managed >/dev/null; then
+        restore_managed || true   # skončilo před přepnutím: stará verze běží - i se starými skripty
+    fi
     rm -rf "$TMP"
 }
 trap on_exit EXIT
@@ -186,11 +190,16 @@ UPSTREAM=${GATEWAY:-192.168.1.1}
 step "Data v $DATA_DIR"
 [ -L "$DATA_DIR" ] && die "$DATA_DIR je symbolický odkaz – to instalace nepovoluje (bezpečnost)."
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR"
+chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"     # -P (výchozí): symlinky nenásleduje
+chmod 0700 "$DATA_DIR"
+# Vše uvnitř datového adresáře (patří službě) dělá uživatel služby, ne root: root by mohl přes
+# symlink, který kompromitovaná služba podstrčí mezi kontrolou a zápisem, přepsat cizí soubor
+# (posudek S1). Python s -I a z / (ne z rozbaleného ZIPu v aktuální složce).
+as_svc() { (cd / && runuser -u "$SVC_USER" -- "$@"); }
 TOML=$DATA_DIR/hlidac.toml
-[ -L "$TOML" ] && die "$TOML je symbolický odkaz – to instalace nepovoluje (bezpečnost)."
-if [ ! -f "$TOML" ]; then
-    "$NEWPY" - "$TOML" "$UPSTREAM" <<'PY'
-import sys
+if [ ! -e "$TOML" ]; then
+    as_svc "$NEWPY" -I - "$TOML" "$UPSTREAM" <<'PY' || die "Nejde vytvořit konfiguraci $TOML"
+import os, sys
 from hlidac.config import DEFAULT_TOML as t
 path, upstream = sys.argv[1], sys.argv[2]
 for old, new in (('listen = "0.0.0.0"', 'listen = "auto"'),
@@ -201,23 +210,24 @@ for old, new in (('listen = "0.0.0.0"', 'listen = "auto"'),
 t = t.replace("# 127.0.0.1 = GUI jen z tohoto počítače.",
               "# Linux: 0.0.0.0 = GUI i z ostatních zařízení v síti (firewall ho pouští jen z místní sítě).\n"
               "# 127.0.0.1 = GUI jen z tohoto počítače.")
-open(path, "w", encoding="utf-8").write(t)
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)   # nikdy přes existující odkaz
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    f.write(t)
 PY
     ok "Vytvořena konfigurace $TOML (DNS na IP v místní síti, upstream $UPSTREAM, web z celé sítě)"
 else
     if grep -Eq '^[[:space:]]*listen[[:space:]]*=[[:space:]]*"0\.0\.0\.0"' "$TOML"; then
-        sed -i -E 's/^([[:space:]]*listen[[:space:]]*=[[:space:]]*)"0\.0\.0\.0"/\1"auto"/' "$TOML"
+        as_svc sed -i -E 's/^([[:space:]]*listen[[:space:]]*=[[:space:]]*)"0\.0\.0\.0"/\1"auto"/' "$TOML"
         ok "V konfiguraci změněno listen = \"0.0.0.0\" na \"auto\" (kvůli systemd-resolved)"
     fi
     ok "Konfigurace zůstává: $TOML"
 fi
-chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
-chmod 0700 "$DATA_DIR"
-find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
+as_svc find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
 # load_config zapisuje do datového adresáře (pojistka hlidac.toml.posledni-funkcni): běží proto jako
 # uživatel služby, ne root - root by v adresáři, který patří službě, mohl přes podstrčený symlink
 # přepsat cizí soubor (posudek S1).
-read -r WEB_PORT DNS_PORT CFG_UPSTREAM WEB_CHECK_HOST DNS_CHECK_ADDR DNS_WAIT < <(runuser -u "$SVC_USER" -- env HLIDAC_HOME="$DATA_DIR" "$NEWPY" - <<'PY'
+CFG_LINE=$(as_svc env HLIDAC_HOME="$DATA_DIR" "$NEWPY" -I - <<'PY'
+
 from hlidac import netutil
 from hlidac.config import load_config
 c = load_config()
@@ -227,7 +237,9 @@ dns = (netutil.local_ip() or "-") if c.dns_listen in ("auto", "0.0.0.0", "::") e
 wait = int(len(c.dns_upstream) * c.dns_timeout + 3)
 print(c.web_port, c.dns_port, c.dns_upstream[0], web, dns, wait)
 PY
-)
+) || die "Konfiguraci Hlídače nejde načíst – Hlídač běží dál ve staré verzi."
+read -r WEB_PORT DNS_PORT CFG_UPSTREAM WEB_CHECK_HOST DNS_CHECK_ADDR DNS_WAIT <<< "$CFG_LINE"
+[ -n "$DNS_WAIT" ] || die "Konfiguraci Hlídače nejde načíst – Hlídač běží dál ve staré verzi."
 [ "$DNS_CHECK_ADDR" = "-" ] && DNS_CHECK_ADDR=""
 ok "Web na portu $WEB_PORT, DNS na portu $DNS_PORT"
 
@@ -323,7 +335,7 @@ ok "Služba: $UNIT_FILE"
 # Adresář patří službě: kdyby ho (po napadení služby) nahradila symlinkem, install -d jako root
 # by odkaz následoval a předal službě cizí adresář (posudek S1). Symlink proto smazat.
 [ -L "$DATA_DIR/aktualizace" ] && rm -f "$DATA_DIR/aktualizace"
-install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR/aktualizace"
+as_svc mkdir -p -m 0700 "$DATA_DIR/aktualizace"   # jako služba: symlink by jí nic nedal
 install -d -m 0755 /var/lib/hlidac-update
 cat > "$UPDATE_UNIT" <<UNIT
 # Vytvořeno instalačním skriptem Hlídače – aktualizace spuštěná z webu (Nastavení → Aktualizace).

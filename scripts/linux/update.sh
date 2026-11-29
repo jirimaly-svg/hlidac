@@ -42,7 +42,8 @@ echo "Aktualizace Hlídače $(date '+%d.%m.%Y %H:%M:%S')"
 
 # Token a commit, který web ukázal jako „nová verze“ (update_latest) - instaluje se přesně ten,
 # ne co je v main zrovna teď (posudek S12). Obojí se ověří, než se použije.
-read -r TOKEN SHA < <("$VENV/bin/python" - "$DATA_DIR/hlidac.db" <<'PY' 2>/dev/null
+# databázi (patří službě, i s -wal/-shm) čte uživatel služby, ne root (posudek S1)
+read -r TOKEN SHA < <(cd / && runuser -u hlidac -- "$VENV/bin/python" -I - "$DATA_DIR/hlidac.db" <<'PY' 2>/dev/null
 import json, re, sqlite3, sys
 tok = sha = "-"
 try:
