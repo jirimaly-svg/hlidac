@@ -126,6 +126,14 @@ CREATE TABLE IF NOT EXISTS lte_measurements (
     place         TEXT                       -- označení místa z lte_monitor.py
 );
 
+CREATE TABLE IF NOT EXISTS lte_cells (         -- buňka LTE podle routeru; nový řádek při každém přepnutí
+    id       INTEGER PRIMARY KEY,
+    first_ts INTEGER NOT NULL,                 -- poprvé viděna (unix)
+    last_ts  INTEGER NOT NULL,                 -- naposledy viděna
+    key      TEXT NOT NULL,                    -- identita buňky (pásmo, kanál, PCI, Cell ID – co router vydá)
+    info     TEXT NOT NULL                     -- JSON s údaji o buňce
+);
+
 CREATE TABLE IF NOT EXISTS router_clients (   -- kdo je podle routeru připojený
     mac              TEXT PRIMARY KEY,
     device_id        INTEGER REFERENCES devices(id) ON DELETE SET NULL,

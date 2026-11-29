@@ -282,3 +282,21 @@ def lte_outages(conn, hours: int = 24 * 30, gap: int = 180, limit: int = 50) -> 
 def lte_recent(conn, limit: int = 60) -> list[dict]:
     return [dict(r) for r in conn.execute(
         "SELECT * FROM lte_measurements ORDER BY ts DESC LIMIT ?", (limit,))]
+
+
+def lte_cells(conn, hours: int = 24 * 7, limit: int = 30) -> list[dict]:
+    """Buňky LTE v období (nejnovější první): od kdy do kdy na nich router byl."""
+    import json
+    since = now() - hours * 3600
+    rows = conn.execute("SELECT first_ts, last_ts, key, info FROM lte_cells WHERE last_ts>=? "
+                        "ORDER BY first_ts DESC LIMIT ?", (since, limit)).fetchall()
+    out = []
+    for r in rows:
+        try:
+            info = json.loads(r["info"])
+        except ValueError:
+            info = {}
+        out.append({"first_ts": r["first_ts"], "last_ts": r["last_ts"], "key": r["key"], "info": info})
+    for i, c in enumerate(out):  # přepnutí = jiná buňka než v předchozím (starším) řádku; stejná = po mezeře v měření
+        c["switch"] = i + 1 < len(out) and out[i + 1]["key"] != c["key"]
+    return out

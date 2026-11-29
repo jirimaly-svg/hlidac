@@ -218,6 +218,8 @@ Stránka **Připojení** měří každou minutu kvalitu internetu:
 
 - **signál z routeru TP-Link** (RSRP, RSRQ, SNR) přes knihovnu `tplinkrouterc6u`; potřebuje heslo
   do administrace routeru (uloží se jen do lokální databáze),
+- **buňku operátora** (pásmo, kanál, PCI nebo Cell ID – co router vydá) a každé přepnutí na jinou buňku;
+  když router tyhle údaje nevydává, stránka ukáže, která pole vydává, a zkusí to znovu za den,
 - **odezvu, ztrátu paketů a kolísání (jitter)** na 1.1.1.1,
 - **odezvu routeru**: když je vysoká, je problém ve Wi-Fi k počítači, ne v LTE,
 - **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 30 min ≈ 480 MB/den).

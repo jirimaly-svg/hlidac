@@ -221,3 +221,158 @@ def test_connection_page_router_error_banner(svc):
     assert r.status_code == 200
     assert "Připojení k internetu je v pořádku" in r.text and "(chyba 500)" in r.text
     assert '<div class="alert-banner"><strong>Poslední měření' not in r.text
+
+
+NET_STATUS = {"smsUnreadCount": "2", "ussdStatus": "0", "sigLevel": "3", "rfInfoRsrp": "-92",
+              "rfInfoRsrq": "-11", "rfInfoSnr": "54", "rfInfoBand": "20", "rfInfoChannel": "6300",
+              "rfInfoPci": "211", "rfInfoDlBandwidth": "10", "imsi": "230031234567890"}
+
+
+def test_cell_fields_pick_identity_and_hide_sim():
+    info, names = lte.cell_fields(NET_STATUS)
+    assert info == {"rfInfoBand": "20", "rfInfoChannel": "6300", "rfInfoPci": "211", "rfInfoDlBandwidth": "10"}
+    assert "imsi" in names and "230031234567890" not in str(info)    # citlivé pole jen jménem, bez hodnoty
+    key = lte.cell_key(info)
+    assert key == "rfInfoBand=20|rfInfoChannel=6300|rfInfoPci=211"    # šířka pásma do identity nepatří
+    assert lte.cell_key({}) == ""
+
+
+def test_record_cell_only_on_change(svc):
+    a = {"info": {"rfInfoPci": "211"}, "key": "rfInfoPci=211"}
+    b = {"info": {"rfInfoPci": "99"}, "key": "rfInfoPci=99"}
+    with svc.db.session() as conn:
+        assert lte.record_cell(conn, 1000, a) is False                # první záznam není přepnutí
+        assert lte.record_cell(conn, 1060, a) is False
+        assert lte.record_cell(conn, 1120, b) is True
+        assert lte.record_cell(conn, 1180, {"info": {}, "key": ""}) is False
+        rows = conn.execute("SELECT first_ts, last_ts, key FROM lte_cells ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [(1000, 1060, "rfInfoPci=211"), (1120, 1120, "rfInfoPci=99")]
+
+
+def test_read_cell_uses_logged_in_client():
+    class Client:
+        ActItem = type("A", (), {"GET": 1, "__init__": lambda s, t, oid, stack=None, attrs=None:
+                                 s.__dict__.update(t=t, oid=oid, attrs=attrs)})
+        calls = []
+
+        def req_act(self, acts):
+            self.calls.append(acts)
+            return "", dict(NET_STATUS)
+    c = Client()
+    cell = lte.read_cell(c)
+    assert cell["key"].startswith("rfInfoBand=20") and c.calls[0][0].oid == "LTE_NET_STATUS"
+    assert not c.calls[0][0].attrs                                       # celý blok, ne jen signál
+
+
+def _fake_signal(cell):
+    class Sig:
+        model = None
+
+        def __init__(self, *a, **kw):
+            self.url, self.password = "http://192.168.1.1", "heslo"
+            self.calls = []
+
+        def read(self, with_clients=False, config_state=None, with_cell=False):
+            out = {"rsrp": -92, "rsrq": -11, "snr": 5.4, "lte_total": None, "rx_speed": None, "tx_speed": None,
+                   "clients": None, "stats": None}
+            if with_cell:
+                out["cell"] = cell
+            return out
+
+        def failed(self):
+            pass
+    return Sig
+
+
+def test_measure_stores_cell_and_page(svc, monkeypatch):
+    info, names = lte.cell_fields(NET_STATUS)
+    monkeypatch.setattr(lte, "RouterSignal", _fake_signal({"info": info, "key": lte.cell_key(info), "fields": names}))
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "heslo", "http://192.168.1.1", 0
+    svc.lte.measure(st)
+    svc.lte.measure(st)
+    with svc.db.session() as conn:
+        cells = queries.lte_cells(conn)
+    assert len(cells) == 1 and cells[0]["info"]["rfInfoPci"] == "211"
+    assert '"supported": true' in svc.db.get_setting("lte_cell_probe")
+
+    from hlidac.web.app import create_app
+    client = TestClient(create_app(svc))
+    client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    client.post("/connection/settings", data={"enabled": "", "router_url": "http://192.168.1.1", "password": "heslo"})
+    r = client.get("/connection")
+    assert r.status_code == 200 and "Buňka LTE" in r.text and "rfInfoPci" in r.text
+    assert "žádné přepnutí" in r.text and "230031234567890" not in r.text
+
+
+def test_router_without_cell_data_retries_daily(svc, monkeypatch):
+    monkeypatch.setattr(lte, "RouterSignal", _fake_signal(
+        {"info": {}, "key": "", "fields": ["rfInfoRsrp", "smsUnreadCount"]}))
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "heslo", "http://192.168.1.1", 0
+    svc.lte.measure(st)
+    probe = svc.lte._cell_probe()
+    assert probe["supported"] is False and probe["fields"] == ["rfInfoRsrp", "smsUnreadCount"]
+    seen = []
+    real = lte.RouterSignal.read
+    monkeypatch.setattr(lte.RouterSignal, "read", lambda self, **kw: seen.append(kw["with_cell"]) or real(self, **kw))
+    svc.lte.measure(st)
+    assert seen == [False]                                                # další den teprve znovu
+    svc.db.set_setting("lte_cell_probe", '{"supported": false, "ts": 0}')
+    svc.lte.measure(st)
+    assert seen == [False, True]
+
+
+def test_cell_fields_exact_names_and_empty_values():
+    info, names = lte.cell_fields({"attachStatus": "1", "contactX": "5", "rfInfoTac": "0x1A2B", "rfInfoPci": "0",
+                                   "rfInfoCellId": "FFFFFFF", "rfInfoBand": "20", "simPin": "1234", "msisdn": "+420777"})
+    assert info == {"rfInfoTac": "0x1A2B", "rfInfoBand": "20"}          # attach/contact nejsou tac, 0 a FFFFFFF = chybí
+    assert "1234" not in str(info) and "+420777" not in str(info) and "simPin" in names
+    assert lte.cell_fields([{"rfInfoPci": "211"}])[0] == {"rfInfoPci": "211"}   # odpověď jako seznam
+    assert lte.cell_fields([]) == ({}, [])
+    assert lte.cell_strong(["rfInfoBand", "rfInfoChannel"]) is False and lte.cell_strong(["rfInfoPci"]) is True
+
+
+def test_record_cell_incomplete_read_and_gap(svc):
+    full = {"info": {"rfInfoBand": "20", "rfInfoPci": "211"}, "key": "rfInfoBand=20|rfInfoPci=211"}
+    part = {"info": {"rfInfoBand": "20"}, "key": "rfInfoBand=20"}
+    exp = ["rfInfoBand", "rfInfoPci"]
+    with svc.db.session() as conn:
+        lte.record_cell(conn, 1000, full, exp)
+        assert lte.record_cell(conn, 1060, part, exp) is False                  # chybí PCI: nic se nezapíše
+        assert lte.record_cell(conn, 1000 + lte.CELL_GAP + 100, full, exp) is False   # po mezeře nový řádek, ne přepnutí
+        n = conn.execute("SELECT COUNT(*) FROM lte_cells").fetchone()[0]
+        cells = queries.lte_cells(conn, 10 ** 6)
+    assert n == 2 and not any(c["switch"] for c in cells)
+
+
+def test_cell_read_error_does_not_disable_reading(svc, monkeypatch):
+    monkeypatch.setattr(lte, "RouterSignal", _fake_signal({"info": {}, "key": "", "fields": [], "error": "router neodpověděl včas"}))
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "heslo", "http://192.168.1.1", 0
+    for _ in range(lte.CELL_ERRORS - 1):
+        res = svc.lte.measure(st)
+        assert res["rsrp"] == -92 and res["error"] == ""                       # signál se uložil, žádná chyba
+    assert svc.lte._cell_probe() == {}                                         # zatím se nic neodkládá
+    svc.lte.measure(st)
+    assert svc.lte._cell_probe()["supported"] is False                         # až po opakovaných chybách
+
+
+def test_cell_page_weak_identity_banner_and_escaping(svc):
+    from hlidac.web.app import create_app
+    with svc.db.session() as conn:
+        lte.save(conn, lte.now() - 60, {"latency_ms": 40.0, "loss_pct": 0, "jitter_ms": 3.0})  # sekce je u měření
+        lte.record_cell(conn, lte.now() - 60, {"info": {"rfInfoBand": "20", "<script>x</script>": "1"},
+                                                "key": "rfInfoBand=20"})
+    svc.db.set_setting("lte_cell_probe", '{"supported": true, "id_fields": ["rfInfoBand"], "strong": false}')
+    client = TestClient(create_app(svc))
+    client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    client.post("/connection/settings", data={"enabled": "", "router_url": "http://192.168.1.1", "password": "heslo"})
+    r = client.get("/connection")
+    assert "nejde poznat" in r.text and "<script>x</script>" not in r.text and "&lt;script&gt;" in r.text
