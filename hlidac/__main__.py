@@ -77,9 +77,14 @@ class Services:
             n = self.categorizer.load_lists(conn)
         log.info("Načteno %d domén ze seznamů", n)
         if self.db.get_setting("categorizer_version") != CATEGORIZER_VERSION:
-            changed = recategorize_all(self.db, self.categorizer)
-            self.db.set_setting("categorizer_version", CATEGORIZER_VERSION)
-            log.info("Nová verze kategorizace: překategorizováno %d domén", changed)
+            try:
+                changed = recategorize_all(self.db, self.categorizer)
+            except Exception:
+                # nevadí: verze se nezapíše a přepočet se zopakuje při dalším startu
+                log.exception("Překategorizace domén selhala, zkusím to při dalším startu")
+            else:
+                self.db.set_setting("categorizer_version", CATEGORIZER_VERSION)
+                log.info("Nová verze kategorizace: překategorizováno %d domén", changed)
         if self.cfg.trial:
             trial_safety(self.db)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)

@@ -698,11 +698,12 @@ def create_app(svc) -> FastAPI:
 
     list_lock = threading.Lock()   # jen jedna aktualizace / přepnutí seznamů najednou
 
-    def _run_list_update(ids: list[int]):
-        list_job["running"] = True
-        list_job["message"] = "Stahuji seznamy…"
+    def _run_list_update(source_id: int):
         errors = []
         try:
+            with db.session() as conn:
+                ids = ([source_id] if source_id else
+                       [r[0] for r in conn.execute("SELECT id FROM list_sources WHERE enabled=1")])
             for sid in ids:
                 _, err = update_source(db, sid)
                 if err:
@@ -720,8 +721,6 @@ def create_app(svc) -> FastAPI:
             list_lock.release()
 
     def _run_list_toggle():
-        list_job["running"] = True
-        list_job["message"] = "Přepočítávám kategorie…"
         try:
             with db.session() as conn:
                 svc.categorizer.load_lists(conn)
@@ -734,22 +733,48 @@ def create_app(svc) -> FastAPI:
             list_job["running"] = False
             list_lock.release()
 
+    def _start_list_job(target, args, message) -> bool:
+        """Spustí úlohu se seznamy na pozadí, jen když žádná jiná neběží. Zámek uvolňuje
+        úloha sama; když se vlákno nepodaří spustit, uvolní se hned (jinak by zůstal navždy)."""
+        if not list_lock.acquire(blocking=False):
+            return False
+        try:
+            list_job["running"] = True
+            list_job["message"] = message
+            threading.Thread(target=target, args=args, daemon=True).start()
+        except BaseException:
+            list_job["running"] = False
+            list_lock.release()
+            raise
+        return True
+
+    def _lists_busy():
+        from urllib.parse import quote
+        return RedirectResponse("/settings?msg=" + quote("Právě běží aktualizace nebo přepočet seznamů, "
+                                                         "zkus to za chvíli.") + "#lists", status_code=303)
+
     @app.post("/settings/lists/update")
     def lists_update(source_id: int = Form(0)):
-        if list_lock.acquire(blocking=False):      # dřív kontrola a nastavení zvlášť = souběh
-            with db.session() as conn:
-                ids = ([source_id] if source_id else
-                       [r[0] for r in conn.execute("SELECT id FROM list_sources WHERE enabled=1")])
-            threading.Thread(target=_run_list_update, args=(ids,), daemon=True).start()
+        if not _start_list_job(_run_list_update, (source_id,), "Stahuji seznamy…"):
+            return _lists_busy()
         return RedirectResponse("/settings", status_code=303)
 
     @app.post("/settings/lists/{source_id}/toggle")
     def lists_toggle(source_id: int):
-        with db.session() as conn:
-            conn.execute("UPDATE list_sources SET enabled=1-enabled WHERE id=?", (source_id,))
-        # přepočet v pozadí (statisíce domén nesmí držet webový požadavek ani zámek databáze)
-        if list_lock.acquire(blocking=False):
+        # nejdřív zámek, pak změna: přepnutí během jiné úlohy by se jinak tiše ztratilo
+        # (GUI by ukazovalo seznam vypnutý, ale kategorie by se podle něj dál počítaly)
+        if not list_lock.acquire(blocking=False):
+            return _lists_busy()
+        try:
+            with db.session() as conn:
+                conn.execute("UPDATE list_sources SET enabled=1-enabled WHERE id=?", (source_id,))
+            list_job["running"] = True
+            list_job["message"] = "Přepočítávám kategorie…"
             threading.Thread(target=_run_list_toggle, daemon=True).start()
+        except BaseException:
+            list_job["running"] = False
+            list_lock.release()
+            raise
         return RedirectResponse("/settings", status_code=303)
 
     @app.post("/settings/scan")

@@ -86,7 +86,21 @@ def test_manual_category_set_during_recompute_is_kept(svc):
     assert (row["category"], row["category_source"]) == ("work", "manual")
 
 
-def test_toggle_runs_in_background_once(svc, monkeypatch):
+def _client(svc):
+    from hlidac.web import app as webapp
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    with svc.db.session() as conn:
+        sid = conn.execute("SELECT id FROM list_sources LIMIT 1").fetchone()[0]
+    return webapp, c, sid
+
+
+def _enabled(svc, sid):
+    with svc.db.session() as conn:
+        return conn.execute("SELECT enabled FROM list_sources WHERE id=?", (sid,)).fetchone()[0]
+
+
+def test_toggle_runs_in_background_and_busy_toggle_changes_nothing(svc, monkeypatch):
     from hlidac.web import app as webapp
     calls, gate = [], threading.Event()
 
@@ -95,15 +109,83 @@ def test_toggle_runs_in_background_once(svc, monkeypatch):
         gate.wait(5)
         return 0
     monkeypatch.setattr(webapp, "recategorize_all", slow)
-    c = TestClient(webapp.create_app(svc))
-    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    with svc.db.session() as conn:
-        sid = conn.execute("SELECT id FROM list_sources LIMIT 1").fetchone()[0]
+    webapp, c, sid = _client(svc)
+    before = _enabled(svc, sid)
     t0 = time.time()
     r1 = c.post(f"/settings/lists/{sid}/toggle", follow_redirects=False)
-    r2 = c.post(f"/settings/lists/{sid}/toggle", follow_redirects=False)
+    assert r1.status_code == 303 and time.time() - t0 < 2           # webový požadavek nečeká
+    assert _enabled(svc, sid) == 1 - before
+    r2 = c.post(f"/settings/lists/{sid}/toggle", follow_redirects=False)   # během přepočtu
     r3 = c.post("/settings/lists/update", follow_redirects=False)
-    assert time.time() - t0 < 2 and {r1.status_code, r2.status_code, r3.status_code} == {303}
+    assert "msg=" in r2.headers["location"] and "msg=" in r3.headers["location"]
+    assert _enabled(svc, sid) == 1 - before                         # druhé přepnutí se neprovedlo potichu
     time.sleep(0.2)
-    assert len(calls) == 1                           # druhý přepočet / aktualizace neběží souběžně
+    assert len(calls) == 1
     gate.set()
+    end = time.time() + 5
+    while time.time() < end and c.post(f"/settings/lists/{sid}/toggle", follow_redirects=False).headers[
+            "location"] != "/settings":
+        time.sleep(0.1)
+    assert _enabled(svc, sid) == before                              # po doběhnutí jde přepnout znovu
+
+
+def test_lock_released_when_thread_cannot_start(svc, monkeypatch):
+    """Vlákno se nespustí (málo paměti): zámek se nesmí zaseknout až do restartu Hlídače."""
+    from hlidac.web import app as webapp
+    calls = []
+    monkeypatch.setattr(webapp, "update_source", lambda db, sid: (calls.append(sid), (0, None))[1])
+    monkeypatch.setattr(webapp, "recategorize_all", lambda db, cat: 0)
+    c = TestClient(webapp.create_app(svc), raise_server_exceptions=False)
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    real_start, failed = threading.Thread.start, []
+
+    def failing_start(self):
+        if not failed:
+            failed.append(1)
+            raise RuntimeError("can't start new thread")
+        return real_start(self)
+    monkeypatch.setattr(threading.Thread, "start", failing_start)
+    assert c.post("/settings/lists/update", follow_redirects=False).status_code == 500
+    r = c.post("/settings/lists/update", follow_redirects=False)
+    assert r.headers["location"] == "/settings"                       # zámek je volný, úloha běží
+    end = time.time() + 5
+    while time.time() < end and not calls:
+        time.sleep(0.05)
+    assert calls
+
+
+def test_startup_survives_failed_recategorize(tmp_path, monkeypatch):
+    (tmp_path / "hlidac.toml").write_text('[dns]\nport=53530\n', encoding="utf-8")
+    from hlidac import __main__ as main_mod
+    monkeypatch.setattr(main_mod, "recategorize_all", lambda db, c: (_ for _ in ()).throw(sqlite3.OperationalError("database is locked")))
+    svc = main_mod.Services(str(tmp_path))
+    assert svc.storage_ok
+    assert svc.db.get_setting("categorizer_version") in (None, "")   # při dalším startu se zopakuje
+
+
+def test_failure_in_second_batch_keeps_data_and_next_run_finishes(svc, monkeypatch):
+    add_domains(svc, 1200)
+    with svc.db.session() as conn:
+        conn.execute("UPDATE domains SET category='work', category_source='manual' WHERE name='d700.example.com'")
+    real, n = svc.db.session, []
+
+    class Boom:
+        def __enter__(self):
+            raise sqlite3.OperationalError("database is locked")
+
+        def __exit__(self, *a):
+            return False
+
+    def flaky():
+        n.append(1)
+        return Boom() if len(n) == 3 else real()     # čtení, 1. dávka OK, 2. dávka selže
+    monkeypatch.setattr(svc.db, "session", flaky)
+    with pytest.raises(sqlite3.OperationalError):
+        lists.recategorize_all(svc.db, SlowAds())
+    monkeypatch.setattr(svc.db, "session", real)
+    with real() as conn:
+        assert 0 < conn.execute("SELECT COUNT(*) FROM domains WHERE category='ads'").fetchone()[0] < 1199
+    lists.recategorize_all(svc.db, SlowAds())
+    with real() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM domains WHERE category='ads'").fetchone()[0] == 1199
+        assert conn.execute("SELECT category FROM domains WHERE name='d700.example.com'").fetchone()[0] == "work"
