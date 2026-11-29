@@ -197,6 +197,8 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["ago"] = ago
     templates.env.filters["label"] = device_label
     templates.env.filters["grade_of"] = lambda v, kind: lte.grade(kind, v)
+    templates.env.filters["cell_summary"] = lte.cell_summary
+    templates.env.globals["jump_db"] = lte.RSRP_JUMP_DB
     templates.env.globals["CONN_LABELS"] = wifi.CONN_LABELS
     templates.env.filters["bytes"] = traffic.fmt_bytes
     templates.env.globals["VERSION"] = version_label()
@@ -718,6 +720,7 @@ def create_app(svc) -> FastAPI:
                 sms_inbox=sms.inbox(conn, 20),
                 causes=cause.analyze(conn, hours),
                 cells=queries.lte_cells(conn, max(hours, 24 * 7)),
+                rsrp_jumps=queries.lte_rsrp_jumps(conn, max(hours, 24 * 7)),
             )
         st = lte.load_settings(db)
         try:

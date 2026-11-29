@@ -159,8 +159,8 @@
   <h2>Buňka LTE <span class="muted small">na které buňce operátora router je a kdy se přepnul</span></h2>
   {% if cells %}
   {% set cur = cells[0] %}
-  <p>Teď: {% for k, v in cur.info.items() %}<span class="mono">{{ k }}</span> {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}
-    <span class="muted small">(od {{ cur.first_ts|ts }})</span></p>
+  <p>Teď: <strong>{{ cur.info|cell_summary or '—' }}</strong> <span class="muted small">(od {{ cur.first_ts|ts }})</span></p>
+  <p class="small muted">Z routeru: {% for k, v in cur.info.items() %}<span class="mono">{{ k }}</span> {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
   {% set switches = cells|selectattr('switch')|list %}
   {% if cell_probe.id_fields and not cell_probe.strong %}
   <div class="info-banner small">Router hlásí jen {{ cell_probe.id_fields|join(', ') }}. Přepnutí mezi buňkami na stejném kmitočtu
@@ -171,7 +171,7 @@
     <tr><th>Od</th><th>Do</th><th>Buňka</th><th></th></tr>
     {% for c in cells %}
     <tr><td>{{ c.first_ts|ts }}</td><td class="muted">{{ c.last_ts|ts }}</td>
-        <td class="small mono">{% for k, v in c.info.items() %}{{ k }}={{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td class="small">{{ c.info|cell_summary or c.key }}</td>
         <td class="small">{% if c.switch %}<strong>přepnutí</strong>{% elif not loop.last %}<span class="muted">po mezeře v měření</span>{% endif %}</td></tr>
     {% endfor %}
   </table>
@@ -180,6 +180,19 @@
   {% if not switches %}
   <p class="small muted">Za posledních 7 dní žádné přepnutí na jinou buňku.</p>
   {% endif %}
+  <h3 style="margin-top:12px">Možná přepnutí podle signálu</h3>
+  {% if rsrp_jumps %}
+  <table>
+    <tr><th>Kdy</th><th>RSRP před</th><th>RSRP po</th></tr>
+    {% for j in rsrp_jumps %}
+    <tr><td>{{ j.ts|ts }}</td><td class="num">{{ j.before|num(0) }} dBm</td><td class="num">{{ j.after|num(0) }} dBm</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="small muted">Za posledních 7 dní se síla signálu nezměnila skokem o {{ jump_db }} dB a víc.</p>
+  {% endif %}
+  <p class="small muted">Skok síly signálu o {{ jump_db }} dB a víc, který vydrží několik měření, často znamená přepnutí na jiný
+    vysílač – i takový, který router podle kanálu neodliší. Je to jen nepřímá stopa: stejně se projeví třeba přestavěná anténa.</p>
   {% elif cell_probe.supported is sameas false %}
   <div class="empty">Router údaje o buňce (pásmo, PCI, Cell ID) nevydává. Zkusí se znovu za den.</div>
   {% if cell_probe.fields %}<p class="small muted">Pole, která router vydává: <span class="mono">{{ cell_probe.fields|join(', ') }}</span></p>{% endif %}

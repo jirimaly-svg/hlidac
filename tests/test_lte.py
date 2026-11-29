@@ -376,3 +376,26 @@ def test_cell_page_weak_identity_banner_and_escaping(svc):
     client.post("/connection/settings", data={"enabled": "", "router_url": "http://192.168.1.1", "password": "heslo"})
     r = client.get("/connection")
     assert "nejde poznat" in r.text and "<script>x</script>" not in r.text and "&lt;script&gt;" in r.text
+
+
+def test_earfcn_and_cell_summary():
+    assert lte.earfcn_info(6400) == {"band": 20, "mhz": 816.0}
+    assert lte.earfcn_info("1300") == {"band": 3, "mhz": 1815.0}
+    assert lte.earfcn_info("99999") is None and lte.earfcn_info("x") is None
+    assert lte.cell_summary({"rfInfoChannel": "6400", "rfInfoBand": "145", "rfInfoRat": "3"}) == \
+        "pásmo 20 · 816 MHz (kanál 6400)"
+    assert lte.cell_summary({"rfInfoBand": "145"}) == "pásmo (kód routeru 145)"
+    assert lte.cell_summary({"rfInfoChannel": "6400", "rfInfoPci": "211"}).endswith("· PCI 211")
+
+
+def test_rsrp_jumps():
+    t0 = 1_000_000
+    steady = [(t0 + i * 60, -92 + (i % 2)) for i in range(20)]
+    assert lte.rsrp_jumps(steady) == []
+    spike = steady[:10] + [(t0 + 600, -80)] + [(t0 + 660 + i * 60, -92) for i in range(10)]
+    assert lte.rsrp_jumps(spike) == []                                   # jedno ujeté měření není skok
+    step = steady[:10] + [(t0 + 600 + i * 60, -84) for i in range(10)]
+    j = lte.rsrp_jumps(step)
+    assert len(j) == 1 and j[0]["before"] <= -91 and j[0]["after"] == -84
+    gap = steady[:10] + [(t0 + 600 + 3 * 3600 + i * 60, -84) for i in range(10)]
+    assert lte.rsrp_jumps(gap) == []                                     # přes mezeru v měření se neporovnává
