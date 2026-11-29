@@ -733,14 +733,27 @@ def create_app(svc) -> FastAPI:
         return RedirectResponse("/settings?msg=" + quote(msg) + "#notify", status_code=303)
 
     @app.post("/settings/notify")
-    def notify_settings(channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
+    def notify_settings(request: Request, channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
                         tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
                         health_url: str = Form(""), weekly: str = Form(""),
-                        outage_min: int = Form(3), data_daily_mb: int = Form(0)):
+                        outage_min: int = Form(3), data_daily_mb: int = Form(0),
+                        gui_password: str = Form("")):
         old = notify.load_settings(db)
         channel = channel if channel in ("ntfy", "telegram") else ""
+        # Kam upozornění chodí (a zapnutí přeposílání SMS s ověřovacími kódy) mění jen ten, kdo
+        # zná heslo: jinak by si kdokoli s otevřeným přihlášeným Hlídačem přesměroval zprávy k sobě.
+        sensitive = (channel != old.channel
+                     or (ntfy_url.strip() and ntfy_url.strip() != old.ntfy_url)
+                     or (tg_chat.strip() and tg_chat.strip() != old.tg_chat)
+                     or bool(ntfy_token.strip()) or bool(tg_token.strip())
+                     or (bool(sms_fwd) and not old.sms))
+        if sensitive:
+            err = check_password(request, gui_password)
+            if err:
+                return _back(f"Nic se neuložilo: {err} Změna kanálu, adresy upozornění nebo zapnutí "
+                             "přeposílání SMS chce heslo do Hlídače.")
         if channel == "ntfy" and not (ntfy_url.strip() or old.ntfy_url):
             ntfy_url = notify.new_ntfy_url()
         sets = {
@@ -783,7 +796,11 @@ def create_app(svc) -> FastAPI:
         return _back("Zkušební upozornění odesláno – zkontroluj mobil")
 
     @app.post("/settings/notify/telegram-chat")
-    def notify_tg_chat(tg_token: str = Form("")):
+    def notify_tg_chat(request: Request, tg_token: str = Form(""), gui_password: str = Form("")):
+        # chat ID = poslední, kdo botovi napsal - bez hesla by si ho mohl „najít“ kdokoli
+        err = check_password(request, gui_password)
+        if err:
+            return _back(f"Chat se nehledal: {err} Hledání chatu chce heslo do Hlídače.")
         token = tg_token.strip() or notify.load_settings(db).tg_token
         if not token:
             return _back("Vlož nejdřív token bota")
@@ -798,7 +815,10 @@ def create_app(svc) -> FastAPI:
         return _back(f"Chat nalezen ({chat})")
 
     @app.post("/settings/notify/new-topic")
-    def notify_new_topic():
+    def notify_new_topic(request: Request, gui_password: str = Form("")):
+        err = check_password(request, gui_password)
+        if err:
+            return _back(f"Téma se nezměnilo: {err} Nové téma ntfy chce heslo do Hlídače.")
         db.set_setting("notify_ntfy_url", notify.new_ntfy_url())
         return _back("Vytvořeno nové téma ntfy – v aplikaci ntfy se přihlas k novému")
 

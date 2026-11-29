@@ -123,6 +123,9 @@
       {% if not health.last_ping_ok and not health.last_ping_error %}První volání proběhne do minuty.{% endif %}</p>{% endif %}
     <div class="row" style="margin-top:10px">
       <button class="btn primary">Uložit</button>
+      <label class="small" style="display:flex;align-items:center;gap:6px">Heslo do Hlídače
+        <input type="password" name="gui_password" autocomplete="current-password" style="width:150px"></label>
+      <span class="small muted">potřeba jen při změně kanálu nebo adresy, zapnutí SMS, hledání chatu a novém tématu</span>
       {% if ns.ready %}<button class="btn" formaction="/settings/notify/test">Poslat zkušební upozornění</button>{% endif %}
       <button class="btn" formaction="/settings/notify/telegram-chat">Najít chat ID (Telegram)</button>
       {% if ns.ntfy_url %}<button class="btn small" formaction="/settings/notify/new-topic" formnovalidate>Nové téma ntfy</button>{% endif %}

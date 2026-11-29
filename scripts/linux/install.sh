@@ -177,11 +177,28 @@ VERSION=$("$NEWPY" -c 'import hlidac; print(hlidac.version_label())')
 ok "Hlídač $VERSION připraven v $NEW (zatím neběží)"
 
 # ---------------------------------------------------------------- 5) síť (IP, brána, rozsah)
+# Domácí síť se bere z rozhraní, které vybere Hlídač sám (netutil.local_ip - stejná volba
+# jako u DNS senzoru), ne z výchozí cesty: při zapnuté VPN vede výchozí cesta přes tunel
+# a záložní DNS i firewall by se nastavily pro síť tunelu (posudek S9).
 DEF_IF=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
-GATEWAY=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1); exit}}')
-LAN_CIDR=""
-[ -n "$DEF_IF" ] && LAN_CIDR=$(ip -4 -o addr show dev "$DEF_IF" scope global 2>/dev/null | awk '{print $4; exit}')
-LAN_IP=${LAN_CIDR%%/*}
+LAN_IP=$(cd / && "$NEWPY" -I -c 'from hlidac import netutil; print(netutil.local_ip())' 2>/dev/null || true)
+case "$LAN_IP" in ''|127.*) LAN_IP="" ;; esac
+LAN_IF="" LAN_CIDR="" GATEWAY=""
+if [ -n "$LAN_IP" ]; then
+    read -r LAN_IF LAN_CIDR < <(ip -4 -o addr show scope global 2>/dev/null \
+        | awk -v ip="$LAN_IP" '{split($4, a, "/"); if (a[1] == ip) {print $2, $4; exit}}') || true
+fi
+if [ -n "$LAN_IF" ]; then
+    GATEWAY=$(ip -4 route show default dev "$LAN_IF" 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1); exit}}')
+fi
+VPN_NOW=0
+if [ -n "$LAN_IF" ] && [ -n "$DEF_IF" ] && [ "$DEF_IF" != "$LAN_IF" ]; then
+    VPN_NOW=1
+    warn "Výchozí cesta vede přes $DEF_IF (VPN?) – nastavuji podle domácí sítě na $LAN_IF ($LAN_IP)."
+fi
+if [ -z "$GATEWAY" ] && [ "$VPN_NOW" = 0 ]; then
+    GATEWAY=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1); exit}}')
+fi
 LAN_NET=""
 [ -n "$LAN_CIDR" ] && LAN_NET=$(python3 -c 'import ipaddress,sys; print(ipaddress.ip_interface(sys.argv[1]).network)' "$LAN_CIDR")
 UPSTREAM=${GATEWAY:-192.168.1.1}
@@ -365,7 +382,9 @@ ok "Aktualizace z webu: hlidac-update.path"
 
 # ---------------------------------------------------------------- 9) systemd-resolved: záložní DNS pro toto PC
 step "DNS tohoto počítače (systemd-resolved)"
-if [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet systemd-resolved; then
+if [ -z "$GATEWAY" ] && [ -f "$RESOLVED_DROPIN" ]; then
+    ok "Bránu domácí sítě se nepodařilo zjistit (VPN?) – záložní DNS nechávám beze změny"
+elif [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet systemd-resolved; then
     mkdir -p "$(dirname "$RESOLVED_DROPIN")"
     NEW_DROPIN="# Hlídač: router jako záložní DNS tohoto PC, aby mělo internet i když Hlídač neběží.
 # Stub listener 127.0.0.53 zůstává zapnutý (Hlídač poslouchá jen na IP v místní síti).
