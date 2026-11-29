@@ -124,13 +124,15 @@ def test_settings_page_and_routes(svc, sent, monkeypatch):
                                               "gui_password": "tajneheslo"})
     assert "uloženo" in r.text
     st = notify.load_settings(svc.db)
-    assert st.ready and st.ntfy_url.startswith("https://ntfy.sh/hlidac-") and st.ntfy_url in r.text
+    assert st.ready and st.ntfy_url.startswith("https://ntfy.sh/hlidac-") and st.ntfy_url not in r.text
+    shown = client.post("/settings/notify/show-topic", data={"gui_password": "tajneheslo"})
+    assert st.ntfy_url in shown.text and shown.headers["cache-control"] == "no-store"
     r = client.post("/settings/notify/test")
     assert "odesláno" in r.text and sent[-1][1]["title"] == "Hlídač: zkušební upozornění"
-    client.post("/settings/notify", data={"channel": "telegram", "tg_token": "999:SECRET", "tg_chat": "7",
+    client.post("/settings/notify", data={"channel": "telegram", "tg_token": "999999:SECRETsecretSECRETsecretSECRETsecret", "tg_chat": "7",
                                           "gui_password": "tajneheslo"})
     r = client.get("/settings")
-    assert "999:SECRET" not in r.text and "token bota uložen" in r.text
+    assert "SECRETsecret" not in r.text and "token bota uložen" in r.text
     monkeypatch.setattr(notify, "telegram_chat_id", lambda token: "12345")
     r = client.post("/settings/notify/telegram-chat", data={"gui_password": "tajneheslo"})
     assert "Chat nalezen (12345)" in r.text and notify.load_settings(svc.db).tg_chat == "12345"

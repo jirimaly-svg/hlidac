@@ -111,12 +111,14 @@ def test_web_backup_download_and_restore(svc):
         assert r.content[:2] != b"\x1f\x8b" and "zadej heslo" in r.text
     assert c.get(f"/settings/backup/download/{name}").status_code in (404, 405)
 
-    r = c.post("/settings/backup/restore", files={"file": (name, dl.content, "application/gzip")})
+    r = c.post("/settings/backup/restore", files={"file": (name, dl.content, "application/gzip")},
+               data={"gui_password": PW["password"]})
     assert "příštím spuštění" in r.text and "Obnova čeká na restart" in r.text
     r = c.post("/settings/backup/cancel-restore")
     assert not backup.has_pending(svc.cfg.home)
 
-    r = c.post("/settings/backup/restore", files={"file": ("x.db.gz", b"nesmysl", "application/gzip")})
+    r = c.post("/settings/backup/restore", files={"file": ("x.db.gz", b"nesmysl", "application/gzip")},
+               data={"gui_password": PW["password"]})
     assert "Obnova nepřipravena" in r.text
 
 

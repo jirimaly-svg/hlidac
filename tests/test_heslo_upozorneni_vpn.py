@@ -34,8 +34,9 @@ def configure(svc):
         svc.db.set_setting(k, v)
 
 
-@pytest.mark.parametrize("change", [{"channel": "ntfy"}, {"tg_chat": "666"}, {"tg_token": "999:CIZI"},
-                                    {"sms_fwd": "1"}, {"channel": ""}])
+@pytest.mark.parametrize("change", [{"channel": "ntfy"}, {"tg_chat": "666"},
+                                    {"tg_token": "999999:CIZIcizi-CIZIcizi_CIZIcizi-CIZIcizi"},
+                                    {"sms_fwd": "1"}, {"channel": ""}, {"health_url": "https://hc-ping.com/cizi"}])
 def test_sensitive_change_needs_password(svc, client, change):
     configure(svc)
     data = {"channel": "telegram", "detail": "full"} | change
@@ -43,13 +44,21 @@ def test_sensitive_change_needs_password(svc, client, change):
     assert "Nic se neuložilo" in r.text
     st = notify.load_settings(svc.db)
     assert (st.channel, st.tg_token, st.tg_chat, st.sms) == ("telegram", "111:MOJE", "42", False)
+    assert not svc.db.get_setting("health_ping_url")
     r = client.post("/settings/notify", data=data | {"gui_password": PW["password"]})
     assert "uloženo" in r.text
 
 
 def test_other_options_without_password(svc, client):
+    """Přesně to, co vrací vykreslený formulář (chat, SMS zapnuté, hlídání zvenku) - bez hesla."""
     configure(svc)
-    r = client.post("/settings/notify", data={"channel": "telegram", "detail": "short", "outage_min": "10"})
+    svc.db.set_setting("notify_sms", "1")
+    svc.db.set_setting("health_ping_url", "https://hc-ping.com/moje")
+    page = client.get("/settings").text
+    assert 'value="42"' in page
+    r = client.post("/settings/notify", data={"channel": "telegram", "detail": "short", "outage_min": "10",
+                                              "tg_chat": "42", "ntfy_url": "", "tg_token": "", "sms_fwd": "1",
+                                              "health_url": "https://hc-ping.com/moje"})
     assert "uloženo" in r.text
     st = notify.load_settings(svc.db)
     assert st.detail == "short" and st.outage_min == 10 and st.tg_chat == "42"
@@ -73,6 +82,50 @@ def test_password_guessing_here_is_rate_limited(svc, client):
         client.post("/settings/notify", data={"channel": "ntfy", "gui_password": "spatne"})
     r = client.post("/settings/notify", data={"channel": "ntfy", "gui_password": PW["password"]})
     assert "Příliš mnoho" in r.text and notify.load_settings(svc.db).channel == "telegram"
+
+
+def test_restore_needs_password(svc, client):
+    from hlidac import backup
+    svc.backup_if_due(force=True)
+    name = backup.list_backups(svc.cfg.home)[0]["name"]
+    raw = (svc.cfg.home / backup.DIR_NAME / name).read_bytes()
+    for pw in ("", "spatne"):
+        r = client.post("/settings/backup/restore", files={"file": (name, raw, "application/gzip")},
+                        data={"gui_password": pw})
+        assert "Obnova nepřipravena" in r.text and not backup.has_pending(svc.cfg.home)
+    r = client.post("/settings/backup/restore", files={"file": (name, raw, "application/gzip")},
+                    data={"gui_password": PW["password"]})
+    assert backup.has_pending(svc.cfg.home)
+
+
+def test_empty_password_is_not_a_failed_attempt(svc, client):
+    configure(svc)
+    for _ in range(8):
+        r = client.post("/settings/notify", data={"channel": "ntfy", "gui_password": ""})
+        assert "Zadej heslo" in r.text
+    client.post("/logout")
+    assert client.post("/login", data={"password": PW["password"]}, follow_redirects=False).status_code == 303
+
+
+@pytest.mark.parametrize("token", ["tajneheslo", "999:kratky", "abc:" + "x" * 40])
+def test_bad_or_gui_password_token_rejected(svc, client, token):
+    configure(svc)
+    r = client.post("/settings/notify", data={"channel": "telegram", "tg_token": token, "gui_password": PW["password"]})
+    assert "Nic se neuložilo" in r.text and svc.db.get_setting("notify_tg_token") == "111:MOJE"
+
+
+def test_ntfy_topic_hidden_until_password(svc, client):
+    svc.db.set_setting("notify_channel", "ntfy")
+    svc.db.set_setting("notify_ntfy_url", "https://ntfy.sh/hlidac-tajne-tema-12345")
+    page = client.get("/settings").text
+    assert "tajne-tema-12345" not in page and "Ukázat téma ntfy" in page
+    r = client.post("/settings/notify/show-topic", data={"gui_password": "spatne"})
+    assert "tajne-tema-12345" not in r.text
+    r = client.post("/settings/notify/show-topic", data={"gui_password": PW["password"]})
+    assert "https://ntfy.sh/hlidac-tajne-tema-12345" in r.text
+    # uložení formuláře s prázdným polem téma zachová
+    client.post("/settings/notify", data={"channel": "ntfy", "ntfy_url": ""})
+    assert svc.db.get_setting("notify_ntfy_url").endswith("12345")
 
 
 def test_settings_form_has_password_field(client):
@@ -132,15 +185,53 @@ def test_install_network_with_vpn_uses_home_network(tmp_path):
     assert "WARN" in out
 
 
+def test_install_network_tunnel_not_recognized(tmp_path):
+    """VPN s vlastním názvem rozhraní a policy routingem: local_ip vrátí IP tunelu (peer)."""
+    out = run_network_block(tmp_path, "10.64.0.2", {"": ["default via 192.168.1.1 dev eth0"],
+                                                    "eth0": ["default via 192.168.1.1"]},
+                            ["2: eth0    inet 192.168.1.50/24 scope global eth0",
+                             "7: praha0    inet 10.64.0.2 peer 10.64.0.1/32 scope global praha0"])
+    assert "IF= " in out and "NET= GW= " in out
+
+
+def test_install_network_gateway_outside_lan_net(tmp_path):
+    """OpenVPN (0.0.0.0/1): local_ip dá IP tunelu, výchozí cesta je přes eth0 - nebrat nic."""
+    out = run_network_block(tmp_path, "10.8.0.2", {"": ["default via 192.168.1.1 dev eth0"],
+                                                   "tun0": []},
+                            ["2: eth0    inet 192.168.1.50/24 scope global eth0",
+                             "5: tun0    inet 10.8.0.2/24 scope global tun0"])
+    assert "NET= GW= " in out
+
+
+def test_install_network_ip_not_in_addr_list(tmp_path):
+    out = run_network_block(tmp_path, "192.168.1.99", {"": ["default via 10.8.0.1 dev tun0"]},
+                            ["5: tun0    inet 10.8.0.2/24 scope global tun0"])
+    assert "IF= " in out and "GW= " in out
+
+
+def test_install_network_ip_route_fails(tmp_path):
+    """`ip route … dev X` skončí chybou (zvláštní název rozhraní): blok nesmí shodit instalaci."""
+    bad = tmp_path / "x"
+    bad.mkdir()
+    out = run_network_block(bad, "192.168.1.50", {"": ["default via 192.168.1.1 dev eth0@if3"]},
+                            ["2: eth0@if3    inet 192.168.1.50/24 scope global eth0"])
+    assert "IP=192.168.1.50" in out
+
+
+def test_install_first_run_without_router_stops(tmp_path):
+    text = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    i_die = text.index('Nepodařilo se zjistit router domácí sítě')
+    assert text.index('[ -z "$GATEWAY" ] && [ ! -e "$DATA_DIR/hlidac.toml" ]') < i_die < text.index('step "Data v $DATA_DIR"')
+    assert 'if [ -z "$GATEWAY" ]; then\n    ok "Bránu domácí sítě se nepodařilo zjistit' in text
+
+
 def test_install_network_vpn_without_home_default_route(tmp_path):
     """WireGuard přebere výchozí cestu úplně: brána domácí sítě není známá -> záložní DNS se
     nepřepíše (nebrat bránu tunelu)."""
     out = run_network_block(tmp_path, "192.168.1.50", {"": ["default dev wg0 scope link"]},
                             ["2: eth0    inet 192.168.1.50/24 scope global eth0",
                              "6: wg0    inet 10.2.0.2/32 scope global wg0"])
-    assert "IF=eth0" in out and "GW= " in out and "VPN=1" in out and "NET=192.168.1.0/24" in out
-    text = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
-    assert 'if [ -z "$GATEWAY" ] && [ -f "$RESOLVED_DROPIN" ]; then' in text
+    assert "IF=eth0" in out and "GW= " in out and "VPN=1" in out
 
 
 def test_install_network_no_lan(tmp_path):
