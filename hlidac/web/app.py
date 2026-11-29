@@ -717,8 +717,13 @@ def create_app(svc) -> FastAPI:
                 u_now=traffic.now_by_device(conn)[:6],
                 sms_inbox=sms.inbox(conn, 20),
                 causes=cause.analyze(conn, hours),
+                cells=queries.lte_cells(conn, max(hours, 24 * 7)),
             )
         st = lte.load_settings(db)
+        try:
+            ctx["cell_probe"] = json.loads(db.get_setting("lte_cell_probe") or "{}")
+        except ValueError:
+            ctx["cell_probe"] = {}
         return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
 
     @app.post("/connection/settings")

@@ -127,7 +127,7 @@ def test_measure_reads_config_hourly_and_settings_page(svc, monkeypatch):
     class FakeSignal:
         url, password, model = "http://192.168.1.1", "x", "Fake"
 
-        def read(self, with_clients=False, config_state=None):
+        def read(self, with_clients=False, config_state=None, with_cell=False):
             calls.append(config_state is not None)
             out = {"rsrp": -92, "rsrq": -12, "snr": 4.0, "lte_total": None, "rx_speed": None, "tx_speed": None,
                    "clients": None, "stats": None}

@@ -79,7 +79,7 @@ def test_measure_stores_traffic_in_same_login(svc, monkeypatch):
     class FakeSignal:
         url, password, model = "http://192.168.1.1", "x", "Fake"
 
-        def read(self, with_clients=False, config_state=None):
+        def read(self, with_clients=False, config_state=None, with_cell=False):
             total, stat = next(reads)
             return {"rsrp": -92, "rsrq": -12, "snr": 4.0, "lte_total": total, "rx_speed": 3263, "tx_speed": 6348,
                     "clients": [], "stats": traffic.parse_stats(stat)}

@@ -177,6 +177,83 @@ def download_mbps(mb: int) -> float:
     return round(total * 8 / (time.perf_counter() - t0) / 1_000_000, 2)
 
 
+# ---------------------------------------------------------------- buňka LTE
+
+# Knihovna routeru čte z LTE_NET_STATUS jen signál. Celý blok může obsahovat i pásmo, kanál, PCI
+# nebo Cell ID – názvy se liší podle firmwaru (rfInfoBand, rfInfoPci, rfInfoCellId…). Porovnává se
+# celý název bez předpony, ne jeho část (jinak by „tac“ chytilo i „attachStatus“).
+CELL_PREFIX = re.compile(r"^(rfinfo|lte|serving|cur)_?", re.I)
+CELL_ID_NAMES = {"band", "channel", "earfcn", "dlearfcn", "arfcn", "pci", "physcellid", "cellid",
+                 "enbid", "eci", "tac"}
+CELL_EXTRA_NAMES = {"bandwidth", "dlbandwidth", "ulbandwidth", "rat"}
+CELL_STRONG = {"pci", "physcellid", "cellid", "enbid", "eci", "tac"}  # rozliší buňky na stejném kmitočtu
+CELL_EMPTY = {"", "0", "-1", "n/a", "na", "65535", "4294967295", "fffffff", "ffffffff"}
+CELL_RETRY = 24 * 3600   # router bez údajů o buňce se zkusí znovu jednou denně
+CELL_ERRORS = 5          # tolik chyb čtení v řadě, než se čtení buňky odloží na den
+CELL_GAP = 600           # delší mezera v měření = nový řádek (aby „od–do“ nepřekrylo dobu bez dat)
+
+
+def _cell_name(k: str) -> str:
+    return CELL_PREFIX.sub("", k).replace("_", "").lower()
+
+
+def cell_fields(values) -> tuple[dict, list[str]]:
+    """Z celého bloku LTE_NET_STATUS vybere údaje o buňce. Vrací (údaje, názvy všech polí).
+    Hodnoty ostatních polí (SIM, SMS, čísla…) se nikdy nevracejí – jen jejich názvy."""
+    if isinstance(values, list):
+        values = next((v for v in values if isinstance(v, dict)), {})
+    info: dict = {}
+    names: list[str] = []
+    for k, v in (values if isinstance(values, dict) else {}).items():
+        if not isinstance(k, str) or isinstance(v, (dict, list)):
+            continue
+        names.append(k[:40])
+        n = _cell_name(k)
+        if n in CELL_ID_NAMES or n in CELL_EXTRA_NAMES:
+            val = str(v).strip()
+            if val.lower() not in CELL_EMPTY:
+                info[k] = val[:40]
+    return info, sorted(names)
+
+
+def cell_id_fields(info: dict) -> list[str]:
+    return sorted(k for k in info if _cell_name(k) in CELL_ID_NAMES)
+
+
+def cell_key(info: dict) -> str:
+    """Identita buňky: jen pole, která se při přepnutí mění (ne šířka pásma)."""
+    return "|".join(f"{k}={info[k]}" for k in cell_id_fields(info))
+
+
+def cell_strong(fields: list[str]) -> bool:
+    """Pozná router i přepnutí mezi buňkami na stejném kmitočtu (má PCI, Cell ID apod.)?"""
+    return any(_cell_name(f) in CELL_STRONG for f in fields)
+
+
+def read_cell(client) -> dict:
+    """Celý blok LTE_NET_STATUS v rámci už přihlášeného klienta (žádné další přihlášení)."""
+    act = client.ActItem
+    _, values = client.req_act([act(act.GET, "LTE_NET_STATUS", "2,1,0,0,0,0")])
+    info, names = cell_fields(values)
+    return {"info": info, "key": cell_key(info), "fields": names}
+
+
+def record_cell(conn, ts: int, cell: dict, expected: list[str] | None = None) -> bool:
+    """Uloží buňku; nový řádek jen při změně (nebo po mezeře v měření). Vrací True při přepnutí.
+    Když chybí pole identity, které router dřív vydával, nezapíše nic (neúplné čtení není přepnutí)."""
+    if not cell.get("key"):
+        return False
+    if expected and set(expected) - set(cell_id_fields(cell.get("info") or {})):
+        return False
+    last = conn.execute("SELECT id, key, last_ts FROM lte_cells ORDER BY id DESC LIMIT 1").fetchone()
+    if last and last["key"] == cell["key"] and ts - last["last_ts"] <= CELL_GAP:
+        conn.execute("UPDATE lte_cells SET last_ts=? WHERE id=?", (ts, last["id"]))
+        return False
+    conn.execute("INSERT INTO lte_cells(first_ts, last_ts, key, info) VALUES(?,?,?,?)",
+                 (ts, ts, cell["key"], json.dumps(cell["info"], ensure_ascii=False)))
+    return last is not None and last["key"] != cell["key"]
+
+
 def router_error_text(exc: BaseException) -> str:
     """Krátký srozumitelný popis chyby čtení routeru. Knihovna routeru vrací v textu výjimky
     celý požadavek i HTML odpověď (stovky znaků) – ty patří do logu, ne na stránku a do databáze."""
@@ -241,7 +318,8 @@ class RouterSignal:
         if self.failures >= self.RESET_AFTER:
             self._cls, self.model, self.failures = None, None, 0
 
-    def read(self, with_clients: bool = False, config_state: dict | None = None) -> dict:
+    def read(self, with_clients: bool = False, config_state: dict | None = None,
+             with_cell: bool = False) -> dict:
         """Jedno přihlášení: signál, počítadlo dat LTE a s with_clients i připojená zařízení
         a jejich provoz (None, když je router nevydá). Méně přihlášení = méně záznamů v logu routeru."""
         if self._cls is None:
@@ -271,6 +349,12 @@ class RouterSignal:
                     out["sms"] = read_sms(client)
                 except Exception as exc:
                     log.debug("SMS z routeru nejdou přečíst: %s", exc)
+            if with_cell:
+                try:
+                    out["cell"] = read_cell(client)
+                except Exception as exc:  # starší firmware blok bez filtru nevydá – signál to neovlivní
+                    log.debug("Údaje o buňce z routeru nejdou přečíst: %s", router_error_text(exc))
+                    out["cell"] = {"info": {}, "key": "", "fields": [], "error": router_error_text(exc)}
             if config_state is not None:
                 try:
                     from .routercheck import read_config
@@ -406,6 +490,36 @@ class LteMonitor:
         self._config_ts = 0.0
         self._config_now = False
         self.wifi_events: list = []
+        self.cell: dict | None = None  # údaje o aktuální buňce LTE, když je router vydá
+        self._cell_errors = 0
+
+    def _cell_probe(self) -> dict:
+        try:
+            return json.loads(self.db.get_setting("lte_cell_probe") or "{}")
+        except ValueError:
+            return {}
+
+    def _cell_probe_update(self, cell: dict) -> None:
+        """Zapamatuje, jestli router údaje o buňce vydává, která pole identity a názvy všech polí.
+        Chyba čtení není „nevydává“: na den se čtení odloží až po CELL_ERRORS chybách v řadě."""
+        old = self._cell_probe()
+        if cell.get("error") or not cell.get("fields"):
+            self._cell_errors += 1
+            if self._cell_errors < CELL_ERRORS:
+                return
+            new = old | {"supported": False, "ts": int(time.time()), "error": cell.get("error") or "prázdná odpověď"}
+        else:
+            self._cell_errors = 0
+            ids = cell_id_fields(cell.get("info") or {})
+            if ids:
+                # pole identity si pamatujeme podle nejúplnějšího čtení
+                ids = sorted(set(ids) | set(old.get("id_fields") or [])) if old.get("supported") else ids
+            new = {"supported": bool(ids), "ts": int(time.time()), "fields": cell["fields"],
+                   "id_fields": ids, "strong": cell_strong(ids), "error": None}
+            if {k: old.get(k) for k in ("supported", "fields", "id_fields")} == \
+                    {k: new[k] for k in ("supported", "fields", "id_fields")} and new["supported"]:
+                return
+        self.db.set_setting("lte_cell_probe", json.dumps(new, ensure_ascii=False))
 
     @property
     def router_model(self) -> str | None:
@@ -461,7 +575,12 @@ class LteMonitor:
                         probe = json.loads(self.db.get_setting("router_probe") or "{}")
                     except ValueError:
                         probe = {}
-                router = sig.read(with_clients=True, config_state=probe)
+                cell_probe = self._cell_probe()
+                want_cell = cell_probe.get("supported") is not False or \
+                    time.time() - cell_probe.get("ts", 0) >= CELL_RETRY
+                router = sig.read(with_clients=True, config_state=probe, with_cell=want_cell)
+                if "cell" in router:
+                    self._cell_probe_update(router["cell"])
                 if sig.model and sig.model != self.db.get_setting("router_model"):
                     self.db.set_setting("router_model", sig.model)
                 if want_cfg:
@@ -522,6 +641,9 @@ class LteMonitor:
             if router.get("sms") is not None:
                 from . import sms
                 sms.sync(conn, router["sms"], ts)
+            if (router.get("cell") or {}).get("key") and router.get("rsrp") is not None:
+                self.cell = router["cell"]["info"]
+                record_cell(conn, ts, router["cell"], self._cell_probe().get("id_fields"))
             if router.get("config"):
                 from . import routercheck
                 routercheck.store(self.db, conn, router["config"])
