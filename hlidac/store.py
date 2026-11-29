@@ -107,6 +107,7 @@ def _merge_ip_placeholder(conn, ip: str, real_id: int) -> None:
     conn.execute("DELETE FROM devices WHERE id=?", (pid,))
 
 
+CHECK_DOMAIN = "hlidac-kontrola.invalid"
 UNKNOWN_GRACE = 120         # s; router se čte jednou za minutu - počkáme, až řekne, kde zařízení je
 UNKNOWN_GRACE_NO_MAC = 600  # s; zařízení známé jen podle IP: počkat, než ho sken nebo router spáruje s MAC
 
@@ -197,6 +198,8 @@ class Recorder:
 
     # -- veřejné API pro DNS senzor
     def submit(self, ev: QueryEvent) -> None:
+        if ev.qname.rstrip(".").lower() == CHECK_DOMAIN:
+            return              # kontrolní dotaz aktualizace (scripts/linux/releases.sh), ne provoz
         if self.discard:
             self.dropped += 1
             return

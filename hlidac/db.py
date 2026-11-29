@@ -224,6 +224,9 @@ def now() -> int:
 BASELINE_SECONDS = 600
 
 # (verze, tabulka, sloupec, definice, SQL pro doplnění hodnot ve starých řádcích)
+# PRAVIDLO (návrat na předchozí verzi po nepovedené aktualizaci musí fungovat se stejnou DB):
+# jen PŘIDÁVAT sloupce a tabulky; nikdy nepřejmenovávat, nemazat ani neměnit význam hodnot;
+# NOT NULL vždy s DEFAULT (starší verze do nového sloupce nezapisuje).
 # POZOR: nový sloupec patří do SCHEMA i sem. Index nebo pohled na NOVÝ sloupec do SCHEMA nedávat
 # (SCHEMA běží před migrací a na staré databázi by selhal) - patří do SQL pro doplnění tady.
 MIGRATIONS = [
