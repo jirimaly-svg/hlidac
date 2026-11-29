@@ -76,10 +76,19 @@ CREATE INDEX IF NOT EXISTS ix_q_dev_ts ON dns_queries(device_id, ts);
 
 CREATE TABLE IF NOT EXISTS stats_hourly (
     bucket        INTEGER NOT NULL,          -- začátek hodiny (unix)
-    device_id     INTEGER NOT NULL,
+    device_id     INTEGER NOT NULL,          -- 0 = zařízení neznámé
     category      TEXT NOT NULL,
     queries       INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (bucket, device_id, category)
+);
+
+CREATE TABLE IF NOT EXISTS stats_domains_daily (  -- kam zařízení komunikuje: dotazy za den (místní čas)
+    day           TEXT NOT NULL,             -- 'YYYY-MM-DD'
+    device_id     INTEGER NOT NULL,          -- 0 = zařízení neznámé
+    etld1         TEXT NOT NULL,
+    category      TEXT NOT NULL,
+    queries       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, device_id, etld1)
 );
 
 CREATE TABLE IF NOT EXISTS alerts (

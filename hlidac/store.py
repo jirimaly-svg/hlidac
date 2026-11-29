@@ -339,10 +339,73 @@ class Recorder:
 LONG_DAYS = 730
 
 
+STATS_DONE_KEY = "stats_aggregated_until"
+STATS_DELAY = 300        # s; hodina se sečte až 5 min po skončení (dotazy z fronty už jsou zapsané)
+DOMAINS_DAILY_DAYS = 365
+
+
+def aggregate_stats(db: Database, ts: int | None = None) -> int:
+    """Sečte DNS dotazy dokončených hodin do dlouhodobých souhrnů (posudek S6):
+      - stats_hourly: dotazy za hodinu podle zařízení a kategorie (drží se 2 roky),
+      - stats_domains_daily: dotazy za den podle zařízení a domény eTLD+1 (drží se rok).
+    Každá hodina se sečte právě jednou: značka „hotovo do“ se posouvá ve stejné transakci.
+    Volá se před mazáním starých dotazů, takže nic nezmizí bez souhrnu. Vrací počet hodin."""
+    ts = ts or now()
+    until = ((ts - STATS_DELAY) // 3600) * 3600
+    with db.session() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (STATS_DONE_KEY,)).fetchone()
+        if row and row[0]:
+            start = int(row[0])
+        else:   # první běh: dopočítat vše, co v databázi ještě je
+            first = conn.execute("SELECT MIN(ts) FROM dns_queries").fetchone()[0]
+            start = (first // 3600) * 3600 if first is not None else until
+    hours = 0
+    while start < until:
+        # po kouscích: krátké transakce, ať zápis nových dotazů (Recorder) nečeká na zámek
+        end = min(start + STATS_CHUNK, until)
+        with db.session() as conn:
+            _aggregate_range(conn, start, end)
+        hours += (end - start) // 3600
+        start = end
+    return hours
+
+
+STATS_CHUNK = 6 * 3600
+
+
+def _aggregate_range(conn, start: int, end: int) -> None:
+    conn.execute(
+        "INSERT INTO stats_hourly(bucket, device_id, category, queries) "
+        "SELECT (q.ts/3600)*3600, COALESCE(q.device_id, 0), d.category, COUNT(*) "
+        "FROM dns_queries q JOIN domains d ON d.id = q.domain_id WHERE q.ts >= ? AND q.ts < ? "
+        "GROUP BY 1, 2, 3 "
+        "ON CONFLICT(bucket, device_id, category) DO UPDATE SET queries = excluded.queries",
+        (start, end))
+    conn.execute(
+        "INSERT INTO stats_domains_daily(day, device_id, etld1, category, queries) "
+        "SELECT date(q.ts, 'unixepoch', 'localtime'), COALESCE(q.device_id, 0), d.etld1, "
+        "       MAX(d.category), COUNT(*) "
+        "FROM dns_queries q JOIN domains d ON d.id = q.domain_id WHERE q.ts >= ? AND q.ts < ? "
+        "GROUP BY 1, 2, 3 "
+        "ON CONFLICT(day, device_id, etld1) DO UPDATE SET queries = queries + excluded.queries, "
+        "category = excluded.category",
+        (start, end))
+    # značka ve stejné transakci jako součty: každá hodina se přičte právě jednou
+    conn.execute("INSERT INTO settings(key, value) VALUES(?, ?) "
+                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (STATS_DONE_KEY, str(end)))
+
+
 def apply_retention(db: Database, days: int) -> int:
     cutoff = now() - days * 86400
+    try:
+        aggregate_stats(db)
+    except Exception:
+        log.exception("Hodinové souhrny DNS selhaly")
     with db.session() as conn:
-        cur = conn.execute("DELETE FROM dns_queries WHERE ts < ?", (cutoff,))
+        # Mažou se jen dotazy, které už jsou sečtené v souhrnech - jinak by zmizely beze stopy.
+        done = conn.execute("SELECT value FROM settings WHERE key=?", (STATS_DONE_KEY,)).fetchone()
+        q_cutoff = min(cutoff, int(done[0])) if done and done[0] else 0
+        cur = conn.execute("DELETE FROM dns_queries WHERE ts < ?", (q_cutoff,))
         conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 1", (cutoff,))
         conn.execute("DELETE FROM wifi_events WHERE ts < ?", (cutoff - 335 * 86400,))  # historie Wi-Fi: rok
         # provoz zařízení: starší než retence se sloučí po hodinách (span 3600), drží se rok
@@ -358,4 +421,6 @@ def apply_retention(db: Database, days: int) -> int:
         long_cut = now() - LONG_DAYS * 86400
         conn.execute("DELETE FROM lte_measurements WHERE ts < ?", (long_cut,))
         conn.execute("DELETE FROM stats_hourly WHERE bucket < ?", (long_cut,))
+        conn.execute("DELETE FROM stats_domains_daily WHERE day < date(?, 'unixepoch', 'localtime')",
+                     (now() - DOMAINS_DAILY_DAYS * 86400,))
         return cur.rowcount

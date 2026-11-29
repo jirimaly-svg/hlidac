@@ -5,6 +5,8 @@ pro lokální AI (Ollama), aby model pracoval s přesnými čísly.
 """
 from __future__ import annotations
 
+import time
+
 from .categorize import PRIVACY_CATEGORIES
 from .db import now
 
@@ -308,3 +310,30 @@ def lte_rsrp_jumps(conn, hours: int = 24 * 7) -> list[dict]:
     rows = conn.execute("SELECT ts, rsrp FROM lte_measurements WHERE ts>=? AND rsrp IS NOT NULL ORDER BY ts",
                         (now() - hours * 3600,)).fetchall()
     return list(reversed(lte.rsrp_jumps([(r["ts"], r["rsrp"]) for r in rows])))
+
+
+# ---------------------------------------------------------------- dlouhodobá historie DNS
+# Ze souhrnů (stats_hourly, stats_domains_daily) - drží se i po smazání jednotlivých dotazů.
+
+def history_daily(conn, days: int = 90, device_id: int | None = None) -> list[dict]:
+    """Dotazy za den (místní čas) podle kategorie: [{"day", "category", "queries"}]."""
+    since = int(time.time()) - days * 86400
+    where, params = "bucket >= ?", [since]
+    if device_id is not None:
+        where += " AND device_id = ?"
+        params.append(device_id)
+    return [dict(r) for r in conn.execute(
+        f"SELECT date(bucket, 'unixepoch', 'localtime') AS day, category, SUM(queries) AS queries "
+        f"FROM stats_hourly WHERE {where} GROUP BY day, category ORDER BY day, category", params)]
+
+
+def history_top_domains(conn, days: int = 30, device_id: int | None = None, limit: int = 30) -> list[dict]:
+    """Kam se zařízení (nebo celá síť) za posledních N dní ptalo nejvíc."""
+    where, params = "day >= date(?, 'unixepoch', 'localtime')", [int(time.time()) - days * 86400]
+    if device_id is not None:
+        where += " AND device_id = ?"
+        params.append(device_id)
+    return [dict(r) for r in conn.execute(
+        f"SELECT etld1, MAX(category) AS category, SUM(queries) AS queries, COUNT(DISTINCT day) AS days "
+        f"FROM stats_domains_daily WHERE {where} GROUP BY etld1 ORDER BY queries DESC LIMIT ?",
+        (*params, limit))]
