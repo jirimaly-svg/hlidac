@@ -780,6 +780,16 @@ def create_app(svc) -> FastAPI:
         with db.session() as conn:
             return sms.inbox(conn, max(1, min(limit, 500)))
 
+    @app.get("/api/history/daily")
+    def api_history_daily(days: int = 90, device_id: int | None = None):
+        with db.session() as conn:
+            return queries.history_daily(conn, max(1, min(days, 730)), device_id)
+
+    @app.get("/api/history/domains")
+    def api_history_domains(days: int = 30, device_id: int | None = None, limit: int = 30):
+        with db.session() as conn:
+            return queries.history_top_domains(conn, max(1, min(days, 366)), device_id, max(1, min(limit, 500)))
+
     @app.get("/api/traffic/summary")
     def api_traffic_summary():
         with db.session() as conn:
