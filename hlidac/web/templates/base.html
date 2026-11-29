@@ -43,6 +43,8 @@
     {{ side('/connection#sms', 'SMS z routeru', False) }}
     <div class="side-head">Historie</div>
     {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
+    {{ side('/souhrny', 'Týdenní souhrny', path.startswith('/souhrny')) }}
+    {{ side('/trendy', 'Trendy', path.startswith('/trendy')) }}
     <div class="side-head">Systém</div>
     {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
     {{ side('/settings#update', 'Aktualizace', False) }}
