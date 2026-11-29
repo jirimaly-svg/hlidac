@@ -13,6 +13,7 @@ Proměnné prostředí mají přednost před souborem:
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,7 @@ class Config:
     backup_enabled: bool = True
     backup_keep: int = 7
     trial: bool = False
+    config_error: str | None = None  # vadný hlidac.toml: běží se s výchozími hodnotami
 
     @property
     def db_path(self) -> Path:
@@ -106,47 +108,140 @@ def secure_home(home: Path) -> None:
         pass
 
 
+LAST_GOOD = "hlidac.toml.posledni-platny"
+
+
 def load_config(home: str | os.PathLike | None = None) -> Config:
+    """Načte konfiguraci. Nikdy nevyhodí výjimku kvůli obsahu souboru ani proměnným prostředí:
+    DNS celé domácnosti nesmí stát kvůli překlepu. Vadný soubor = poslední platná kopie
+    (hlidac.toml.posledni-platny), jinak výchozí hodnoty; vadná hodnota = výchozí jen pro ten klíč.
+    Chyby jsou v cfg.config_error."""
     home_path = Path(home or os.environ.get("HLIDAC_HOME", "instance")).resolve()
-    home_path.mkdir(parents=True, exist_ok=True)
+    errors: list[str] = []
+    try:
+        home_path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        errors.append(f"datový adresář: {exc}")
     toml_path = home_path / "hlidac.toml"
-    if not toml_path.exists():
-        toml_path.write_text(DEFAULT_TOML, encoding="utf-8")
+    try:
+        if not toml_path.exists():
+            toml_path.write_text(DEFAULT_TOML, encoding="utf-8")
+    except OSError as exc:
+        errors.append(f"nelze zapsat {toml_path.name}: {exc}")
     secure_home(home_path)
-    data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    data: dict = {}
+    try:
+        text = toml_path.read_text(encoding="utf-8")
+        data = tomllib.loads(text)
+        try:
+            (home_path / LAST_GOOD).write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        errors.append(f"{toml_path.name}: {exc}")
+        try:
+            data = tomllib.loads((home_path / LAST_GOOD).read_text(encoding="utf-8"))
+            errors.append("použita poslední platná konfigurace")
+        except Exception:
+            errors.append("použity výchozí hodnoty")
+    cfg = _build(home_path, data, errors)
+    cfg.config_error = "; ".join(errors)[:500] or None
+    return cfg
 
-    dns = data.get("dns", {})
-    web = data.get("web", {})
-    disc = data.get("discovery", {})
-    alerts = data.get("alerts", {})
-    ret = data.get("retention", {})
-    bak = data.get("backup", {})
 
+def _valid_upstream(v) -> bool:
+    if not isinstance(v, list) or not v:
+        return False
+    for item in v:
+        if not isinstance(item, str) or not item.strip():
+            return False
+        host, _, port = item.strip().rpartition(":") if item.count(":") == 1 else (item, "", "")
+        if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+            return False
+    return True
+
+
+def _port(v) -> int:
+    v = int(v)
+    if not 1 <= v <= 65535:
+        raise ValueError(f"port {v} mimo rozsah 1–65535")
+    return v
+
+
+def _build(home_path: Path, data: dict, errors: list[str]) -> Config:
     cfg = Config(home=home_path)
-    cfg.dns_listen = os.environ.get("HLIDAC_DNS_LISTEN") or dns.get("listen", cfg.dns_listen)
-    cfg.dns_port = int(os.environ.get("HLIDAC_DNS_PORT", dns.get("port", cfg.dns_port)))
-    cfg.dns_upstream = list(dns.get("upstream", cfg.dns_upstream))
-    cfg.dns_timeout = float(dns.get("timeout", cfg.dns_timeout))
-    cfg.web_host = os.environ.get("HLIDAC_WEB_HOST") or web.get("host", cfg.web_host)
-    cfg.web_port = int(os.environ.get("HLIDAC_WEB_PORT", web.get("port", cfg.web_port)))
-    cfg.discovery_subnet = disc.get("subnet", cfg.discovery_subnet)
-    cfg.discovery_interval = int(disc.get("interval_seconds", cfg.discovery_interval))
-    cfg.discovery_enabled = _flag(os.environ.get("HLIDAC_DISCOVERY"), disc.get("enabled", True))
-    cfg.learning_days = int(alerts.get("learning_days", cfg.learning_days))
-    cfg.notify_ads_tracking = bool(alerts.get("notify_ads_tracking", cfg.notify_ads_tracking))
-    cfg.retention_days = int(ret.get("raw_days", cfg.retention_days))
-    cfg.backup_enabled = bool(bak.get("enabled", cfg.backup_enabled))
-    cfg.backup_keep = max(1, int(bak.get("keep", cfg.backup_keep)))
+    if sys.platform.startswith("linux"):
+        cfg.dns_listen = "auto"  # 0.0.0.0:53 na Linuxu koliduje se systemd-resolved
+
+    def sect(name: str) -> dict:
+        v = data.get(name, {})
+        if not isinstance(v, dict):
+            errors.append(f"[{name}] není sekce")
+            return {}
+        return v
+
+    def get(section: dict, sname: str, key: str, default, conv, env: str | None = None):
+        raw = os.environ.get(env) if env else None
+        src = f"proměnná {env}" if raw not in (None, "") else f"[{sname}] {key}"
+        if raw in (None, ""):
+            if key not in section:
+                return default
+            raw = section[key]
+        try:
+            return conv(raw)
+        except Exception as exc:
+            errors.append(f"{src}: {exc}")
+            return default
+
+    def text(v) -> str:
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError("musí být text")
+        return v.strip()
+
+    def upstream(v) -> list[str]:
+        if not _valid_upstream(v):
+            raise ValueError("musí být neprázdný seznam adres, např. [\"192.168.1.1\"]")
+        return [x.strip() for x in v]
+
+    def positive(v) -> float:
+        v = float(v)
+        if v <= 0:
+            raise ValueError("musí být kladné číslo")
+        return v
+
+    def boolean(v) -> bool:
+        if not isinstance(v, bool):
+            raise ValueError("musí být true nebo false")
+        return v
+
+    dns, web, disc = sect("dns"), sect("web"), sect("discovery")
+    alerts, ret, bak = sect("alerts"), sect("retention"), sect("backup")
+    cfg.dns_listen = get(dns, "dns", "listen", cfg.dns_listen, text, "HLIDAC_DNS_LISTEN")
+    cfg.dns_port = get(dns, "dns", "port", cfg.dns_port, _port, "HLIDAC_DNS_PORT")
+    cfg.dns_upstream = get(dns, "dns", "upstream", cfg.dns_upstream, upstream)
+    cfg.dns_timeout = get(dns, "dns", "timeout", cfg.dns_timeout, positive)
+    cfg.web_host = get(web, "web", "host", cfg.web_host, text, "HLIDAC_WEB_HOST")
+    cfg.web_port = get(web, "web", "port", cfg.web_port, _port, "HLIDAC_WEB_PORT")
+    cfg.discovery_subnet = get(disc, "discovery", "subnet", cfg.discovery_subnet, str)
+    cfg.discovery_interval = get(disc, "discovery", "interval_seconds", cfg.discovery_interval, int)
+    cfg.discovery_enabled = _flag(os.environ.get("HLIDAC_DISCOVERY"),
+                                  get(disc, "discovery", "enabled", True, boolean))
+    cfg.learning_days = get(alerts, "alerts", "learning_days", cfg.learning_days, int)
+    cfg.notify_ads_tracking = get(alerts, "alerts", "notify_ads_tracking", cfg.notify_ads_tracking, boolean)
+    cfg.retention_days = get(ret, "retention", "raw_days", cfg.retention_days, int)
+    cfg.backup_enabled = get(bak, "backup", "enabled", cfg.backup_enabled, boolean)
+    cfg.backup_keep = max(1, get(bak, "backup", "keep", cfg.backup_keep, int))
     cfg.trial = _flag(os.environ.get("HLIDAC_ZKUSEBNI"), False)
     if cfg.trial:
         # Zkušební verze nesmí zasáhnout do sítě: bez proměnných prostředí jen lokálně,
         # na nestandardních portech (bez práv správce a firewallu) a bez skenu sítě.
-        env = os.environ.get
-        cfg.dns_listen = env("HLIDAC_DNS_LISTEN") or "127.0.0.1"
-        cfg.dns_port = int(env("HLIDAC_DNS_PORT") or TRIAL_DNS_PORT)
-        cfg.web_host = env("HLIDAC_WEB_HOST") or "127.0.0.1"
-        cfg.web_port = int(env("HLIDAC_WEB_PORT") or TRIAL_WEB_PORT)
-        cfg.discovery_enabled = _flag(env("HLIDAC_DISCOVERY"), False)
+        cfg.dns_listen = get({}, "", "", "127.0.0.1", text, "HLIDAC_DNS_LISTEN")
+        cfg.dns_port = get({}, "", "", TRIAL_DNS_PORT, _port, "HLIDAC_DNS_PORT")
+        cfg.web_host = get({}, "", "", "127.0.0.1", text, "HLIDAC_WEB_HOST")
+        cfg.web_port = get({}, "", "", TRIAL_WEB_PORT, _port, "HLIDAC_WEB_PORT")
+        cfg.discovery_enabled = _flag(os.environ.get("HLIDAC_DISCOVERY"), False)
     return cfg
 
 

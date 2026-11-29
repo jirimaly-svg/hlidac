@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import sqlite3
 import threading
 import time
 from dataclasses import dataclass
@@ -127,14 +128,23 @@ class Recorder:
         self._thread: threading.Thread | None = None
         self._arp: dict[str, str] = {}
         self._arp_ts = 0.0
-        self._own_ip = netutil.local_ip()
-        self._own_mac = netutil.own_mac()
+        try:  # zapisovač se vytváří před DNS – zjištění vlastní adresy ho nesmí shodit
+            self._own_ip = netutil.local_ip()
+        except Exception:
+            self._own_ip = "127.0.0.1"
+        try:
+            self._own_mac = netutil.own_mac()
+        except Exception:
+            self._own_mac = None
         self._alert_budget: dict[tuple[int, int], int] = {}  # (device, hodina) -> počet
         self.processed = 0
         self.dropped = 0
 
     # -- veřejné API pro DNS senzor
     def submit(self, ev: QueryEvent) -> None:
+        if self.db is None:  # omezený režim (databáze nenaběhla): dotaz se jen přepošle, nezaznamená
+            self.dropped += 1
+            return
         try:
             self.queue.put_nowait(ev)
         except queue.Full:
@@ -164,10 +174,18 @@ class Recorder:
             except queue.Empty:
                 pass
             if batch:
-                try:
-                    self.process(batch)
-                except Exception:
-                    log.exception("Zápis dávky DNS dotazů selhal")
+                for attempt in (1, 2):
+                    try:
+                        self.process(batch)
+                        break
+                    except sqlite3.OperationalError as exc:
+                        if attempt == 1 and "locked" in str(exc).lower():
+                            log.warning("Databáze je zamčená, dávku %d dotazů zkusím znovu", len(batch))
+                            continue
+                        log.exception("Zápis dávky DNS dotazů selhal")
+                    except Exception:
+                        log.exception("Zápis dávky DNS dotazů selhal")
+                        break
 
     def _mac_for(self, ip: str) -> str | None:
         mac = self._arp.get(ip)
@@ -186,7 +204,7 @@ class Recorder:
                     ip = self._own_ip if is_self else ev.client_ip
                     dev_cache[ev.client_ip] = upsert_device(conn, ip, mac, ev.ts, is_self=is_self)
                 self._record(conn, dev_cache[ev.client_ip], ev)
-                self.processed += 1
+        self.processed += len(batch)  # až po zápisu – opakovaná dávka (zámek DB) se nepočítá dvakrát
 
     def _record(self, conn, device_id: int, ev: QueryEvent) -> None:
         name = normalize(ev.qname)

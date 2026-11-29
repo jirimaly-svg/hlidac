@@ -341,26 +341,44 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
     systemctl enable hlidac >/dev/null 2>&1
     systemctl enable --now hlidac-update.path >/dev/null 2>&1 || warn "Nepodařilo se zapnout hlidac-update.path (aktualizace z webu)"
     systemctl restart hlidac
+    # SVC_OK: 1 = vše běží, 2 = omezený režim (DNS ano, data ne), 3 = DNS ano, web ne, 0 = neběží
     for _ in $(seq 1 30); do
-        if python3 - "$WEB_PORT" <<'PY' 2>/dev/null
-import sys, urllib.request
-urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/login", timeout=2)
+        WEB_STATE=$(python3 - "$WEB_PORT" <<'PY' 2>/dev/null
+import sys, urllib.error, urllib.request
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/login", timeout=2)
+    print("ok")
+except urllib.error.HTTPError as e:
+    print("degraded" if e.code == 503 else "down")
+except Exception:
+    print("down")
 PY
-        then SVC_OK=1; break; fi
+)
+        [ "$WEB_STATE" = ok ] && { SVC_OK=1; break; }
+        [ "$WEB_STATE" = degraded ] && { SVC_OK=2; break; }
         systemctl is-active --quiet hlidac || break
         sleep 1
     done
-    if [ "$SVC_OK" = 1 ]; then
-        ok "Služba hlidac běží a spouští se sama po zapnutí PC"
-    else
-        warn "Služba se nerozběhla. Posledních 30 řádků logu:"
-        journalctl -u hlidac -n 30 --no-pager || true
-        die "Hlídač neběží – pošli výpis výše. Stav: systemctl status hlidac"
-    fi
+    if [ "$SVC_OK" = 0 ] && systemctl is-active --quiet hlidac && "$VENV/bin/python" - "${LAN_IP:-127.0.0.1}" "$DNS_PORT" <<'PY' 2>/dev/null
+import sys
+from dnslib import DNSRecord
+DNSRecord.parse(DNSRecord.question("example.com").send(sys.argv[1], int(sys.argv[2]), timeout=3))
+PY
+    then SVC_OK=3; fi
+    case "$SVC_OK" in
+        1) ok "Služba hlidac běží a spouští se sama po zapnutí PC" ;;
+        2) warn "Hlídač běží v OMEZENÉM REŽIMU: DNS funguje (internet doma jde), ale databáze nenaběhla. Log:"
+           journalctl -u hlidac -n 30 --no-pager || true ;;
+        3) warn "DNS běží (internet doma jde), ale webové rozhraní ne – Hlídač ho zkouší spustit znovu. Log:"
+           journalctl -u hlidac -n 30 --no-pager || true ;;
+        *) warn "Služba se nerozběhla. Posledních 30 řádků logu:"
+           journalctl -u hlidac -n 30 --no-pager || true
+           die "Hlídač neběží – pošli výpis výše. Stav: systemctl status hlidac" ;;
+    esac
 else
     warn "systemd tu neběží (kontejner?) – službu nespouštím. Ručně: sudo -u $SVC_USER HLIDAC_HOME=$DATA_DIR $VENV/bin/python -m hlidac"
 fi
-[ "$WAS_RUNNING" = 1 ] && [ "$SVC_OK" = 1 ] && ok "Aktualizace hotová, DNS zase běží"
+[ "$WAS_RUNNING" = 1 ] && [ "$SVC_OK" != 0 ] && ok "Aktualizace hotová, DNS zase běží"
 
 # ---------------------------------------------------------------- 12) shrnutí
 SHOW_IP=${LAN_IP:-"(nezjištěno – příkaz: ip -4 addr)"}

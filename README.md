@@ -296,6 +296,15 @@ bash -n scripts/linux/*.sh && shellcheck scripts/linux/*.sh   # instalační skr
 
 ## Řešení problémů
 
+**DNS má přednost před vším ostatním.** DNS senzor startuje jako první a nezávisí na webu,
+konfiguraci ani databázi:
+- obsazený port webu (8080) – DNS běží dál, web se zkouší spustit znovu (10 s až 10 min),
+- chyba v `hlidac.toml` – použije se poslední platná kopie (`hlidac.toml.posledni-platny`),
+  u jednotlivé vadné hodnoty výchozí hodnota; v GUI se objeví upozornění,
+- poškozená databáze – **omezený režim**: DNS přeposílá (internet doma jde), dotazy se nezaznamenávají
+  a web na všem vrací stránku „Hlídač běží v omezeném režimu“ s příčinou (detail jen z tohoto počítače).
+
+
 | Problém | Řešení |
 |---|---|
 | „DNS senzor neběží – nelze otevřít port 53“ | Port drží jiný program (např. sdílení připojení k internetu ve Windows, Hyper-V/WSL DNS proxy, AdGuard). Zjistíš to příkazem `netstat -ano \| findstr :53`. |

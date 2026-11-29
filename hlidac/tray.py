@@ -129,7 +129,6 @@ def setup_logging(home: Path) -> None:
 
 class App:
     def __init__(self, home: str | None):
-        import uvicorn
 
         from .__main__ import Services
         from .web.app import create_app
@@ -138,21 +137,28 @@ class App:
         self.home = self.svc.cfg.home
         host = "127.0.0.1" if self.svc.cfg.web_host in ("0.0.0.0", "::") else self.svc.cfg.web_host
         self.url = f"http://{'localhost' if host == '127.0.0.1' else host}:{self.svc.cfg.web_port}"
-        self.svc.start()
-        config = uvicorn.Config(create_app(self.svc), host=self.svc.cfg.web_host,
-                                port=self.svc.cfg.web_port, log_level="warning", log_config=None)
-        self.server = uvicorn.Server(config)
-        self.server_thread = threading.Thread(target=self.server.run, name="web", daemon=True)
-        self.server_thread.start()
+        self.svc.start()                 # DNS startuje první, i když zbytek selže
+        from .__main__ import WebRunner, degraded_app
+        app = None
+        if not self.svc.degraded:
+            try:
+                app = create_app(self.svc)
+            except Exception as exc:
+                self.svc.web_error = f"Webové rozhraní nejde vytvořit: {exc}"[:300]
+                log.exception("Vytvoření webového rozhraní selhalo – DNS běží dál")
+        self.web = WebRunner(self.svc, app or degraded_app(self.svc))  # obsazený port = další pokus, DNS běží
+        self.web.start()
         self.icon = None
         self._stop = threading.Event()
-        with self.svc.db.session() as conn:
-            self.last_alert_id = conn.execute("SELECT COALESCE(MAX(id),0) FROM alerts").fetchone()[0]
+        self.last_alert_id = 0
+        if self.svc.db is not None:
+            with self.svc.db.session() as conn:
+                self.last_alert_id = conn.execute("SELECT COALESCE(MAX(id),0) FROM alerts").fetchone()[0]
 
     def wait_ready(self, timeout: float = 15) -> bool:
         end = time.time() + timeout
         while time.time() < end:
-            if self.server.started:
+            if self.web and self.web.started:
                 return True
             time.sleep(0.1)
         return False
@@ -163,12 +169,17 @@ class App:
     def status_text(self) -> str:
         if not self.svc.dns.running:
             return "DNS senzor NEBĚŽÍ – otevři Hlídač"
+        if self.svc.degraded:
+            return "Omezený režim: běží jen DNS – viz hlidac.log"
+        if self.svc.web_error:
+            return "DNS běží · webové rozhraní ne (port obsazený?)"
         return f"DNS běží · zpracováno {self.svc.recorder.processed} dotazů"
 
     def quit(self, icon, _item=None):
         self._stop.set()
-        self.server.should_exit = True
         try:
+            if self.web:
+                self.web.stop()
             self.svc.stop()
         finally:
             icon.stop()
@@ -189,6 +200,8 @@ class App:
                 last_ok = ok
             if self.icon:
                 self.icon.title = f"{APP_NAME} – {self.status_text()}"[:127]
+            if self.svc.db is None:
+                continue
             try:
                 with self.svc.db.session() as conn:
                     rows = conn.execute(
@@ -234,6 +247,8 @@ class App:
                 self.open_ui()
                 if not self.svc.dns.running:
                     icon.notify(self.svc.dns.error or "DNS senzor neběží", APP_NAME)
+            elif self.svc.degraded:
+                icon.notify("Hlídač běží v omezeném režimu (jen DNS): " + self.svc.startup_error[:150], APP_NAME)
         self.icon.run(setup=on_ready)
 
 

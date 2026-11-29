@@ -91,19 +91,30 @@ def update_source(db: Database, source_id: int, fetcher=fetch) -> tuple[int, str
     return len(domains), None
 
 
+RECATEGORIZE_BATCH = 500
+
+
 def recategorize_all(db: Database, categorizer) -> int:
-    """Po aktualizaci seznamů přepočítá kategorie (kromě ručně nastavených)."""
-    changed = 0
+    """Po aktualizaci seznamů přepočítá kategorie (kromě ručně nastavených).
+    Kategorie se počítají mimo transakci a zapisují jen změněné řádky po dávkách – zapisovač
+    DNS dotazů tak nečeká na zámek databáze po celou dobu (dřív jedna dlouhá transakce)."""
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT id, name, category FROM domains WHERE category_source IS NULL OR category_source != 'manual'"
+            "SELECT id, name, category, category_source, vendor FROM domains "
+            "WHERE category_source IS NULL OR category_source != 'manual'"
         ).fetchall()
-        for row in rows:
-            m = categorizer.categorize(row["name"])
+    updates = []
+    changed = 0
+    for row in rows:
+        m = categorizer.categorize(row["name"])
+        vendor = m.vendor or row["vendor"]
+        if (m.category, m.source, vendor) != (row["category"], row["category_source"], row["vendor"]):
             if m.category != row["category"]:
                 changed += 1
-            conn.execute(
+            updates.append((m.category, m.source, m.vendor, row["id"]))
+    for i in range(0, len(updates), RECATEGORIZE_BATCH):
+        with db.session() as conn:
+            conn.executemany(
                 "UPDATE domains SET category=?, category_source=?, vendor=COALESCE(?, vendor) WHERE id=?",
-                (m.category, m.source, m.vendor, row["id"]),
-            )
+                updates[i:i + RECATEGORIZE_BATCH])
     return changed
