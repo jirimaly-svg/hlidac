@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, cause, version_label, lte, notify, queries, routercheck, sms, traffic, wifi
+from .. import __version__, backup, cause, version_label, lte, notify, queries, routercheck, sms, store, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -350,14 +350,17 @@ def create_app(svc) -> FastAPI:
                 "SELECT v.*, (SELECT COUNT(*) FROM dns_queries q WHERE q.device_id=v.id AND q.ts>=?) AS q24, "
                 "rc.conn AS rc_conn, rc.online AS rc_online, rc.since AS rc_since, rc.last_seen AS rc_last "
                 "FROM devices v LEFT JOIN router_clients rc ON rc.device_id = v.id "
-                "ORDER BY v.is_self DESC, COALESCE(rc.online, 0) DESC, v.last_seen DESC",
+                "ORDER BY v.is_self DESC, v.known ASC, COALESCE(rc.online, 0) DESC, v.last_seen DESC",
                 (int(datetime.now().timestamp()) - 86400,),
             ).fetchall()
             online = wifi.current(conn)
             events = wifi.events(conn, 40)
             has_router = conn.execute("SELECT COUNT(*) FROM router_clients").fetchone()[0] > 0
-        return render(request, "devices.html", devices=[dict(r) for r in rows], online=online,
-                      events=events, has_router=has_router)
+        devices = [dict(r) for r in rows]
+        return render(request, "devices.html", devices=devices, online=online,
+                      events=events, has_router=has_router,
+                      unknown=len({d["id"] for d in devices if not d["known"] and not d["is_self"]}),
+                      shown_at=int(time.time()))
 
     @app.get("/devices/{device_id}", response_class=HTMLResponse)
     def device_page(request: Request, device_id: int, hours: int = 24):
@@ -386,7 +389,27 @@ def create_app(svc) -> FastAPI:
         with db.session() as conn:
             conn.execute("UPDATE devices SET name=?, type=?, notes=? WHERE id=?",
                          (name.strip() or None, type, notes.strip() or None, device_id))
+            if name.strip():
+                store.mark_known(conn, device_id)   # pojmenované = tvoje
         return RedirectResponse(f"/devices/{device_id}", status_code=303)
+
+    @app.post("/devices/{device_id}/known")
+    def device_known(device_id: int, known: str = Form("1")):
+        with db.session() as conn:
+            if known == "1":
+                store.mark_known(conn, device_id)
+            else:
+                conn.execute("UPDATE devices SET known=0 WHERE id=? AND is_self=0", (device_id,))
+        return RedirectResponse(f"/devices/{device_id}", status_code=303)
+
+    @app.post("/known-devices")
+    def devices_known_all(shown_at: int = Form(0)):
+        # jen zařízení, která byla na stránce vidět - ne to, co se připojilo mezitím
+        with db.session() as conn:
+            for (dev_id,) in conn.execute("SELECT id FROM devices WHERE known=0 AND first_seen<=?",
+                                          (shown_at,)).fetchall():
+                store.mark_known(conn, dev_id)
+        return RedirectResponse("/devices", status_code=303)
 
     @app.post("/devices/{device_id}/delete")
     def device_delete(device_id: int):

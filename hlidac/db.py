@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS devices (
     random_mac    INTEGER NOT NULL DEFAULT 0,
     notes         TEXT,
     first_seen    INTEGER NOT NULL,
-    last_seen     INTEGER NOT NULL
+    last_seen     INTEGER NOT NULL,
+    known         INTEGER NOT NULL DEFAULT 0,  -- 1 = uživatel ho zná (schválil/pojmenoval) nebo bylo v síti od začátku
+    unknown_alerted INTEGER                    -- kdy přišlo upozornění „neznámé zařízení“ (jen jednou)
 );
 
 CREATE TABLE IF NOT EXISTS device_ips (
@@ -210,6 +212,34 @@ def now() -> int:
     return int(time.time())
 
 
+BASELINE_SECONDS = 600
+
+# (verze, tabulka, sloupec, definice, SQL pro doplnění hodnot ve starých řádcích)
+# POZOR: nový sloupec patří do SCHEMA i sem. Index nebo pohled na NOVÝ sloupec do SCHEMA nedávat
+# (SCHEMA běží před migrací a na staré databázi by selhal) - patří do SQL pro doplnění tady.
+MIGRATIONS = [
+    # Zařízení, která v síti byla už před touto verzí, bereme jako známá (jinak by po
+    # aktualizaci přišla upozornění na všechno). Uživatel je může projít na stránce Zařízení.
+    (6, "devices", "known", "INTEGER NOT NULL DEFAULT 0", "UPDATE devices SET known=1"),
+    (6, "devices", "unknown_alerted", "INTEGER", "UPDATE devices SET unknown_alerted=first_seen"),
+]
+
+
+def migrate(conn, old_version: int) -> list[str]:
+    """Doplní sloupce, které ve starší databázi chybějí. Bezpečné opakovat (kontroluje,
+    jestli sloupec už existuje). Vrací seznam provedených změn."""
+    done = []
+    for version, table, column, definition, backfill in MIGRATIONS:
+        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column in cols:
+            continue
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        if backfill:
+            conn.execute(backfill)
+        done.append(f"{table}.{column}")
+    return done
+
+
 class Database:
     def __init__(self, path: Path | str):
         self.path = str(path)
@@ -232,9 +262,31 @@ class Database:
             conn.close()
 
     def init(self) -> None:
+        """Vytvoří chybějící tabulky a převede starší databázi na aktuální schéma.
+        ``CREATE TABLE IF NOT EXISTS`` do existující tabulky nový sloupec nepřidá - to dělají
+        MIGRATIONS (posudek S4). Celý převod běží v jedné transakci: buď celý, nebo vůbec."""
         with self.session() as conn:
+            had_tables = conn.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='devices'").fetchone()[0] > 0
+            old = conn.execute("PRAGMA user_version").fetchone()[0]
             conn.executescript(SCHEMA)
-            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            conn.execute("BEGIN IMMEDIATE")
+            if had_tables:
+                migrate(conn, old)
+                if old < 6:
+                    # Návrat ze starší verze (ta sloupce nezná, zařízení zakládá s known=0) a zpět:
+                    # co mezitím přibylo, už stará verze ohlásila - podruhé ne.
+                    conn.execute("UPDATE devices SET unknown_alerted=first_seen "
+                                 "WHERE known=0 AND unknown_alerted IS NULL")
+            else:
+                # Nová instalace: co se v síti objeví v prvních 10 minutách, je domácnost (ne vetřelec).
+                conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('devices_baseline_until', ?)",
+                             (str(int(time.time()) + BASELINE_SECONDS),))
+            if old > SCHEMA_VERSION:
+                import logging
+                logging.getLogger(__name__).warning(
+                    "Databáze je z novější verze Hlídače (%s > %s) - značku verze nesnižuji", old, SCHEMA_VERSION)
+            conn.execute(f"PRAGMA user_version={max(old, SCHEMA_VERSION)}")
 
     # --- nastavení (klíč/hodnota) ---
     def get_setting(self, key: str, default: str | None = None) -> str | None:

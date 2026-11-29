@@ -5,6 +5,14 @@
 {% block content %}
 <h1>Zařízení</h1>
 <div class="sub">Nalezená ARP skenem sítě, z DNS dotazů a ze seznamu připojených zařízení v routeru. Klikni na zařízení a pojmenuj ho.</div>
+{% if unknown %}
+<div class="alert-banner"><strong>Neznámá zařízení: {{ unknown }}.</strong> Jsou nahoře v seznamu.
+  Svoje zařízení pojmenuj nebo označ jako známé – na další neznámé zařízení v hlavní Wi-Fi nebo na kabelu
+  pak přijde upozornění do mobilu. Zařízení v síti pro hosty se jen zapíšou do upozornění.
+  <form class="inline" method="post" action="/known-devices" style="margin-left:8px"
+        onsubmit="return confirm('Označit všechna neznámá zařízení jako známá?')"><input type="hidden" name="shown_at" value="{{ shown_at }}"><button class="btn small">Všechna jsou moje</button></form>
+</div>
+{% endif %}
 {% if has_router %}
 <div class="panel" style="margin-bottom:16px">
   <h2>Právě připojeno k routeru ({{ online|length }})</h2>
@@ -25,7 +33,7 @@
     <tr><th>Název</th><th>Typ</th><th>Připojení</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
     {% for d in devices %}
     <tr>
-      <td><a href="/devices/{{ d.id }}">{{ d|label }}</a>{% if d.hostname and d.name %}<div class="muted small">{{ d.hostname }}</div>{% endif %}</td>
+      <td>{% if not d.known and not d.is_self %}<span class="badge bad" title="Neznámé zařízení – otevři ho a označ jako známé, je-li tvoje">neznámé</span> {% endif %}<a href="/devices/{{ d.id }}">{{ d|label }}</a>{% if d.hostname and d.name %}<div class="muted small">{{ d.hostname }}</div>{% endif %}</td>
       <td>{{ DEVICE_TYPES.get(d.type, d.type) }}</td>
       <td class="small">{% if d.rc_conn %}<span class="dot {{ 'on' if d.rc_online else 'off' }}"></span>{{ CONN_LABELS.get(d.rc_conn, d.rc_conn) }}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="mono">{{ d.ip or '—' }}</td>

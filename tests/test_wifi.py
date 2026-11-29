@@ -59,7 +59,9 @@ def test_read_clients_requests_only_safe_attrs():
 def svc(tmp_path):
     (tmp_path / "hlidac.toml").write_text('[dns]\nport=53530\n', encoding="utf-8")
     from hlidac.__main__ import Services
-    return Services(str(tmp_path))
+    s = Services(str(tmp_path))
+    s.db.set_setting("devices_baseline_until", "0")   # testy mají pevné časy, základní okno vypnout
+    return s
 
 
 def test_sync_events_and_devices(svc):
@@ -81,8 +83,13 @@ def test_sync_events_and_devices(svc):
         ev = wifi.sync(conn, new, 1180)                                         # telefon zpět + cizí zařízení
         assert sorted((e["mac"], e["event"]) for e in ev) == [("00:1a:11:aa:bb:cc", "connect"),
                                                               ("a2:22:d1:7a:e9:dc", "connect")]
-        alerts = conn.execute("SELECT title FROM alerts WHERE type='new_device'").fetchall()
-        assert len(alerts) == 1 and "192.168.1.50" in alerts[0][0]
+        from hlidac.store import check_unknown_devices
+        assert check_unknown_devices(conn, 1200) == 0            # upozornění až po chvíli
+        assert check_unknown_devices(conn, 1180 + 120) == 1
+        assert check_unknown_devices(conn, 1400) == 0            # jen jednou
+        alerts = conn.execute("SELECT title, severity FROM alerts WHERE type='new_device'").fetchall()
+        assert len(alerts) == 1 and "192.168.1.50" in alerts[0][0] and "Wi-Fi 2,4 GHz" in alerts[0][0]
+        assert alerts[0][1] == "warn"
         since = conn.execute("SELECT since FROM router_clients WHERE mac='a2:22:d1:7a:e9:dc'").fetchone()[0]
         assert since == 1180
         assert len(wifi.current(conn)) == 3
