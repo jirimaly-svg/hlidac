@@ -12,7 +12,7 @@
 #   - aplikaci nainstaluje do /opt/hlidac/releases/<verze> (vlastní venv), /opt/hlidac/venv ukazuje
 #     na běžící verzi; nová se před přepnutím zkusí a při selhání se vrátí předchozí,
 #     data do /var/lib/hlidac,
-#   - vytvoří a spustí službu systemd "hlidac" (start po zapnutí PC, restart po pádu),
+#   - vytvoří a spustí službu systemd "hlidac" (start po zapnutí PC, restart vždy, když skončí),
 #   - DNS senzor poslouchá jen na IP adrese PC v místní síti (listen = "auto"), takže
 #     nekoliduje se systemd-resolved (127.0.0.53:53) a internet tohoto PC zůstane beze změny,
 #   - systemd-resolved dostane záložní DNS = router (/etc/systemd/resolved.conf.d/hlidac.conf),
@@ -263,6 +263,8 @@ Description=Hlídač – monitor domácí sítě (DNS senzor a webové rozhraní
 Documentation=https://github.com/jirimaly-svg/hlidac
 Wants=network-online.target
 After=network-online.target
+# Na Hlídači visí DNS celé domácnosti: restartovat vždy a nikdy to nevzdat
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -274,8 +276,10 @@ WorkingDirectory=$DATA_DIR
 # pojistka: aktualizace nedoběhla (výpadek proudu) -> předchozí ověřená verze (root, mimo sandbox)
 ExecStartPre=+/bin/bash $APP_DIR/hlidac-guard.sh
 ExecStart=$VENV/bin/python -m hlidac --home $DATA_DIR
-Restart=on-failure
+Restart=always
 RestartSec=5
+# rezerva deskriptorů pro souběžné DNS dotazy (výchozích 1024 jde vyčerpat z LAN)
+LimitNOFILE=8192
 TimeoutStopSec=20
 UMask=0077
 
