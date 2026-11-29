@@ -111,6 +111,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.sms
     if t == "router_config":
         return st.router or alert["severity"] == "high"
+    if t == "router_password":
+        return True     # na Linuxu (služba bez ikony) je mobil jediná cesta, jak se to dozvědět
     if t == "health":
         return st.health or alert["severity"] == "high"
     return alert["severity"] == "high"
@@ -124,6 +126,7 @@ SHORT_TITLES = {
     "router_config": "Změna nastavení routeru",
     "sms": "SMS z routeru",
     "health": "Stav Hlídače",
+    "router_password": "Router odmítl heslo",
 }
 
 

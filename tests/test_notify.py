@@ -132,3 +132,25 @@ def test_settings_page_and_routes(svc, sent, monkeypatch):
     monkeypatch.setattr(notify, "telegram_chat_id", lambda token: "12345")
     r = client.post("/settings/notify/telegram-chat")
     assert "Chat nalezen (12345)" in r.text and notify.load_settings(svc.db).tg_chat == "12345"
+
+
+def test_router_password_alert_goes_to_phone(svc, monkeypatch):
+    """Na Linuxu běží Hlídač jako služba bez ikony - pozastavené čtení routeru se musí dozvědět z mobilu."""
+    from hlidac import notify
+    from hlidac.store import add_alert
+    st = notify.load_settings(svc.db)
+    assert notify.wanted({"type": "router_password", "severity": "warn"}, st) is True
+    with svc.db.session() as conn:
+        add_alert(conn, "router_password", "warn", "Router odmítl heslo – test")
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda st, title, msg, severity="warn": sent.append((title, msg)))
+    svc.db.set_setting("notify_channel", "ntfy")
+    svc.db.set_setting("notify_ntfy_url", "https://ntfy.sh/hlidac-test")
+    svc.notifier.process()
+    assert any("Router odmítl heslo" in (t + m) for t, m in sent)
+
+
+def test_router_password_alert_uses_known_severity():
+    import inspect
+    from hlidac import lte
+    assert '"router_password", "warning"' not in inspect.getsource(lte)
