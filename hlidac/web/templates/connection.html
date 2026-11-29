@@ -35,7 +35,7 @@
 {% endif %}
 
 {% if u.counting_since %}
-<div class="panel" style="margin-bottom:16px">
+<div class="panel" id="data" style="margin-bottom:16px">
   <h2>Spotřeba dat <span class="muted small">podle routeru · počítá se od {{ u.counting_since|ts('%d.%m.%Y %H:%M') }}</span></h2>
   <div class="grid g4">
     {% for label, x in [('Dnes', u.today), ('Posledních 7 dní', u.week), ('Posledních 30 dní', u.month)] %}
@@ -87,7 +87,7 @@
   <div class="panel stat">{{ v('jitter_ms', s.jitter_ms, ' ms') }}<div class="l">jitter · DNS {{ s.dns_ms|num(0) }} ms · router {{ s.router_ms|num(0) }} ms</div></div>
 </div>
 
-<div class="grid g2" style="margin-top:16px">
+<div class="grid g2" id="signal" style="margin-top:16px">
   <div class="panel"><h2>Odezva a ztráta paketů</h2><div class="chart-box"><canvas id="lte-lat"></canvas></div></div>
   <div class="panel"><h2>Signál z routeru</h2><div class="chart-box"><canvas id="lte-sig"></canvas></div></div>
 </div>
@@ -132,7 +132,7 @@
 </div>
 
 <div class="grid g2" style="margin-top:16px">
-  <div class="panel">
+  <div class="panel" id="vypadky">
     <h2>Výpadky internetu</h2>
     {% if outages %}
     <table>
@@ -242,10 +242,15 @@
   </table>
   <p class="small muted">Tučně nepřečtené v routeru. Nové SMS se přeposílají do mobilu, pokud je zapnuté v Nastavení → Upozornění do mobilu.</p>
 </div>
+{% else %}
+<div class="panel" style="margin-top:16px" id="sms">
+  <h2>SMS z routeru</h2>
+  <p class="muted">Zatím žádné. SMS ze SIM karty v routeru se tu objeví, když Hlídač čte router (heslo v nastavení měření).</p>
+</div>
 {% endif %}
 
 <div class="grid g2" style="margin-top:16px">
-  <div class="panel">
+  <div class="panel" id="nastaveni">
     <h2>Nastavení měření</h2>
     {% if trial %}<div class="alert-banner small"><strong>Zkušební verze:</strong> zapínej jen tehdy, když neběží
       <span class="mono">lte_monitor.py</span> (ani jiné přihlášení do administrace routeru). Router pustí jen jedno přihlášení

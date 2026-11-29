@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, cause, version_label, lte, notify, queries, routercheck, sms, store, traffic, wifi
+from .. import __version__, backup, cause, home, version_label, lte, notify, queries, routercheck, sms, store, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -263,6 +263,11 @@ def create_app(svc) -> FastAPI:
         with db.session() as conn:
             unread = conn.execute("SELECT COUNT(*) FROM alerts WHERE acknowledged=0").fetchone()[0]
         ctx.setdefault("unread", unread)
+        if "unknown_devices" not in ctx:
+            with db.session() as conn:
+                ctx["unknown_devices"] = conn.execute(
+                    "SELECT COUNT(*) FROM devices d WHERE d.known=0 AND d.is_self=0 AND NOT EXISTS ("
+                    "SELECT 1 FROM router_clients rc WHERE rc.device_id=d.id AND rc.conn LIKE 'guest%')").fetchone()[0]
         ctx.setdefault("dns_ok", svc.dns.running)
         ctx.setdefault("dns_error", svc.dns.error)
         ctx.setdefault("config_errors", svc.cfg.errors)
@@ -328,6 +333,12 @@ def create_app(svc) -> FastAPI:
 
     # ------------------------------------------------------------ stránky
     @app.get("/", response_class=HTMLResponse)
+    def home_page(request: Request):
+        with db.session() as conn:
+            h = home.build(conn, svc)
+        return render(request, "home.html", h=h, unknown_devices=h["unknown_devices"])
+
+    @app.get("/sit", response_class=HTMLResponse)
     def dashboard(request: Request, hours: int = 24):
         hours = max(1, min(hours, 24 * 30))
         with db.session() as conn:
@@ -394,13 +405,14 @@ def create_app(svc) -> FastAPI:
         return RedirectResponse(f"/devices/{device_id}", status_code=303)
 
     @app.post("/devices/{device_id}/known")
-    def device_known(device_id: int, known: str = Form("1")):
+    def device_known(device_id: int, known: str = Form("1"), next: str = Form("")):
         with db.session() as conn:
             if known == "1":
                 store.mark_known(conn, device_id)
             else:
                 conn.execute("UPDATE devices SET known=0 WHERE id=? AND is_self=0", (device_id,))
-        return RedirectResponse(f"/devices/{device_id}", status_code=303)
+        # zpět jen na hlavní stránku (pevná hodnota, žádné přesměrování kamkoli podle formuláře)
+        return RedirectResponse("/" if next == "/" else f"/devices/{device_id}", status_code=303)
 
     @app.post("/known-devices")
     def devices_known_all(shown_at: int = Form(0)):

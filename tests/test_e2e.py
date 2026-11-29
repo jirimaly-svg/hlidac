@@ -85,8 +85,9 @@ def test_full_flow(svc):
     client = TestClient(create_app(svc))
     assert client.get("/", follow_redirects=False).headers["location"] == "/setup"
     r = client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    assert r.status_code == 200 and "Přehled sítě" in r.text
-    for path in ["/", "/?hours=168", "/devices", "/devices/1", "/domains", "/domains?category=privacy",
+    assert r.status_code == 200 and "Poslední události" in r.text   # nová hlavní stránka
+    assert "Provoz sítě" in client.get("/sit").text                 # původní přehled je pod Síť
+    for path in ["/", "/sit", "/sit?hours=168", "/connection", "/devices", "/devices/1", "/domains", "/domains?category=privacy",
                  "/alerts", "/alerts?all=1", "/settings"]:
         assert client.get(path).status_code == 200, path
     s = client.get("/api/summary").json()
