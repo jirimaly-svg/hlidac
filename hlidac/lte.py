@@ -45,7 +45,7 @@ DEFAULTS = {
     "lte_router_password": "",
     "lte_interval": "60",
     "lte_ping_host": "1.1.1.1",
-    "lte_speedtest_minutes": "30",
+    "lte_speedtest_minutes": "180",  # 10 MB á 3 h ≈ 2,4 GB/měsíc (dřív 30 min ≈ 14 GB)
     "lte_speedtest_mb": "10",
 }
 
@@ -319,6 +319,30 @@ def record_cell(conn, ts: int, cell: dict, expected: list[str] | None = None) ->
     return last is not None and last["key"] != cell["key"]
 
 
+class RouterLoginError(Exception):
+    """Přihlášení k routeru se nepovedlo (ne chyba čtení dat). Opakuje se s odkladem."""
+
+
+class RouterAuthError(RouterLoginError):
+    """Router odmítl heslo. Další pokusy by ho po 5 chybách zablokovaly (i pro ruční přihlášení),
+    proto se čtení routeru pozastaví až do uložení nastavení."""
+
+
+LOGIN_BACKOFF = (15 * 60, 3600, 6 * 3600)  # odklad po 2., 3., 4.+ neúspěšném přihlášení v řadě
+
+
+def auth_pause_key(url: str, password: str) -> str:
+    """Otisk adresy a hesla pro uloženou pauzu (heslo samo se do pauzy neukládá)."""
+    import hashlib
+    return hashlib.sha256(f"{url}\n{password}".encode()).hexdigest()
+
+
+def is_auth_error(exc: BaseException) -> bool:
+    """Chyba špatného hesla (kód 71233 u routerů MR). Obecná hláška rozpoznávání modelu („Login failed!
+    Please check…“) sem nepatří – ta přijde i u správného hesla, když model nepozná, a zkouší se pak další modely."""
+    return "wrong password" in str(exc).lower()
+
+
 def router_error_text(exc: BaseException) -> str:
     """Krátký srozumitelný popis chyby čtení routeru. Knihovna routeru vrací v textu výjimky
     celý požadavek i HTML odpověď (stovky znaků) – ty patří do logu, ne na stránku a do databáze."""
@@ -326,6 +350,8 @@ def router_error_text(exc: BaseException) -> str:
     low = raw.lower()
     if "500 internal server error" in low:
         return "router dočasně nevydal údaje o signálu (chyba 500)"
+    if "wrong password" in low:
+        return "router odmítl heslo – oprav ho v nastavení Hlídače"
     if "login failed" in low or "71234" in low:
         return "router odmítl přihlášení (je do něj přihlášený někdo jiný, nebo se změnilo heslo)"
     if "timed out" in low or "timeout" in low:
@@ -342,8 +368,11 @@ def router_host(url: str) -> str:
 class RouterSignal:
     """Čtení RSRP/RSRQ/SNR z routeru TP-Link (řada MR) přes tplinkrouterc6u."""
 
-    CLIENTS = ("TPLinkMRClient", "TPLinkMRClientGCM", "TPLinkMR200Client",
-               "TPLinkMR6400v7Client", "TPLinkMR600Client")
+    # Pořadí rozpoznávání: nejdřív ovladače, jejichž supports() se nepřihlašuje (jen čte klíč),
+    # MR6400 v7 před obecným MR. GCM je poslední – jeho supports() se rovnou přihlašuje.
+    CLIENTS = ("TPLinkMR6400v7Client", "TPLinkMRClient", "TPLinkMR600Client", "TPLinkMR200Client",
+               "TPLinkMRClientGCM")
+    MAX_LOGINS = 2  # nejvýš tolik pokusů o přihlášení při jednom rozpoznávání modelu
 
     TIMEOUT = 10  # s; zamrzlé webové rozhraní routeru nesmí měření zablokovat na minuty
     RESET_AFTER = 3  # po tolika chybách v řadě se model routeru rozpoznává znovu
@@ -355,26 +384,33 @@ class RouterSignal:
         self.failures = 0
 
     def _find_client(self):
+        """Rozpozná ovladač s nejvýš MAX_LOGINS pokusy o přihlášení. Obecný provider knihovny
+        se nepoužívá: zkouší přihlášení u mnoha rodin routerů a router by se mohl zablokovat."""
         import tplinkrouterc6u as t
         if self.model and getattr(t, self.model, None) is not None:
             return getattr(t, self.model)  # známý model; přihlášení ověří až read()
-        try:
-            c = t.TplinkRouterProvider.get_client(self.url, self.password, timeout=self.TIMEOUT)
-            return type(c)
-        except Exception:
-            pass
+        logins, last = 0, None
         for name in self.CLIENTS:
             cls = getattr(t, name, None)
             if cls is None:
                 continue
+            if logins >= self.MAX_LOGINS:
+                break
             try:
                 c = cls(self.url, self.password, timeout=self.TIMEOUT)
+                if name != "TPLinkMRClientGCM" and not c.supports():
+                    continue
+                logins += 1
                 c.authorize()
                 c.logout()
                 return cls
-            except Exception:
+            except Exception as exc:
+                if is_auth_error(exc):  # model sedí, jen heslo ne – další modely by jen přidaly neúspěšné pokusy
+                    raise RouterAuthError(str(exc)) from exc
+                last = exc
                 continue
-        raise RuntimeError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)")
+        raise RouterLoginError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)"
+                               + (f": {router_error_text(last)}" if last else ""))
 
     def failed(self) -> None:
         """Chyba čtení: model zapomeneme až po několika chybách v řadě (výpadek routeru
@@ -391,7 +427,12 @@ class RouterSignal:
             self._cls = self._find_client()
             self.model = self._cls.__name__
         client = self._cls(self.url, self.password, timeout=self.TIMEOUT)
-        client.authorize()
+        try:
+            client.authorize()
+        except Exception as exc:
+            if is_auth_error(exc):
+                raise RouterAuthError(str(exc)) from exc
+            raise RouterLoginError(str(exc)) from exc
         try:
             lte = client.get_lte_status()
             snr = lte.snr / 10 if lte.snr is not None else None  # router hlásí desetiny dB
@@ -557,6 +598,9 @@ class LteMonitor:
         self.wifi_events: list = []
         self.cell: dict | None = None  # údaje o aktuální buňce LTE, když je router vydá
         self._cell_errors = 0
+        self.router_auth_paused = False  # router odmítl heslo – čtení stojí do uložení nastavení
+        self._login_failures = 0          # neúspěšná přihlášení v řadě (jiná chyba než špatné heslo)
+        self._login_next = 0.0            # dřív se o přihlášení nepokoušet
 
     def _cell_probe(self) -> dict:
         try:
@@ -603,9 +647,14 @@ class LteMonitor:
         self._config_now = True
         self._wake.set()
 
-    def reload(self) -> None:
-        """Po změně nastavení: nové přihlášení k routeru a měření hned."""
+    def reload(self, resume_auth: bool = False) -> None:
+        """Nové přihlášení k routeru a měření hned. Pauzu kvůli heslu a odklad přihlášení ruší jen
+        uložení nastavení (resume_auth) – „Měřit teď“ ne, jinak by pět kliknutí router zablokovalo."""
         self._signal = None
+        if resume_auth:
+            self.db.set_setting("lte_auth_paused", "")
+            self.router_auth_paused = False
+            self._login_failures, self._login_next = 0, 0.0
         self._wake.set()
 
     def _run(self) -> None:
@@ -627,7 +676,17 @@ class LteMonitor:
         vals: dict = {}
         clients = None
         router: dict = {}
-        if st.password:
+        paused = bool(st.password) and \
+            self.db.get_setting("lte_auth_paused") == auth_pause_key(st.router_url, st.password)
+        self.router_auth_paused = paused
+        if paused:
+            router_err = "router: čtení pozastaveno – router odmítl heslo"
+            errors.append(router_err)
+        elif st.password and time.time() < self._login_next:
+            router_err = "router: přihlášení se nedaří – další pokus v " + \
+                time.strftime("%H:%M", time.localtime(self._login_next))
+            errors.append(router_err)
+        elif st.password:
             sig = self._signal  # reload() z webového vlákna může self._signal kdykoli vynulovat
             if sig is None or (sig.url, sig.password) != (st.router_url, st.password):
                 sig = self._signal = RouterSignal(st.router_url, st.password,
@@ -652,9 +711,36 @@ class LteMonitor:
                     self._config_now, self._config_ts = False, time.time()
                     self.db.set_setting("router_probe", json.dumps(probe))
                 vals.update(rsrp=router["rsrp"], rsrq=router["rsrq"], snr=router["snr"])
+                self._login_failures, self._login_next = 0, 0.0
                 clients = router.get("clients")
             except ImportError:
                 errors.append("chybí knihovna tplinkrouterc6u")
+            except RouterAuthError as exc:
+                # žádné sig.failed(): rozpoznávání modelu by zkoušelo další přihlášení
+                log.warning("Router odmítl heslo, čtení routeru pozastaveno: %s", " ".join(str(exc).split())[:300])
+                self.db.set_setting("lte_auth_paused", auth_pause_key(st.router_url, st.password))
+                self.router_auth_paused = True
+                router_err = f"router: {router_error_text(exc)}"
+                errors.append(router_err)
+                try:
+                    from .store import add_alert
+                    with self.db.session() as conn:
+                        add_alert(conn, "router_password", "warning",
+                                  "Router odmítl heslo – Hlídač přestal číst router, aby ho nezablokoval",
+                                  detail={"router": st.router_url})
+                except Exception:
+                    log.exception("Upozornění na špatné heslo k routeru nejde uložit")
+            except RouterLoginError as exc:
+                # přihlášení selhalo z jiného důvodu: model nemazat (žádné sig.failed()) a od druhé
+                # chyby v řadě čekat 15 min, 1 h, pak 6 h – opakované pokusy by router mohly zablokovat
+                self._login_failures += 1
+                if self._login_failures >= 2:
+                    delay = LOGIN_BACKOFF[min(self._login_failures - 2, len(LOGIN_BACKOFF) - 1)]
+                    self._login_next = time.time() + delay
+                log.warning("Přihlášení k routeru selhalo (%d× v řadě): %s", self._login_failures,
+                            " ".join(str(exc).split())[:300])
+                router_err = f"router: {router_error_text(exc)}"
+                errors.append(router_err)
             except Exception as exc:
                 sig.failed()  # po opakovaných chybách se model rozpozná znovu
                 log.warning("Čtení routeru selhalo: %s", " ".join(str(exc).split())[:2000])

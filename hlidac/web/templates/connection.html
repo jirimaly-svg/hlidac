@@ -21,6 +21,11 @@
   a dotaz na router; jednou za čas stáhne testovací soubor (nastavitelné). Bez zapnutí nic neodesílá.
   Data z dřívějšího skriptu <span class="mono">lte_monitor.py</span> můžeš naimportovat i bez zapnutí.
 </div>
+{% elif mon.router_auth_paused %}
+<div class="alert-banner"><strong>Router odmítl heslo.</strong> Hlídač přestal číst router, aby ho dalšími pokusy
+  nezablokoval (router po 5 chybách zablokuje přihlášení i tobě). Oprav heslo v nastavení dole a ulož – čtení se obnoví.
+  Když jsi změnil heslo v routeru, stačí nastavení uložit i se stejným heslem. Tlačítko „Měřit teď“ router nečte.
+  Měření internetu běží dál.</div>
 {% elif mon.last_error %}
 <div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.last_error|truncate(300) }}</div>
 {% elif mon.last_router_error %}
@@ -257,7 +262,9 @@
         <tr><td>Interval</td><td><input type="number" name="interval" min="30" max="3600" value="{{ st.interval }}" style="width:90px"> s</td></tr>
         <tr><td>Test rychlosti</td><td>každých <input type="number" name="speedtest_minutes" min="0" max="1440" value="{{ st.speedtest_minutes }}" style="width:80px"> min,
           <input type="number" name="speedtest_mb" min="1" max="100" value="{{ st.speedtest_mb }}" style="width:70px"> MB
-          <div class="small muted">0 = vypnuto. Spotřeba dat ≈ {{ ((1440 // st.speedtest_minutes) * st.speedtest_mb) if st.speedtest_minutes else 0 }} MB/den.</div></td></tr>
+          {% set st_day = ((1440 // st.speedtest_minutes) * st.speedtest_mb) if st.speedtest_minutes else 0 %}
+          <div class="small muted">0 = vypnuto. Spotřeba dat testy ≈ {{ st_day }} MB denně, {{ (st_day * 30 / 1000)|num(1) }} GB měsíčně
+            {% if st_day > 200 %}<strong>– na LTE s limitem zbytečně moc, doporučeno 180 min a víc</strong>{% endif %}.</div></td></tr>
       </table>
       <div class="row" style="margin-top:10px">
         <button class="btn primary">Uložit</button>
