@@ -222,11 +222,14 @@ Stránka **Připojení** měří každou minutu kvalitu internetu:
   když router tyhle údaje nevydává, stránka ukáže, která pole vydává, a zkusí to znovu za den,
 - **odezvu, ztrátu paketů a kolísání (jitter)** na 1.1.1.1,
 - **odezvu routeru**: když je vysoká, je problém ve Wi-Fi k počítači, ne v LTE,
-- **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 30 min ≈ 480 MB/den).
+- **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 3 h ≈ 80 MB/den, 2,4 GB/měsíc).
 
 Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), seznam výpadků a verdikty
 OK / ZHORŠENÉ / POMALÉ / VÝPADEK (ZHORŠENÉ i při kolísání odezvy nad 50 ms, které vadí hovorům a hrám). Když neodpovídá ani router, měření se označí *BEZ SÍTĚ*
 a nepočítá se jako výpadek LTE.
+
+Když router odmítne heslo, Hlídač čtení routeru **pozastaví** a vytvoří upozornění – router TP-Link
+po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čtení se obnoví po uložení nastavení.
 
 Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
 `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).

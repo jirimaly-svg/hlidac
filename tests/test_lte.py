@@ -1,4 +1,5 @@
 """Měření kvality LTE: parsování pingu, verdikty, import lte_log.csv, dotazy a stránka Připojení."""
+import sys
 import time
 
 import pytest
@@ -110,7 +111,7 @@ def test_measure_without_router_password(svc, monkeypatch):
     monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
     monkeypatch.setattr(lte, "download_mbps", lambda mb: 8.4)
     st = lte.load_settings(svc.db)
-    assert st.enabled is False and st.password == "" and st.speedtest_minutes == 30
+    assert st.enabled is False and st.password == "" and st.speedtest_minutes == 180  # S8: 3 h místo 30 min
     res = svc.lte.measure(st)
     assert res["verdict"] == "OK" and res["download_mbps"] == 8.4 and res["error"] == ""
     res = svc.lte.measure(st)                     # test rychlosti jen jednou za interval
@@ -399,3 +400,147 @@ def test_rsrp_jumps():
     assert len(j) == 1 and j[0]["before"] <= -91 and j[0]["after"] == -84
     gap = steady[:10] + [(t0 + 600 + 3 * 3600 + i * 60, -84) for i in range(10)]
     assert lte.rsrp_jumps(gap) == []                                     # přes mezeru v měření se neporovnává
+
+
+WRONG_PW = "TP-Link Router MR - Login failed, wrong password. Auth times: 1/5, Forbid time: 0"
+
+
+def _fake_lib(monkeypatch, behaviour):
+    """behaviour: jméno ovladače -> (supports, chyba authorize nebo None)."""
+    import types
+    tried = []
+
+    def make(name, sup, err):
+        class C:
+            def __init__(self, *a, **kw):
+                pass
+
+            def supports(self):
+                if name == "TPLinkMRClientGCM":
+                    raise AssertionError("GCM se nesmí ptát přes supports() – ten se přihlašuje")
+                return sup
+
+            def authorize(self):
+                tried.append(name)
+                if err:
+                    raise Exception(err)
+
+            def logout(self):
+                pass
+        C.__name__ = name
+        return C
+    fake = types.SimpleNamespace(**{n: make(n, sup, err) for n, (sup, err) in behaviour.items()})
+    fake.TplinkRouterProvider = types.SimpleNamespace(
+        get_client=lambda *a, **kw: (_ for _ in ()).throw(AssertionError("provider se nepoužívá")))
+    monkeypatch.setitem(sys.modules, "tplinkrouterc6u", fake)
+    return tried
+
+
+def test_wrong_password_stops_model_detection(monkeypatch):
+    tried = _fake_lib(monkeypatch, {
+        "TPLinkMR6400v7Client": (True, WRONG_PW), "TPLinkMRClient": (True, WRONG_PW),
+        "TPLinkMR600Client": (True, WRONG_PW), "TPLinkMR200Client": (True, WRONG_PW),
+        "TPLinkMRClientGCM": (True, WRONG_PW)})
+    with pytest.raises(lte.RouterAuthError):
+        lte.RouterSignal("http://192.168.1.1", "spatne").read()
+    assert tried == ["TPLinkMR6400v7Client"]                              # první „wrong password“ = konec
+    assert lte.router_error_text(Exception(WRONG_PW)).startswith("router odmítl heslo")
+    assert not lte.is_auth_error(Exception("Login failed! Please check if your router local password is correct"))
+
+
+def test_model_detection_at_most_two_logins(monkeypatch):
+    tried = _fake_lib(monkeypatch, {
+        "TPLinkMR6400v7Client": (False, None), "TPLinkMRClient": (True, "Login failed. Generic error code: 71234"),
+        "TPLinkMR600Client": (True, "500 Internal Server Error"), "TPLinkMR200Client": (True, "x"),
+        "TPLinkMRClientGCM": (True, "y")})
+    with pytest.raises(lte.RouterLoginError) as e:
+        lte.RouterSignal("http://192.168.1.1", "heslo").read()
+    assert not isinstance(e.value, lte.RouterAuthError)
+    assert tried == ["TPLinkMRClient", "TPLinkMR600Client"]               # pasivní supports() nic nestojí, přihlášení nejvýš 2
+
+
+def _auth_setup(svc, monkeypatch, behaviour):
+    calls = []
+
+    class Sig:
+        model = None
+
+        def __init__(self, url, password, model=None):
+            self.url, self.password = url, password
+
+        def read(self, **kw):
+            calls.append(self.password)
+            err = behaviour(self.password)
+            if err:
+                raise err
+            return {"rsrp": -92, "rsrq": -11, "snr": 5.0, "lte_total": None, "rx_speed": None,
+                    "tx_speed": None, "clients": None, "stats": None}
+
+        def failed(self):
+            raise AssertionError("chyba přihlášení nesmí spouštět rozpoznávání modelu")
+
+    monkeypatch.setattr(lte, "RouterSignal", Sig)
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    st = lte.load_settings(svc.db)
+    st.router_url, st.speedtest_minutes = "http://192.168.1.1", 0
+    return calls, st
+
+
+def test_wrong_password_pauses_router_until_settings_saved(svc, monkeypatch):
+    calls, st = _auth_setup(svc, monkeypatch,
+                            lambda pw: lte.RouterAuthError(WRONG_PW) if pw == "spatne" else None)
+    st.password = "spatne"
+    res = svc.lte.measure(st)
+    assert res["verdict"] == "OK" and svc.lte.router_auth_paused
+    assert svc.lte.last_error is None and "pozastaveno" not in (svc.lte.last_router_error or "x")
+    for _ in range(3):
+        svc.lte.measure(st)
+    svc.lte.reload()                                                      # „Měřit teď“ pauzu neruší
+    svc.lte.measure(st)
+    assert calls == ["spatne"]
+    assert svc.db.get_setting("lte_auth_paused") and "spatne" not in svc.db.get_setting("lte_auth_paused")
+
+    # restart Hlídače: nová instance na stejné DB router se stejným heslem nečte
+    from hlidac.lte import LteMonitor
+    again = LteMonitor(svc.db)
+    again.measure(st)
+    assert calls == ["spatne"] and again.router_auth_paused
+    with svc.db.session() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM alerts WHERE type='router_password'").fetchone()[0] == 1
+
+    from hlidac.web.app import create_app
+    client = TestClient(create_app(svc))
+    client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    svc.db.set_setting("lte_enabled", "1")
+    svc.lte.router_auth_paused = True
+    assert "Router odmítl heslo" in client.get("/connection").text
+
+    svc.lte.reload(resume_auth=True)                                      # uložení nastavení
+    st.password = "spravne"
+    res = svc.lte.measure(st)
+    assert calls == ["spatne", "spravne"] and res["rsrp"] == -92 and not svc.lte.router_auth_paused
+
+
+def test_login_errors_back_off(svc, monkeypatch):
+    clock = [1_000_000.0]
+    monkeypatch.setattr(lte.time, "time", lambda: clock[0])
+    fail = [True]
+    calls, st = _auth_setup(svc, monkeypatch,
+                            lambda pw: lte.RouterLoginError("Login failed. Generic error code: 71234") if fail[0] else None)
+    st.password = "heslo"
+    for _ in range(10):                                                   # 10 minut po minutě
+        svc.lte.measure(st)
+        clock[0] += 60
+    assert len(calls) == 2                                                # po 2. chybě odklad 15 min
+    assert "další pokus" in svc.lte.last_router_error
+    clock[0] += 15 * 60
+    svc.lte.measure(st)
+    assert len(calls) == 3                                                # 3. pokus, pak odklad 1 h
+    clock[0] += 30 * 60
+    svc.lte.measure(st)
+    assert len(calls) == 3
+    clock[0] += 31 * 60
+    fail[0] = False
+    res = svc.lte.measure(st)
+    assert len(calls) == 4 and res["rsrp"] == -92 and svc.lte._login_failures == 0
