@@ -300,3 +300,11 @@ def lte_cells(conn, hours: int = 24 * 7, limit: int = 30) -> list[dict]:
     for i, c in enumerate(out):  # přepnutí = jiná buňka než v předchozím (starším) řádku; stejná = po mezeře v měření
         c["switch"] = i + 1 < len(out) and out[i + 1]["key"] != c["key"]
     return out
+
+
+def lte_rsrp_jumps(conn, hours: int = 24 * 7) -> list[dict]:
+    """Možná přepnutí buňky podle skoku síly signálu (nejnovější první)."""
+    from . import lte
+    rows = conn.execute("SELECT ts, rsrp FROM lte_measurements WHERE ts>=? AND rsrp IS NOT NULL ORDER BY ts",
+                        (now() - hours * 3600,)).fetchall()
+    return list(reversed(lte.rsrp_jumps([(r["ts"], r["rsrp"]) for r in rows])))
