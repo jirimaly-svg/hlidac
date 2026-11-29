@@ -725,7 +725,7 @@ class LteMonitor:
                 try:
                     from .store import add_alert
                     with self.db.session() as conn:
-                        add_alert(conn, "router_password", "warning",
+                        add_alert(conn, "router_password", "warn",
                                   "Router odmítl heslo – Hlídač přestal číst router, aby ho nezablokoval",
                                   detail={"router": st.router_url})
                 except Exception:
