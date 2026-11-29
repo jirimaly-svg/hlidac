@@ -88,16 +88,66 @@ def read_arp_table() -> dict[str, str]:
         return {}
 
 
-def local_ip() -> str:
+def _default_route_ip() -> str | None:
     """IP rozhraní, přes které vede výchozí cesta. Nic se neodesílá."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("192.0.2.1", 9))  # TEST-NET, UDP connect paket neposílá
         return s.getsockname()[0]
     except OSError:
-        return "127.0.0.1"
+        return None
     finally:
         s.close()
+
+
+# Rozhraní VPN (Linux i Windows): když přes ně vede výchozí cesta, DNS pro domácí síť na nich
+# poslouchat nesmí - zařízení v LAN by zůstala bez DNS (posudek S9).
+_VPN_IFACE = re.compile(r"^(tun|tap|wg|ppp|tailscale|zt|utun|ipsec|vpn)|wireguard|openvpn|nordlynx|"
+                        r"proton|mullvad|tap-windows|wintun|forticlient|anyconnect|cisco", re.I)
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale apod.
+
+
+def _ipv4_interfaces() -> list[tuple[str, str]]:
+    """[(název rozhraní, IPv4)] zapnutých rozhraní. Bez psutil prázdné."""
+    try:
+        import psutil
+    except ImportError:
+        return []
+    try:
+        stats = psutil.net_if_stats()
+        out = []
+        for name, addrs in psutil.net_if_addrs().items():
+            if name in stats and not stats[name].isup:
+                continue
+            out.extend((name, a.address) for a in addrs if a.family == socket.AF_INET)
+        return out
+    except Exception:
+        return []
+
+
+def _lan_candidate(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return a.is_private and not a.is_loopback and not a.is_link_local and a not in _CGNAT
+
+
+def local_ip() -> str:
+    """IP tohoto počítače v domácí síti. Normálně rozhraní s výchozí cestou; když ale výchozí
+    cesta vede přes VPN (tunel, CGNAT, veřejná adresa), vezme se IP běžného rozhraní v LAN.
+    Jinak by `listen = "auto"` po zapnutí VPN přesunulo DNS na tunel a domácnost by zůstala
+    bez DNS. Nic se neodesílá."""
+    ip = _default_route_ip()
+    ifaces = _ipv4_interfaces()
+    by_ip = {addr: name for name, addr in ifaces}
+    if ip and _lan_candidate(ip) and not _VPN_IFACE.search(by_ip.get(ip, "")):
+        return ip
+    lan = [addr for name, addr in ifaces if _lan_candidate(addr) and not _VPN_IFACE.search(name)]
+    if lan:
+        lan.sort(key=lambda a: (not a.startswith("192.168."), not a.startswith("10."), a))
+        return lan[0]
+    return ip or "127.0.0.1"
 
 
 def mac_for_local_ip(ip: str) -> str | None:

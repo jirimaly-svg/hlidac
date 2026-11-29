@@ -281,6 +281,11 @@ class Database:
             had_tables = conn.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='devices'").fetchone()[0] > 0
             old = conn.execute("PRAGMA user_version").fetchone()[0]
+            if not had_tables:
+                # nová databáze: uvolněné místo vracet souborovému systému po kouscích (údržba);
+                # u existující to jde jen přes VACUUM celé DB (zamkne ji na dlouho) - tam ne
+                conn.execute("PRAGMA auto_vacuum=INCREMENTAL")
+                conn.execute("VACUUM")      # prázdný soubor (WAL už zapsal hlavičku): okamžité
             conn.executescript(SCHEMA)
             conn.execute("BEGIN IMMEDIATE")
             if had_tables:

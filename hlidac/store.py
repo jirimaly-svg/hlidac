@@ -398,6 +398,38 @@ def _aggregate_range(conn, start: int, end: int) -> None:
                  "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (STATS_DONE_KEY, str(end)))
 
 
+PRUNE_DAYS = 90         # domény bez provozu, nepotvrzená upozornění, neznámá zařízení
+PRUNE_BATCH = 5000
+
+
+def prune_old(db: Database, ts: int | None = None) -> dict:
+    """Úklid věcí, které jinak rostou navždy (posudek S7): náhodné subdomény (CDN, telemetrie),
+    rotující MAC adresy telefonů, nepotvrzená upozornění. Po dávkách v krátkých transakcích.
+    Ručně kategorizované domény a pojmenovaná nebo známá zařízení zůstávají."""
+    ts = ts or now()
+    cut = ts - PRUNE_DAYS * 86400
+    out = {"domains": 0, "alerts": 0, "devices": 0}
+    while True:
+        with db.session() as conn:
+            n = conn.execute(
+                "DELETE FROM domains WHERE id IN (SELECT d.id FROM domains d WHERE d.last_seen < ? "
+                "AND (d.category_source IS NULL OR d.category_source != 'manual') "
+                "AND NOT EXISTS (SELECT 1 FROM dns_queries q WHERE q.domain_id = d.id) LIMIT ?)",
+                (cut, PRUNE_BATCH)).rowcount
+        out["domains"] += n
+        if n < PRUNE_BATCH:
+            break
+    with db.session() as conn:
+        out["alerts"] = conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 0", (cut,)).rowcount
+        out["devices"] = conn.execute(
+            "DELETE FROM devices WHERE known = 0 AND is_self = 0 AND name IS NULL AND last_seen < ? "
+            "AND NOT EXISTS (SELECT 1 FROM router_clients rc WHERE rc.device_id = devices.id AND rc.online = 1)",
+            (cut,)).rowcount
+        if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
+            conn.execute("PRAGMA incremental_vacuum(2000)").fetchall()   # bez dočtení uvolní jen 1 stránku
+    return out
+
+
 def apply_retention(db: Database, days: int) -> int:
     cutoff = now() - days * 86400
     try:
@@ -426,4 +458,11 @@ def apply_retention(db: Database, days: int) -> int:
         conn.execute("DELETE FROM stats_hourly WHERE bucket < ?", (long_cut,))
         conn.execute("DELETE FROM stats_domains_daily WHERE day < date(?, 'unixepoch', 'localtime')",
                      (now() - DOMAINS_DAILY_DAYS * 86400,))
-        return cur.rowcount
+        deleted = cur.rowcount
+    try:
+        pruned = prune_old(db)
+        if any(pruned.values()):
+            log.info("Úklid: smazáno %(domains)d starých domén, %(alerts)d upozornění, %(devices)d zařízení", pruned)
+    except Exception:
+        log.exception("Úklid starých záznamů selhal")
+    return deleted
