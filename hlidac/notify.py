@@ -100,7 +100,7 @@ def new_ntfy_url() -> str:
 def wanted(alert: dict, st: NotifySettings) -> bool:
     t = alert["type"]
     if t == "new_device":
-        return st.new_device
+        return st.new_device and alert["severity"] != "info"   # síť pro hosty jen v seznamu
     if t == "new_domain":
         return st.malware if alert["severity"] == "high" else st.domains
     if t == "lte_outage":
@@ -251,6 +251,12 @@ class Notifier:
 
     def _run(self) -> None:
         while not self._stop.wait(15):
+            try:
+                from .store import check_unknown_devices
+                with self.db.session() as conn:
+                    check_unknown_devices(conn)
+            except Exception:
+                log.exception("Kontrola neznámých zařízení selhala")
             try:
                 self.process()
             except Exception:

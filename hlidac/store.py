@@ -51,17 +51,17 @@ def upsert_device(conn, ip: str, mac: str | None, ts: int, is_self: bool = False
         dev_id = row["id"]
     else:
         vendor = netutil.vendor_for_mac(mac) if mac else None
+        # alert_new=False: první sken / první načtení routeru - co je v síti od začátku, je známé.
+        # Jinak je zařízení neznámé; upozornění vytvoří check_unknown_devices() až po chvíli,
+        # kdy už router řekne, jestli je v hlavní Wi-Fi, na kabelu nebo v síti pro hosty.
+        known = int(is_self or not alert_new)
         cur = conn.execute(
-            "INSERT INTO devices(key, mac, vendor, ip, is_self, random_mac, first_seen, last_seen, name) "
-            "VALUES(?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO devices(key, mac, vendor, ip, is_self, random_mac, first_seen, last_seen, name, "
+            "known, unknown_alerted) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (key, mac, vendor, ip, int(is_self), int(bool(mac and netutil.is_random_mac(mac))),
-             ts, ts, "Tento počítač (Hlídač)" if is_self else None),
+             ts, ts, "Tento počítač (Hlídač)" if is_self else None, known, ts if known else None),
         )
         dev_id = cur.lastrowid
-        if alert_new and not is_self:
-            add_alert(conn, "new_device", "warn",
-                      f"Nové zařízení v síti ({ip})",
-                      dev_id, {"ip": ip, "mac": mac, "vendor": vendor}, ts)
     conn.execute(
         "INSERT INTO device_ips(device_id, ip, first_seen, last_seen) VALUES(?,?,?,?) "
         "ON CONFLICT(device_id, ip) DO UPDATE SET last_seen=excluded.last_seen",
@@ -99,8 +99,46 @@ def _merge_ip_placeholder(conn, ip: str, real_id: int) -> None:
         "queries=queries+excluded.queries",
         (real_id, pid),
     )
-    conn.execute("UPDATE devices SET first_seen=MIN(first_seen, ?) WHERE id=?", (ph["first_seen"], real_id))
+    # stav „známé / už ohlášené“ se přenese - jinak by jedno zařízení přišlo dvakrát (posudek N2)
+    conn.execute("UPDATE devices SET first_seen=MIN(first_seen, ?), "
+                 "known=MAX(known, (SELECT known FROM devices WHERE id=?)), "
+                 "unknown_alerted=COALESCE(unknown_alerted, (SELECT unknown_alerted FROM devices WHERE id=?)) "
+                 "WHERE id=?", (ph["first_seen"], pid, pid, real_id))
     conn.execute("DELETE FROM devices WHERE id=?", (pid,))
+
+
+UNKNOWN_GRACE = 120  # s; router se čte jednou za minutu - počkáme, až řekne, kde zařízení je
+
+
+def check_unknown_devices(conn, ts: int | None = None, grace: int = UNKNOWN_GRACE) -> int:
+    """Vytvoří upozornění na neznámá zařízení (jednou na zařízení). Neznámé zařízení v hlavní
+    Wi-Fi nebo na kabelu = 'warn' (jde hned do mobilu), v síti pro hosty = 'info' (jen v seznamu
+    upozornění - tam se cizí zařízení čekají). Vrací počet nových upozornění."""
+    from .wifi import CONN_LABELS
+    ts = ts or now()
+    rows = conn.execute(
+        "SELECT d.*, (SELECT rc.conn FROM router_clients rc WHERE rc.device_id=d.id "
+        "             ORDER BY rc.last_seen DESC LIMIT 1) AS rconn "
+        "FROM devices d WHERE d.known=0 AND d.is_self=0 AND d.unknown_alerted IS NULL AND d.first_seen<=?",
+        (ts - grace,)).fetchall()
+    for r in rows:
+        where = r["rconn"]
+        guest = bool(where and where.startswith("guest"))
+        label = CONN_LABELS.get(where, where) if where else None
+        what = r["hostname"] or r["vendor"] or r["mac"] or r["ip"]
+        title = (f"Nové zařízení v síti pro hosty ({r['ip']})" if guest else
+                 f"Neznámé zařízení v síti ({r['ip']})" + (f" – {label}" if label else ""))
+        add_alert(conn, "new_device", "info" if guest else "warn", title, r["id"],
+                  {"ip": r["ip"], "mac": r["mac"], "vendor": r["vendor"], "hostname": r["hostname"],
+                   "conn": where, "co_dal": "Je-li tvoje, označ ho na stránce zařízení jako známé."
+                   if not guest else None, "zarizeni": what}, ts)
+        conn.execute("UPDATE devices SET unknown_alerted=? WHERE id=?", (ts, r["id"]))
+    return len(rows)
+
+
+def mark_known(conn, device_id: int) -> None:
+    conn.execute("UPDATE devices SET known=1, unknown_alerted=COALESCE(unknown_alerted, ?) WHERE id=?",
+                 (now(), device_id))
 
 
 # ---------------------------------------------------------------- DNS dotazy

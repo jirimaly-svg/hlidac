@@ -92,3 +92,5 @@ form.inline { display: inline; }
 .dot.sec-info { background: var(--muted); }
 .dot.sec-warn { background: var(--warn); }
 .dot.sec-high { background: var(--high); }
+.badge { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: 600; }
+.badge.bad { background: var(--high); color: #fff; }
