@@ -732,7 +732,7 @@ def create_app(svc) -> FastAPI:
     @app.post("/connection/settings")
     def connection_settings(enabled: str = Form(""), router_url: str = Form("http://192.168.1.1"),
                             password: str = Form(""), clear_password: str = Form(""),
-                            interval: int = Form(60), speedtest_minutes: int = Form(30),
+                            interval: int = Form(60), speedtest_minutes: int = Form(180),
                             speedtest_mb: int = Form(10)):
         db.set_setting("lte_enabled", "1" if enabled else "0")
         db.set_setting("lte_router_url", router_url.strip() or lte.DEFAULTS["lte_router_url"])
@@ -743,6 +743,7 @@ def create_app(svc) -> FastAPI:
         db.set_setting("lte_interval", str(max(30, min(interval, 3600))))
         db.set_setting("lte_speedtest_minutes", str(max(0, min(speedtest_minutes, 1440))))
         db.set_setting("lte_speedtest_mb", str(max(1, min(speedtest_mb, 100))))
+        db.set_setting(lte.REJECTED_KEY, "")   # uložení = výslovný pokyn zkusit router znovu
         svc.lte.reload()
         return RedirectResponse("/connection?msg=Nastavení+uloženo", status_code=303)
 

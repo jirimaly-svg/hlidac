@@ -1,4 +1,5 @@
 """Měření kvality LTE: parsování pingu, verdikty, import lte_log.csv, dotazy a stránka Připojení."""
+import sys
 import time
 
 import pytest
@@ -110,7 +111,7 @@ def test_measure_without_router_password(svc, monkeypatch):
     monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
     monkeypatch.setattr(lte, "download_mbps", lambda mb: 8.4)
     st = lte.load_settings(svc.db)
-    assert st.enabled is False and st.password == "" and st.speedtest_minutes == 30
+    assert st.enabled is False and st.password == "" and st.speedtest_minutes == 180
     res = svc.lte.measure(st)
     assert res["verdict"] == "OK" and res["download_mbps"] == 8.4 and res["error"] == ""
     res = svc.lte.measure(st)                     # test rychlosti jen jednou za interval
@@ -399,3 +400,105 @@ def test_rsrp_jumps():
     assert len(j) == 1 and j[0]["before"] <= -91 and j[0]["after"] == -84
     gap = steady[:10] + [(t0 + 600 + 3 * 3600 + i * 60, -84) for i in range(10)]
     assert lte.rsrp_jumps(gap) == []                                     # přes mezeru v měření se neporovnává
+
+
+# ------------------------------------------------------------------ špatné heslo k routeru (posudek S5)
+
+WRONG_PW = "TP-Link MR - Login failed, wrong password. Auth times: 2/5, Forbid time: 0"
+
+
+def _wrong_password_router(monkeypatch, calls):
+    class WrongPassword:
+        def __init__(self, url, password, model=None):
+            self.url, self.password = url, password
+
+        def read(self, **kw):
+            calls.append(self.password)
+            raise Exception(WRONG_PW)
+
+        def failed(self):
+            pass
+
+    monkeypatch.setattr(lte, "RouterSignal", WrongPassword)
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+
+
+def test_wrong_router_password_stops_logins_until_changed(svc, monkeypatch):
+    """Router po 5 špatných pokusech zablokuje přihlášení i uživateli - Hlídač to nesmí způsobit."""
+    calls = []
+    _wrong_password_router(monkeypatch, calls)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "stare", "http://192.168.1.1", 0
+    for _ in range(10):
+        res = svc.lte.measure(st)
+    assert calls == ["stare"]                                    # jediný pokus, pak ticho
+    assert res["verdict"] == "OK" and "odmítl heslo" in res["error"]
+    assert svc.lte.last_error is None                            # internet funguje = žádný poplach
+    with svc.db.session() as conn:
+        alerts = conn.execute("SELECT title FROM alerts WHERE type='router_password'").fetchall()
+    assert len(alerts) == 1
+    # pozastavení přežije restart (nová instance monitoru)
+    svc.lte.__init__(svc.db)
+    svc.lte.measure(st)
+    assert calls == ["stare"]
+    # nové heslo -> zkouší se znovu
+    st.password = "nove"
+    svc.lte.measure(st)
+    assert calls == ["stare", "nove"]
+
+
+def test_saving_settings_retries_rejected_password(svc, monkeypatch):
+    from hlidac.web.app import create_app
+    calls = []
+    _wrong_password_router(monkeypatch, calls)
+    svc.db.set_setting("lte_router_password", "heslo")
+    st = lte.load_settings(svc.db)
+    st.speedtest_minutes = 0
+    svc.lte.measure(st)
+    svc.lte.measure(st)
+    assert len(calls) == 1
+    client = TestClient(create_app(svc))
+    client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    client.post("/connection/settings", data={"enabled": "1", "router_url": "http://192.168.1.1",
+                                              "interval": "60", "speedtest_minutes": "0", "speedtest_mb": "5"})
+    svc.lte.measure(lte.load_settings(svc.db))                    # stejné heslo, ale výslovně uložené
+    assert len(calls) == 2
+
+
+def test_other_login_errors_are_not_wrong_password():
+    assert lte.is_wrong_password(Exception(WRONG_PW))
+    assert lte.is_wrong_password(Exception("MR - Login failed, wrong password"))
+    assert not lte.is_wrong_password(Exception("MR - Login failed. Generic error code: 71234"))  # jiný uživatel
+    assert not lte.is_wrong_password(Exception("Read timed out"))
+
+
+def test_find_client_stops_at_wrong_password(monkeypatch):
+    """Bez známého modelu se dřív zkoušelo přihlásit postupně všemi ovladači = víc špatných pokusů."""
+    import types
+    tried = []
+
+    def make(name):
+        class C:
+            def __init__(self, *a, **kw):
+                pass
+
+            def authorize(self):
+                tried.append(name)
+                raise Exception(WRONG_PW)
+        return C
+    fake = types.SimpleNamespace(**{n: make(n) for n in lte.RouterSignal.CLIENTS})
+    fake.TplinkRouterProvider = types.SimpleNamespace(get_client=lambda *a, **kw: (_ for _ in ()).throw(Exception("x")))
+    monkeypatch.setitem(sys.modules, "tplinkrouterc6u", fake)
+    sig = lte.RouterSignal("http://192.168.1.1", "spatne")
+    with pytest.raises(Exception, match="wrong password"):
+        sig._find_client()
+    assert len(tried) == 1
+
+
+def test_speedtest_default_and_monthly_estimate(svc):
+    from hlidac.web.app import create_app
+    assert lte.load_settings(svc.db).speedtest_minutes == 180
+    client = TestClient(create_app(svc))
+    client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    assert "80 MB/den, 2.4 GB/měsíc" in client.get("/connection").text

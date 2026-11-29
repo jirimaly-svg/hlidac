@@ -45,7 +45,7 @@ DEFAULTS = {
     "lte_router_password": "",
     "lte_interval": "60",
     "lte_ping_host": "1.1.1.1",
-    "lte_speedtest_minutes": "30",
+    "lte_speedtest_minutes": "180",   # 10 MB po 3 h ≈ 80 MB/den (dřív 30 min ≈ 14 GB/měsíc přes LTE)
     "lte_speedtest_mb": "10",
 }
 
@@ -335,6 +335,23 @@ def router_error_text(exc: BaseException) -> str:
     return raw[:120] + ("…" if len(raw) > 120 else "")
 
 
+def is_wrong_password(exc: BaseException) -> bool:
+    """Router výslovně odmítl heslo (TP-Link MR: kód 71233, „Login failed, wrong password“).
+    Neplatí pro 71234 („je přihlášený někdo jiný“) - to se samo spraví."""
+    low = " ".join(str(exc).split()).lower()
+    return "wrong password" in low or "71233" in low
+
+
+def password_key(url: str, password: str) -> str:
+    """Otisk adresy a hesla k routeru: podle něj se pozná, že odmítnuté heslo se nezměnilo.
+    (Do databáze se tak neukládá nic, co by tam už nebylo - heslo samo je v ní taky.)"""
+    import hashlib
+    return hashlib.sha256(f"{url}\0{password}".encode()).hexdigest()[:24]
+
+
+REJECTED_KEY = "lte_router_pw_rejected"
+
+
 def router_host(url: str) -> str:
     return url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
 
@@ -372,7 +389,9 @@ class RouterSignal:
                 c.authorize()
                 c.logout()
                 return cls
-            except Exception:
+            except Exception as exc:
+                if is_wrong_password(exc):
+                    raise   # špatné heslo: další modely nezkoušet, každý pokus router počítá
                 continue
         raise RuntimeError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)")
 
@@ -608,6 +627,16 @@ class LteMonitor:
         self._signal = None
         self._wake.set()
 
+    def _password_rejected(self, st: "LteSettings") -> None:
+        self.db.set_setting(REJECTED_KEY, password_key(st.router_url, st.password))
+        log.warning("Router odmítl heslo - přihlašování k routeru pozastaveno do změny hesla v nastavení")
+        from .store import add_alert
+        with self.db.session() as conn:
+            add_alert(conn, "router_password", "warn",
+                      "Router odmítl heslo – Hlídač se k němu přestal přihlašovat",
+                      detail={"router": router_host(st.router_url),
+                              "co_dal": "Oprav heslo v Připojení → Nastavení měření a ulož."})
+
     def _run(self) -> None:
         while not self._stop.is_set():
             st = load_settings(self.db)
@@ -627,7 +656,14 @@ class LteMonitor:
         vals: dict = {}
         clients = None
         router: dict = {}
-        if st.password:
+        rejected = bool(st.password) and \
+            self.db.get_setting(REJECTED_KEY) == password_key(st.router_url, st.password)
+        if rejected:
+            # Router po 5 špatných pokusech zablokuje přihlášení - i tobě. Dokud se heslo
+            # v Nastavení nezmění (nebo se znovu neuloží), Hlídač se k routeru nepřihlašuje.
+            router_err = "router: odmítl heslo – přihlašování pozastaveno, oprav heslo v nastavení měření"
+            errors.append(router_err)
+        elif st.password:
             sig = self._signal  # reload() z webového vlákna může self._signal kdykoli vynulovat
             if sig is None or (sig.url, sig.password) != (st.router_url, st.password):
                 sig = self._signal = RouterSignal(st.router_url, st.password,
@@ -656,9 +692,13 @@ class LteMonitor:
             except ImportError:
                 errors.append("chybí knihovna tplinkrouterc6u")
             except Exception as exc:
-                sig.failed()  # po opakovaných chybách se model rozpozná znovu
                 log.warning("Čtení routeru selhalo: %s", " ".join(str(exc).split())[:2000])
-                router_err = f"router: {router_error_text(exc)}"
+                if is_wrong_password(exc):
+                    self._password_rejected(st)
+                    router_err = "router: odmítl heslo – přihlašování pozastaveno, oprav heslo v nastavení měření"
+                else:
+                    sig.failed()  # po opakovaných chybách se model rozpozná znovu
+                    router_err = f"router: {router_error_text(exc)}"
                 errors.append(router_err)
         lat, loss, jit = ping(st.ping_host, 10)
         vals.update(latency_ms=lat, loss_pct=loss, jitter_ms=jit)
