@@ -13,7 +13,9 @@ from hlidac.store import check_unknown_devices, upsert_device
 def svc(tmp_path):
     (tmp_path / "hlidac.toml").write_text('[dns]\nport=53530\n', encoding="utf-8")
     from hlidac.__main__ import Services
-    return Services(str(tmp_path))
+    s = Services(str(tmp_path))
+    s.db.set_setting("devices_baseline_until", "0")   # testy mají pevné časy, základní okno vypnout
+    return s
 
 
 def client(svc):
@@ -138,10 +140,118 @@ def test_mark_known_in_gui(svc):
         known = dict(conn.execute("SELECT id, known FROM devices").fetchall())
         assert known[a] == 1 and known[b] == 1 and known[c] == 0
         assert check_unknown_devices(conn, 5000) == 1                   # jen to třetí
-    web.post("/known-devices")
+    web.post("/known-devices", data={"shown_at": "99999999999"})
     with svc.db.session() as conn:
         assert conn.execute("SELECT COUNT(*) FROM devices WHERE known=0").fetchone()[0] == 0
     assert "Neznámá zařízení" not in web.get("/devices").text
     web.post(f"/devices/{a}/known", data={"known": "0"})                 # „Nepoznávám ho“
     with svc.db.session() as conn:
         assert conn.execute("SELECT known FROM devices WHERE id=?", (a,)).fetchone()[0] == 0
+
+
+# ------------------------------------------------------------------ připomínky poradce
+
+def test_fresh_install_baseline(tmp_path):
+    """Nová instalace: DNS zařízení zakládá dřív než první sken - domácnost nesmí být celá „neznámá“."""
+    import time
+    (tmp_path / "hlidac.toml").write_text('[dns]\nport=53530\n', encoding="utf-8")
+    from hlidac.__main__ import Services
+    svc = Services(str(tmp_path))
+    now = int(time.time())
+    with svc.db.session() as conn:
+        upsert_device(conn, "192.168.1.30", "aa:bb:cc:00:00:30", now)          # z DNS, alert_new=True
+        upsert_device(conn, "192.168.1.31", "aa:bb:cc:00:00:31", now + 700)    # po 10 min už neznámé
+        known = [r[0] for r in conn.execute("SELECT known FROM devices ORDER BY ip")]
+    assert known == [1, 0]
+
+
+def test_user_version_never_lowered(tmp_path):
+    db = Database(tmp_path / "hlidac.db")
+    db.init()
+    with db.session() as conn:
+        conn.execute("PRAGMA user_version=9")
+    db.init()
+    with db.session() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+
+
+def test_back_and_forth_with_old_version(tmp_path):
+    """Návrat na starší verzi (zařízení zakládá bez sloupců = known=0) a zpět: žádná vlna upozornění."""
+    path = tmp_path / "hlidac.db"
+    db = Database(path)
+    db.init()
+    c = sqlite3.connect(path)
+    c.execute("INSERT INTO devices(key, ip, first_seen, last_seen) VALUES('aa:bb:cc:00:00:99', '192.168.1.99', 100, 100)")
+    c.execute("PRAGMA user_version=5")            # tak to po sobě nechá stará verze
+    c.commit()
+    c.close()
+    db.init()
+    with db.session() as conn:
+        assert check_unknown_devices(conn, 10_000) == 0
+
+
+def test_failed_migration_changes_nothing(tmp_path, monkeypatch):
+    from hlidac import db as dbmod
+    path = tmp_path / "hlidac.db"
+    make_v5(path).close()
+    monkeypatch.setattr(dbmod, "MIGRATIONS", dbmod.MIGRATIONS + [(6, "devices", "x", "INTEGER", "SELECT * FROM neexistuje")])
+    with pytest.raises(sqlite3.OperationalError):
+        Database(path).init()
+    c = sqlite3.connect(path)
+    cols = {r[1] for r in c.execute("PRAGMA table_info(devices)")}
+    assert "known" not in cols and c.execute("PRAGMA user_version").fetchone()[0] == 5
+
+
+def test_router_client_without_ip_is_reported(svc):
+    """Cizí zařízení s pevnou IP: router ho hlásí bez IP - dřív na něj upozornění nikdy nepřišlo."""
+    with svc.db.session() as conn:
+        wifi.sync(conn, [router_client("aa:bb:cc:00:00:01", "192.168.1.2", "wifi_5g")], 900)   # základ
+        wifi.sync(conn, [router_client("aa:bb:cc:00:00:01", "192.168.1.2", "wifi_5g"),
+                         router_client("aa:bb:cc:00:00:77", None, "wifi_2g")], 1000)
+        assert check_unknown_devices(conn, 1200) == 1
+        sev = conn.execute("SELECT severity FROM alerts WHERE type='new_device'").fetchone()[0]
+    assert sev == "warn"
+
+
+def test_first_router_read_is_baseline_even_after_scan(svc):
+    with svc.db.session() as conn:
+        upsert_device(conn, "192.168.1.2", "aa:bb:cc:00:00:01", 900, alert_new=False)   # sken našel jen PC
+        wifi.sync(conn, [router_client("aa:bb:cc:00:00:01", "192.168.1.2", "wifi_5g"),
+                         router_client("aa:bb:cc:00:00:02", "192.168.0.5", "guest_2g"),
+                         router_client("aa:bb:cc:00:00:03", None, "wifi_5g")], 1000)
+        assert check_unknown_devices(conn, 5000) == 0
+
+
+def test_ip_only_guest_matched_by_router_ip(svc):
+    with svc.db.session() as conn:
+        upsert_device(conn, "192.168.1.2", "aa:bb:cc:00:00:01", 900, alert_new=False)
+        wifi.sync(conn, [router_client("aa:bb:cc:00:00:01", "192.168.1.2", "wifi_5g")], 900)
+        upsert_device(conn, "192.168.0.50", None, 1000)             # host z jiné podsítě, jen DNS
+        conn.execute("INSERT INTO router_clients(mac, ip, conn, online, first_seen, last_seen) "
+                     "VALUES('aa:bb:cc:00:00:50', '192.168.0.50', 'guest_5g', 1, 1000, 1000)")
+        assert check_unknown_devices(conn, 1200) == 0               # bez MAC se čeká déle
+        assert check_unknown_devices(conn, 1700) == 1
+        sev = conn.execute("SELECT severity FROM alerts WHERE type='new_device'").fetchone()[0]
+    assert sev == "info"
+
+
+def test_mark_all_only_devices_shown(svc):
+    import time
+    now = int(time.time())
+    with svc.db.session() as conn:
+        a = upsert_device(conn, "192.168.1.60", "aa:bb:cc:00:00:60", now - 100)
+        b = upsert_device(conn, "192.168.1.61", "aa:bb:cc:00:00:61", now + 50)   # připojí se po zobrazení
+    web = client(svc)
+    web.post("/known-devices", data={"shown_at": str(now)})
+    with svc.db.session() as conn:
+        known = dict(conn.execute("SELECT id, known FROM devices").fetchall())
+    assert known[a] == 1 and known[b] == 0
+
+
+def test_known_post_rejects_foreign_origin(svc):
+    with svc.db.session() as conn:
+        a = upsert_device(conn, "192.168.1.60", "aa:bb:cc:00:00:60", 1000)
+    web = client(svc)
+    r = web.post(f"/devices/{a}/known", data={"known": "1"}, headers={"Origin": "http://evil.example"},
+                 follow_redirects=False)
+    assert r.status_code == 403

@@ -359,7 +359,8 @@ def create_app(svc) -> FastAPI:
         devices = [dict(r) for r in rows]
         return render(request, "devices.html", devices=devices, online=online,
                       events=events, has_router=has_router,
-                      unknown=sum(1 for d in devices if not d["known"] and not d["is_self"]))
+                      unknown=len({d["id"] for d in devices if not d["known"] and not d["is_self"]}),
+                      shown_at=int(time.time()))
 
     @app.get("/devices/{device_id}", response_class=HTMLResponse)
     def device_page(request: Request, device_id: int, hours: int = 24):
@@ -402,9 +403,11 @@ def create_app(svc) -> FastAPI:
         return RedirectResponse(f"/devices/{device_id}", status_code=303)
 
     @app.post("/known-devices")
-    def devices_known_all():
+    def devices_known_all(shown_at: int = Form(0)):
+        # jen zařízení, která byla na stránce vidět - ne to, co se připojilo mezitím
         with db.session() as conn:
-            for (dev_id,) in conn.execute("SELECT id FROM devices WHERE known=0").fetchall():
+            for (dev_id,) in conn.execute("SELECT id FROM devices WHERE known=0 AND first_seen<=?",
+                                          (shown_at,)).fetchall():
                 store.mark_known(conn, dev_id)
         return RedirectResponse("/devices", status_code=303)
 

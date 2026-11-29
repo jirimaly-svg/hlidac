@@ -54,7 +54,7 @@ def upsert_device(conn, ip: str, mac: str | None, ts: int, is_self: bool = False
         # alert_new=False: první sken / první načtení routeru - co je v síti od začátku, je známé.
         # Jinak je zařízení neznámé; upozornění vytvoří check_unknown_devices() až po chvíli,
         # kdy už router řekne, jestli je v hlavní Wi-Fi, na kabelu nebo v síti pro hosty.
-        known = int(is_self or not alert_new)
+        known = int(is_self or not alert_new or _in_baseline(conn, ts))
         cur = conn.execute(
             "INSERT INTO devices(key, mac, vendor, ip, is_self, random_mac, first_seen, last_seen, name, "
             "known, unknown_alerted) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -107,7 +107,27 @@ def _merge_ip_placeholder(conn, ip: str, real_id: int) -> None:
     conn.execute("DELETE FROM devices WHERE id=?", (pid,))
 
 
-UNKNOWN_GRACE = 120  # s; router se čte jednou za minutu - počkáme, až řekne, kde zařízení je
+UNKNOWN_GRACE = 120         # s; router se čte jednou za minutu - počkáme, až řekne, kde zařízení je
+UNKNOWN_GRACE_NO_MAC = 600  # s; zařízení známé jen podle IP: počkat, než ho sken nebo router spáruje s MAC
+
+
+def _in_baseline(conn, ts: int) -> bool:
+    row = conn.execute("SELECT value FROM settings WHERE key='devices_baseline_until'").fetchone()
+    return bool(row and row[0] and ts < int(row[0]))
+
+
+def device_for_mac(conn, mac: str, ts: int, alert_new: bool = True) -> int:
+    """Zařízení, které router hlásí bez IP (pevná IP, není v tabulce DHCP): založit podle MAC,
+    jinak by na něj upozornění nikdy nepřišlo - a to je přesně případ cizího zařízení."""
+    row = conn.execute("SELECT id FROM devices WHERE key=?", (mac,)).fetchone()
+    if row:
+        return row[0]
+    known = int(not alert_new or _in_baseline(conn, ts))
+    cur = conn.execute(
+        "INSERT INTO devices(key, mac, vendor, ip, random_mac, first_seen, last_seen, known, unknown_alerted) "
+        "VALUES(?,?,?,NULL,?,?,?,?,?)",
+        (mac, mac, netutil.vendor_for_mac(mac), int(netutil.is_random_mac(mac)), ts, ts, known, ts if known else None))
+    return cur.lastrowid
 
 
 def check_unknown_devices(conn, ts: int | None = None, grace: int = UNKNOWN_GRACE) -> int:
@@ -117,10 +137,13 @@ def check_unknown_devices(conn, ts: int | None = None, grace: int = UNKNOWN_GRAC
     from .wifi import CONN_LABELS
     ts = ts or now()
     rows = conn.execute(
-        "SELECT d.*, (SELECT rc.conn FROM router_clients rc WHERE rc.device_id=d.id "
-        "             ORDER BY rc.last_seen DESC LIMIT 1) AS rconn "
-        "FROM devices d WHERE d.known=0 AND d.is_self=0 AND d.unknown_alerted IS NULL AND d.first_seen<=?",
-        (ts - grace,)).fetchall()
+        "SELECT d.*, COALESCE("
+        "  (SELECT rc.conn FROM router_clients rc WHERE rc.device_id=d.id ORDER BY rc.last_seen DESC LIMIT 1),"
+        "  (SELECT rc.conn FROM router_clients rc WHERE d.ip IS NOT NULL AND rc.ip=d.ip "
+        "   ORDER BY rc.last_seen DESC LIMIT 1)) AS rconn "
+        "FROM devices d WHERE d.known=0 AND d.is_self=0 AND d.unknown_alerted IS NULL "
+        "AND d.first_seen <= ? - CASE WHEN d.mac IS NULL THEN ? ELSE ? END",
+        (ts, max(grace, UNKNOWN_GRACE_NO_MAC) if grace else 0, grace)).fetchall()
     for r in rows:
         where = r["rconn"]
         guest = bool(where and where.startswith("guest"))

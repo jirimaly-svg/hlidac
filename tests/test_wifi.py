@@ -59,7 +59,9 @@ def test_read_clients_requests_only_safe_attrs():
 def svc(tmp_path):
     (tmp_path / "hlidac.toml").write_text('[dns]\nport=53530\n', encoding="utf-8")
     from hlidac.__main__ import Services
-    return Services(str(tmp_path))
+    s = Services(str(tmp_path))
+    s.db.set_setting("devices_baseline_until", "0")   # testy mají pevné časy, základní okno vypnout
+    return s
 
 
 def test_sync_events_and_devices(svc):

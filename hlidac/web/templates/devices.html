@@ -10,7 +10,7 @@
   Svoje zařízení pojmenuj nebo označ jako známé – na další neznámé zařízení v hlavní Wi-Fi nebo na kabelu
   pak přijde upozornění do mobilu. Zařízení v síti pro hosty se jen zapíšou do upozornění.
   <form class="inline" method="post" action="/known-devices" style="margin-left:8px"
-        onsubmit="return confirm('Označit všechna neznámá zařízení jako známá?')"><button class="btn small">Všechna jsou moje</button></form>
+        onsubmit="return confirm('Označit všechna neznámá zařízení jako známá?')"><input type="hidden" name="shown_at" value="{{ shown_at }}"><button class="btn small">Všechna jsou moje</button></form>
 </div>
 {% endif %}
 {% if has_router %}

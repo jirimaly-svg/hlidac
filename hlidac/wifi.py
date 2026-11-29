@@ -98,7 +98,7 @@ def read_clients(client) -> list[dict]:
 
 def sync(conn, clients: list[dict], ts: int, own_mac: str | None = None) -> list[dict]:
     """Uloží aktuální stav a zapíše připojení/odpojení. Vrací nové události."""
-    from .store import upsert_device
+    from .store import device_for_mac, upsert_device
 
     own_mac = norm_mac(own_mac)
     prev = {r["mac"]: dict(r) for r in conn.execute("SELECT * FROM router_clients WHERE online=1")}
@@ -113,10 +113,11 @@ def sync(conn, clients: list[dict], ts: int, own_mac: str | None = None) -> list
         dev_id = None
         if c["ip"]:
             # nové zařízení -> upozornění (stejné jako ze skenu sítě), jen ne při úplně prvním běhu
-            dev_id = upsert_device(conn, c["ip"], mac, ts, is_self=is_self, alert_new=known_devices > 0)
-        else:
-            row = conn.execute("SELECT id FROM devices WHERE key=?", (mac,)).fetchone()
-            dev_id = row[0] if row else None
+            # první načtení routeru = základ (známá zařízení), i když sken sítě už něco našel
+            dev_id = upsert_device(conn, c["ip"], mac, ts, is_self=is_self,
+                                   alert_new=known_devices > 0 and not first_sync)
+        elif not is_self:
+            dev_id = device_for_mac(conn, mac, ts, alert_new=known_devices > 0 and not first_sync)
         if dev_id and c["hostname"]:
             conn.execute("UPDATE devices SET hostname=? WHERE id=? AND hostname IS NULL", (c["hostname"], dev_id))
         was = prev.get(mac)

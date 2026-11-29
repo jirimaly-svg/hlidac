@@ -212,7 +212,11 @@ def now() -> int:
     return int(time.time())
 
 
+BASELINE_SECONDS = 600
+
 # (verze, tabulka, sloupec, definice, SQL pro doplnění hodnot ve starých řádcích)
+# POZOR: nový sloupec patří do SCHEMA i sem. Index nebo pohled na NOVÝ sloupec do SCHEMA nedávat
+# (SCHEMA běží před migrací a na staré databázi by selhal) - patří do SQL pro doplnění tady.
 MIGRATIONS = [
     # Zařízení, která v síti byla už před touto verzí, bereme jako známá (jinak by po
     # aktualizaci přišla upozornění na všechno). Uživatel je může projít na stránce Zařízení.
@@ -269,7 +273,20 @@ class Database:
             conn.execute("BEGIN IMMEDIATE")
             if had_tables:
                 migrate(conn, old)
-            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                if old < 6:
+                    # Návrat ze starší verze (ta sloupce nezná, zařízení zakládá s known=0) a zpět:
+                    # co mezitím přibylo, už stará verze ohlásila - podruhé ne.
+                    conn.execute("UPDATE devices SET unknown_alerted=first_seen "
+                                 "WHERE known=0 AND unknown_alerted IS NULL")
+            else:
+                # Nová instalace: co se v síti objeví v prvních 10 minutách, je domácnost (ne vetřelec).
+                conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('devices_baseline_until', ?)",
+                             (str(int(time.time()) + BASELINE_SECONDS),))
+            if old > SCHEMA_VERSION:
+                import logging
+                logging.getLogger(__name__).warning(
+                    "Databáze je z novější verze Hlídače (%s > %s) - značku verze nesnižuji", old, SCHEMA_VERSION)
+            conn.execute(f"PRAGMA user_version={max(old, SCHEMA_VERSION)}")
 
     # --- nastavení (klíč/hodnota) ---
     def get_setting(self, key: str, default: str | None = None) -> str | None:
