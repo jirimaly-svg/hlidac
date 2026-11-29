@@ -412,17 +412,28 @@ def prune_old(db: Database, ts: int | None = None) -> dict:
     while True:
         with db.session() as conn:
             n = conn.execute(
+                # poslední doména dané eTLD+1 zůstává (jinak by se po návratu znovu hlásila
+                # jako nová) - mažou se hlavně náhodné subdomény CDN a telemetrie
                 "DELETE FROM domains WHERE id IN (SELECT d.id FROM domains d WHERE d.last_seen < ? "
                 "AND (d.category_source IS NULL OR d.category_source != 'manual') "
+                "AND EXISTS (SELECT 1 FROM domains n WHERE n.etld1 = d.etld1 AND n.id != d.id "
+                "            AND n.last_seen > d.last_seen) "
                 "AND NOT EXISTS (SELECT 1 FROM dns_queries q WHERE q.domain_id = d.id) LIMIT ?)",
                 (cut, PRUNE_BATCH)).rowcount
         out["domains"] += n
         if n < PRUNE_BATCH:
             break
     with db.session() as conn:
-        out["alerts"] = conn.execute("DELETE FROM alerts WHERE ts < ? AND acknowledged = 0", (cut,)).rowcount
+        # nepotvrzená: informativní po 90 dnech, důležitá (warn, high) až po roce
+        out["alerts"] = conn.execute(
+            "DELETE FROM alerts WHERE acknowledged = 0 AND ((severity = 'info' AND ts < ?) OR ts < ?)",
+            (cut, ts - 365 * 86400)).rowcount
+        # jen „jednorázová“ zařízení (náhodná MAC nebo jen IP) - pevná MAC by se po návratu
+        # hlásila znovu jako neznámá; nejvyšší id ne (SQLite by ho přidělilo novému zařízení
+        # a to by zdědilo historii v souhrnech)
         out["devices"] = conn.execute(
             "DELETE FROM devices WHERE known = 0 AND is_self = 0 AND name IS NULL AND last_seen < ? "
+            "AND (random_mac = 1 OR mac IS NULL) AND id < (SELECT MAX(id) FROM devices) "
             "AND NOT EXISTS (SELECT 1 FROM router_clients rc WHERE rc.device_id = devices.id AND rc.online = 1)",
             (cut,)).rowcount
         if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:

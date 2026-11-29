@@ -107,19 +107,22 @@ _VPN_IFACE = re.compile(r"^(tun|tap|wg|ppp|tailscale|zt|utun|ipsec|vpn)|wireguar
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale apod.
 
 
-def _ipv4_interfaces() -> list[tuple[str, str]]:
-    """[(název rozhraní, IPv4)] zapnutých rozhraní. Bez psutil prázdné."""
+# Virtuální rozhraní (Docker, virtuální počítače, hotspot Windows) - domácí síť to není.
+# br0 záměrně ne: bývá to skutečná LAN přes most.
+_VIRTUAL_IFACE = re.compile(r"^(docker|br-|veth|virbr|vmnet|vboxnet|lxcbr|lxdbr|podman|cni|flannel|"
+                            r"vethernet|virtualbox|vmware|local area connection\*)", re.I)
+
+
+def _ipv4_interfaces() -> list[tuple[str, str, str]]:
+    """[(název rozhraní, IPv4, maska)] zapnutých rozhraní. Bez psutil (nebo při chybě) prázdné."""
     try:
         import psutil
-    except ImportError:
-        return []
-    try:
         stats = psutil.net_if_stats()
         out = []
         for name, addrs in psutil.net_if_addrs().items():
             if name in stats and not stats[name].isup:
                 continue
-            out.extend((name, a.address) for a in addrs if a.family == socket.AF_INET)
+            out.extend((name, a.address, a.netmask or "") for a in addrs if a.family == socket.AF_INET)
         return out
     except Exception:
         return []
@@ -133,21 +136,49 @@ def _lan_candidate(ip: str) -> bool:
     return a.is_private and not a.is_loopback and not a.is_link_local and a not in _CGNAT
 
 
-def local_ip() -> str:
+def _in_net(ip: str, mask: str, other: str) -> bool:
+    try:
+        return ipaddress.ip_address(other) in ipaddress.ip_network(f"{ip}/{mask}", strict=False)
+    except ValueError:
+        return False
+
+
+_last_lan: str | None = None       # poslední IP v LAN, přes kterou vedla výchozí cesta (bez VPN)
+vpn_active = False                 # výchozí cesta teď vede přes VPN (DNS zůstalo v LAN)
+
+
+def local_ip(hint: str | None = None) -> str:
     """IP tohoto počítače v domácí síti. Normálně rozhraní s výchozí cestou; když ale výchozí
-    cesta vede přes VPN (tunel, CGNAT, veřejná adresa), vezme se IP běžného rozhraní v LAN.
-    Jinak by `listen = "auto"` po zapnutí VPN přesunulo DNS na tunel a domácnost by zůstala
-    bez DNS. Nic se neodesílá."""
-    ip = _default_route_ip()
-    ifaces = _ipv4_interfaces()
-    by_ip = {addr: name for name, addr in ifaces}
-    if ip and _lan_candidate(ip) and not _VPN_IFACE.search(by_ip.get(ip, "")):
-        return ip
-    lan = [addr for name, addr in ifaces if _lan_candidate(addr) and not _VPN_IFACE.search(name)]
-    if lan:
-        lan.sort(key=lambda a: (not a.startswith("192.168."), not a.startswith("10."), a))
-        return lan[0]
-    return ip or "127.0.0.1"
+    cesta vede přes VPN (tunel, CGNAT, veřejná adresa), zůstane IP v domácí síti (posudek S9):
+    jinak by `listen = "auto"` po zapnutí VPN přesunulo DNS na tunel a domácnost by zůstala
+    bez DNS. Pořadí: (1) dosavadní adresa, pokud pořád existuje, (2) rozhraní, v jehož síti
+    je router (`hint` = adresa upstreamu), (3) jiné běžné rozhraní v LAN. Nikdy nevyhodí
+    výjimku (volá se při startu DNS). Nic se neodesílá."""
+    global _last_lan, vpn_active
+    ip = None
+    try:
+        ip = _default_route_ip()
+        ifaces = _ipv4_interfaces()
+        by_ip = {addr: name for name, addr, _ in ifaces}
+        if ip and _lan_candidate(ip) and not _VPN_IFACE.search(by_ip.get(ip, "")):
+            _last_lan, vpn_active = ip, False
+            return ip
+        lan = [(name, addr, mask) for name, addr, mask in ifaces
+               if _lan_candidate(addr) and not _VPN_IFACE.search(name) and not _VIRTUAL_IFACE.search(name)]
+        if not lan:
+            vpn_active = False
+            return ip or "127.0.0.1"
+        vpn_active = bool(ip)
+        if _last_lan and any(addr == _last_lan for _, addr, _ in lan):
+            return _last_lan
+        if hint:
+            for _, addr, mask in lan:
+                if mask and _in_net(addr, mask, hint):
+                    return addr
+        lan.sort(key=lambda t: (not t[1].startswith("192.168."), not t[1].startswith("10."), t[1]))
+        return lan[0][1]
+    except Exception:
+        return ip or "127.0.0.1"
 
 
 def mac_for_local_ip(ip: str) -> str | None:

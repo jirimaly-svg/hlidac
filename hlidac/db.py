@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS device_domains (
     queries       INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (device_id, domain_id)
 );
+CREATE INDEX IF NOT EXISTS ix_dd_domain ON device_domains(domain_id);
 
 CREATE TABLE IF NOT EXISTS dns_queries (
     id            INTEGER PRIMARY KEY,
@@ -73,6 +74,7 @@ CREATE TABLE IF NOT EXISTS dns_queries (
 );
 CREATE INDEX IF NOT EXISTS ix_q_ts ON dns_queries(ts);
 CREATE INDEX IF NOT EXISTS ix_q_dev_ts ON dns_queries(device_id, ts);
+CREATE INDEX IF NOT EXISTS ix_q_domain ON dns_queries(domain_id);   -- mazání domén (kaskáda, úklid)
 
 CREATE TABLE IF NOT EXISTS stats_hourly (
     bucket        INTEGER NOT NULL,          -- začátek hodiny (unix)
@@ -102,6 +104,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     acknowledged  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_alerts_ts ON alerts(ts);
+CREATE INDEX IF NOT EXISTS ix_alerts_device ON alerts(device_id);
 
 CREATE TABLE IF NOT EXISTS list_sources (
     id            INTEGER PRIMARY KEY,

@@ -211,6 +211,7 @@ class DNSSensor:
         self.cfg = cfg
         self.resolver = ForwardingResolver(cfg.dns_upstream, cfg.dns_timeout, recorder)
         self.limits = _Limits()
+        self._vpn_logged: str | None = None
         self.servers: list[DNSServer] = []
         self.error: str | None = None
         self.address: str | None = None
@@ -225,7 +226,14 @@ class DNSSensor:
     def wanted_address(self) -> str | None:
         if not self.auto:
             return self.cfg.dns_listen
-        ip = netutil.local_ip()
+        hint = self.resolver.upstreams[0][0] if self.resolver.upstreams else None
+        ip = netutil.local_ip(hint)
+        if netutil.vpn_active and ip != self._vpn_logged:
+            self._vpn_logged = ip
+            log.warning("Výchozí cesta vede přes VPN – DNS pro domácnost zůstává na %s. Pokud VPN blokuje "
+                        "místní síť, zapni v ní povolení místní sítě (LAN).", ip)
+        elif not netutil.vpn_active:
+            self._vpn_logged = None
         return None if ip == "127.0.0.1" else ip  # local_ip() bez sítě vrací 127.0.0.1
 
     def start(self) -> None:
