@@ -23,8 +23,10 @@ migrate_legacy_venv() {
         local dest
         dest="$releases/puvodni-$(date +%Y%m%d-%H%M%S)"
         mkdir -p "$dest"
-        mv "$venv" "$dest/venv"
-        ln -s "$dest/venv" "$venv"
+        # přesun + odkaz hned za ním (adresář nejde atomicky nahradit symlinkem; okno je
+        # zlomek milisekundy a běžící proces má otevřené soubory, ne cesty)
+        ln -s "$dest/venv" "$dest/odkaz"
+        mv "$venv" "$dest/venv" && mv -Tf "$dest/odkaz" "$venv"
     else
         rm -rf "$venv"          # rozbitý venv (nový Python po aktualizaci systému): není kam se vracet
     fi
@@ -43,12 +45,14 @@ switch_to() {
 }
 
 # smoke_test <venv> <uživatel nebo ""> <upstream>
-# Spustí verzi na volných portech 127.0.0.1 s prázdným datovým adresářem a ověří DNS i web.
+# Spustí verzi ve zkušebním režimu (HLIDAC_ZKUSEBNI: bez routeru, upozornění a skenu sítě) na
+# volných portech 127.0.0.1 s prázdným datovým adresářem a ověří DNS i web. Proces se vždy
+# ukončí (celá skupina, po 10 s natvrdo), ani zaseknutá verze nezdrží aktualizaci.
 smoke_test() {
     local venv=$1 user=$2 upstream=$3
     local home dns_port web_port pid rc=1
     home=$(mktemp -d /tmp/hlidac-zkouska.XXXXXX)
-    read -r dns_port web_port < <("$venv/bin/python" - <<'PY'
+    read -r dns_port web_port < <("$venv/bin/python" - <<'PY' 2>/dev/null
 import socket
 def free():
     for _ in range(50):
@@ -60,26 +64,33 @@ def free():
             pass
         finally:
             u.close(); t.close()
+    raise SystemExit(1)
 a = free(); b = free()
 while b == a:
     b = free()
 print(a, b)
 PY
 )
-    [ -n "$dns_port" ] && [ -n "$web_port" ] || { rm -rf "$home"; return 1; }
+    case "$dns_port$web_port" in ''|*[!0-9]*) rm -rf "$home"; echo "Zkouška: nejde najít volný port"; return 1 ;; esac
     # jen upstream z konfigurace; žádná data, hesla ani tokeny se do zkoušky nekopírují
     printf '[dns]\nupstream = ["%s"]\ntimeout = 1\n[discovery]\nenabled = false\n' "$upstream" > "$home/hlidac.toml"
-    local run=(env HLIDAC_HOME="$home" HLIDAC_DNS_LISTEN=127.0.0.1 HLIDAC_DNS_PORT="$dns_port"
+    local run=(env HLIDAC_HOME="$home" HLIDAC_ZKUSEBNI=1 HLIDAC_DNS_LISTEN=127.0.0.1 HLIDAC_DNS_PORT="$dns_port"
                HLIDAC_WEB_HOST=127.0.0.1 HLIDAC_WEB_PORT="$web_port" HLIDAC_DISCOVERY=0
                "$venv/bin/python" -m hlidac --home "$home")
     if [ -n "$user" ] && [ "$(id -u)" -eq 0 ]; then
         chown -R "$user" "$home"
         run=(runuser -u "$user" -- "${run[@]}")
     fi
-    "${run[@]}" > "$home/zkouska.log" 2>&1 &
+    setsid "${run[@]}" > "$home/zkouska.log" 2>&1 &
     pid=$!
-    if probe "$venv" 127.0.0.1 "$dns_port" "$web_port" 30 "$pid"; then rc=0; fi
-    kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    if probe "$venv" 127.0.0.1 "$dns_port" 127.0.0.1 "$web_port" 30 "$pid" 5 30; then rc=0; fi
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 1
+    done
+    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
     if [ "$rc" != 0 ]; then
         echo "--- zkušební spuštění nové verze (posledních 30 řádků) ---"
         tail -n 30 "$home/zkouska.log" 2>/dev/null
@@ -88,43 +99,56 @@ PY
     return $rc
 }
 
-# probe <venv> <dns adresa> <dns port> <web port> <sekund> [pid]
-# 0 = DNS odpověděl (jakýkoli rcode - server běží) a web vrátil stránku Hlídače;
-# 2 = web hlásí nouzový režim (DNS běží, databáze ne) - pro aktualizaci to je selhání.
+# probe <venv> <dns adresa> <dns port> <web adresa> <web port> <sekund> [pid] [dns timeout] [dns do]
+# 0 = DNS odpověděl (jakýkoli rcode - server běží) a web vrátil stránku Hlídače (X-Hlidac);
+# 2 = web hlásí nouzový režim (DNS běží, databáze ne); 1 = jinak.
+# DNS musí odpovědět do <dns do> s (startuje jako první), na web se čeká až <sekund>
+# (po aktualizaci může běžet převod databáze). [pid] = hlavní proces: když skončí nebo se
+# služba restartuje (jiný pid), je to hned neúspěch - nečeká se zbytečně.
+# [dns timeout] = počet upstreamů × jejich timeout + rezerva (při výpadku LTE vrací DNS
+# SERVFAIL až po vyzkoušení všech upstreamů - i to je odpověď).
 probe() {
-    local venv=$1 addr=$2 dport=$3 wport=$4 secs=$5 pid=${6:-}
-    "$venv/bin/python" - "$addr" "$dport" "$wport" "$secs" "$pid" <<'PY'
-import os, socket, sys, time, urllib.error, urllib.request
+    local venv=$1 addr=$2 dport=$3 whost=$4 wport=$5 secs=$6 pid=${7:-} dto=${8:-5} dsecs=${9:-30}
+    "$venv/bin/python" - "$addr" "$dport" "$whost" "$wport" "$secs" "$pid" "$dto" "$dsecs" <<'PY'
+import os, sys, time, urllib.error, urllib.request
 from dnslib import DNSRecord
-addr, dport, wport, secs, pid = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
-end = time.time() + secs
-dns_ok = web = False
-while time.time() < end:
-    if pid:
+addr, dport, whost, wport, secs, pid, dto, dsecs = sys.argv[1:9]
+dport, wport, secs, dto, dsecs = int(dport), int(wport), float(secs), float(dto), float(dsecs)
+start = time.time()
+dns_ok = not addr                       # bez IP v síti (DNS čeká na síť) se DNS neověřuje
+web = False
+if not addr:
+    print("Kontrola: počítač nemá IP v místní síti, DNS se neověřuje (jen web).", flush=True)
+while time.time() - start < secs:
+    if pid and pid != "0":
         try:
             os.kill(int(pid), 0)
-        except OSError:
-            sys.exit(1)                     # proces skončil
-    if not dns_ok and addr:
+        except (OSError, ValueError):
+            print("Kontrola: proces Hlídače skončil nebo se restartoval.", flush=True)
+            sys.exit(1)
+    if not dns_ok:
         try:
-            DNSRecord.parse(DNSRecord.question("hlidac-kontrola.cz").send(addr, dport, timeout=5))
+            # hlidac-kontrola.invalid: Recorder ji nezaznamenává (žádné upozornění na novou doménu)
+            DNSRecord.parse(DNSRecord.question("hlidac-kontrola.invalid").send(addr, dport, timeout=dto))
             dns_ok = True
         except Exception:
-            pass
-    if not addr:
-        dns_ok = True                       # bez IP v síti (DNS čeká na síť) se DNS neověřuje
+            if time.time() - start > dsecs:
+                print(f"Kontrola: DNS na {addr}:{dport} neodpovídá.", flush=True)
+                sys.exit(1)
     if not web:
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{wport}/login", timeout=2) as r:
-                web = r.headers.get("X-Hlidac") == "1" or r.status == 200
+            with urllib.request.urlopen(f"http://{whost}:{wport}/login", timeout=3) as r:
+                web = r.headers.get("X-Hlidac") == "1"
         except urllib.error.HTTPError as e:
             if e.code == 503 and e.headers.get("X-Hlidac") == "1":
+                print("Kontrola: Hlídač běží v nouzovém režimu (databáze).", flush=True)
                 sys.exit(2)
         except Exception:
             pass
     if dns_ok and web:
         sys.exit(0)
     time.sleep(1)
+print("Kontrola: web Hlídače neodpověděl včas." if dns_ok else "Kontrola: DNS neodpovědělo včas.", flush=True)
 sys.exit(1)
 PY
 }
@@ -133,12 +157,14 @@ PY
 # nejnovějších a vždy ty chráněné (běžící a předchozí).
 cleanup_releases() {
     local releases=$1 keep=$2; shift 2
-    local protected=" $* " n=0 d
+    local protected=" " n=0 d p
+    for p in "$@"; do protected="$protected$(readlink -f "$p" 2>/dev/null || echo "$p") "; done
     [ -d "$releases" ] || return 0
     while IFS= read -r d; do
         [ -n "$d" ] || continue
         n=$((n + 1))
         [ "$n" -le "$keep" ] && continue
+        d=$(readlink -f "$d")
         case "$protected" in *" $d/venv "*|*" $d "*) continue ;; esac
         rm -rf "$d"
     done < <(ls -1dt "$releases"/*/ 2>/dev/null | sed 's:/*$::')

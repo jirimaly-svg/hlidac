@@ -22,6 +22,7 @@ mkdir -p "$STATE_DIR"
 chmod 0755 "$STATE_DIR"
 LOG=$STATE_DIR/posledni.log
 : > "$LOG"
+chmod 0640 "$LOG"; chgrp hlidac "$LOG" 2>/dev/null || true   # log čte web Hlídače, ostatní ne
 exec > >(tee -a "$LOG") 2>&1
 
 state() {  # state <stav> <zpráva>  -> stav.json (čte ho web Hlídače)
@@ -32,6 +33,10 @@ PY
     mv -f "$STATE_DIR/stav.json.tmp" "$STATE_DIR/stav.json"
 }
 
+FINISHED=0
+# zabitá aktualizace (timeout systemd, vypnutí PC) nesmí v GUI viset jako „běží…“ navždy
+trap '[ "$FINISHED" = 1 ] || state failed "Aktualizace byla přerušena. Hlídač běží dál (nová verze se buď nepřepnula, nebo se vrátí předchozí)."' EXIT
+done_state() { FINISHED=1; state "$@"; }
 state running "Aktualizace běží…"
 echo "Aktualizace Hlídače $(date '+%d.%m.%Y %H:%M:%S')"
 
@@ -57,6 +62,22 @@ PY
 )
 [ "${TOKEN:--}" = "-" ] && TOKEN=""
 [ "${SHA:--}" = "-" ] && SHA=""
+# Přišpendlený commit jen když je NOVĚJŠÍ než nainstalovaný (update_latest může být zastaralé,
+# třeba po ruční instalaci ze ZIPu) - jinak by se nainstalovala starší verze.
+CUR=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.BUILD_COMMIT.rstrip("+"))' 2>/dev/null || true)
+if [ -n "$SHA" ] && [ -n "$CUR" ]; then
+    case "$SHA" in
+        "$CUR"*) done_state ok "Už máš tuto verzi (${SHA:0:7})."; exit 0 ;;
+    esac
+    REL=$(printf '%s\n' "header = \"Accept: application/vnd.github+json\"" \
+            ${TOKEN:+"header = \"Authorization: Bearer $TOKEN\""} \
+          | curl -fsSL --max-time 30 -K - "https://api.github.com/repos/$REPO/compare/$CUR...$SHA" 2>/dev/null \
+          | "$VENV/bin/python" -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
+    case "$REL" in
+        ahead|"") ;;                      # novější (nebo nejde ověřit: verze, kterou ukázalo GUI)
+        *) echo "Uložená nová verze ${SHA:0:7} není novější než nainstalovaná ($REL) – beru main."; SHA="" ;;
+    esac
+fi
 REF=${SHA:-main}
 if [ -n "$SHA" ]; then echo "Instaluji verzi ${SHA:0:7} (ta, kterou ukázalo Nastavení)"
 else echo "Instaluji nejnovější verzi z main"; fi
@@ -69,25 +90,25 @@ CURLCFG="header = \"Accept: application/vnd.github+json\""
 header = \"Authorization: Bearer $TOKEN\""
 if ! printf '%s\n' "$CURLCFG" | curl -fsSL --max-time 300 -K - \
         "https://api.github.com/repos/$REPO/tarball/$REF" -o "$TMP/hlidac.tar.gz"; then
-    state failed "Stažení z GitHubu selhalo – zkontroluj token (Nastavení → Aktualizace) a připojení k internetu. Hlídač běží dál."
+    done_state failed "Stažení z GitHubu selhalo – zkontroluj token (Nastavení → Aktualizace) a připojení k internetu. Hlídač běží dál."
     exit 1
 fi
 mkdir -p "$TMP/src"
 if ! tar -xzf "$TMP/hlidac.tar.gz" -C "$TMP/src" --strip-components=1 \
         || [ ! -f "$TMP/src/scripts/linux/install.sh" ]; then
-    state failed "Stažený archiv není Hlídač. Hlídač běží dál."
+    done_state failed "Stažený archiv není Hlídač. Hlídač běží dál."
     exit 1
 fi
 rc=0
 HLIDAC_UPDATE=1 HLIDAC_SHA=${SHA:0:12} bash "$TMP/src/scripts/linux/install.sh" || rc=$?
 if [ "$rc" = 0 ]; then
     V=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())' 2>/dev/null || echo "?")
-    state ok "Aktualizováno na verzi $V"
+    done_state ok "Aktualizováno na verzi $V"
 elif [ "$rc" = 3 ]; then
-    state failed "Nová verze nefungovala – Hlídač běží dál v předchozí verzi (nic se nezměnilo nebo se sám vrátil). Podrobnosti v logu níže."
+    done_state failed "Nová verze nefungovala – Hlídač běží dál v předchozí verzi (nic se nezměnilo nebo se sám vrátil). Podrobnosti v logu níže."
     exit 1
 else
-    state failed "Instalace nové verze selhala – podrobnosti v logu níže."
+    done_state failed "Instalace nové verze selhala – podrobnosti v logu níže."
     systemctl start hlidac 2>/dev/null || true
     exit 1
 fi

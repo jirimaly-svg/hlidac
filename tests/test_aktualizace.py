@@ -21,11 +21,14 @@ def sh(script: str, timeout: float = 120) -> subprocess.CompletedProcess:
                           text=True, timeout=timeout)
 
 
-def fake_venv(path: Path, broken_start: bool = False) -> Path:
-    """'venv', jehož python je tento interpret s Hlídačem z repozitáře (nebo nespustitelný Hlídač)."""
+def fake_venv(path: Path, broken_start: bool = False, hang: bool = False) -> Path:
+    """'venv', jehož python je tento interpret s Hlídačem z repozitáře (nebo nespustitelný /
+    zaseknutý Hlídač, který ignoruje SIGTERM)."""
     (path / "bin").mkdir(parents=True)
     py = path / "bin" / "python"
     fail = 'case " $* " in *" -m hlidac "*) echo "ImportError: rozbitá verze" >&2; exit 1;; esac\n' if broken_start else ""
+    if hang:
+        fail = 'case " $* " in *" -m hlidac "*) trap "" TERM; while :; do sleep 1; done;; esac\n'
     py.write_text(f'#!/bin/sh\n{fail}PYTHONPATH="{ROOT}" exec "{sys.executable}" "$@"\n')
     py.chmod(0o755)
     return path
@@ -79,7 +82,7 @@ def test_smoke_test_runs_real_hlidac(tmp_path):
     r = sh(f'smoke_test "{venv}" "" "127.0.0.1:9"')       # upstream nikde: SERVFAIL je taky odpověď
     assert r.returncode == 0, r.stdout + r.stderr
     assert time.time() - t0 < 40
-    assert not list(Path("/tmp").glob("hlidac-zkouska.*/zkouska.log")) or True
+    assert not [p for p in Path("/tmp").glob("hlidac-zkouska.*") if p.stat().st_mtime >= t0 - 1]  # uklizeno
 
 
 def test_smoke_test_fails_for_broken_release(tmp_path):
@@ -111,7 +114,7 @@ def test_probe_reports_emergency_mode(tmp_path):
     p = subprocess.Popen([str(venv / "bin" / "python"), "-m", "hlidac", "--home", str(home)], env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        r = sh(f'probe "{venv}" 127.0.0.1 {dns} {web} 30')
+        r = sh(f'probe "{venv}" 127.0.0.1 {dns} 127.0.0.1 {web} 30')
         assert r.returncode == 2
     finally:
         p.terminate()
@@ -123,8 +126,8 @@ def test_probe_reports_emergency_mode(tmp_path):
 def test_install_never_stops_running_hlidac_before_switch():
     text = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
     assert "systemctl stop hlidac" not in text
-    i_smoke, i_switch, i_restart = (text.index('smoke_test "$NEW/venv"'), text.index('switch_to "$VENV" "$NEW/venv"'),
-                                    text.index("systemctl restart hlidac"))
+    i_smoke, i_switch = text.index('smoke_test "$NEW/venv"'), text.index('switch_to "$VENV" "$NEW/venv"')
+    i_restart = text.index("systemctl restart hlidac", i_switch)
     assert i_smoke < i_switch < i_restart                  # zkouška -> přepnutí -> restart
     assert 'switch_to "$VENV" "$PREV"' in text              # návrat zpět
 
@@ -142,3 +145,123 @@ def test_shellcheck():
     r = subprocess.run(["shellcheck", "-S", "warning", *map(str, (ROOT / "scripts/linux").glob("*.sh"))],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
+
+
+# ------------------------------------------------------------------ připomínky poradce
+
+def start_hlidac(venv, home, toml, web_host="127.0.0.1"):
+    def port():
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        p = s.getsockname()[1]
+        s.close()
+        return p
+    dns, web = port(), port()
+    home.mkdir(exist_ok=True)
+    (home / "hlidac.toml").write_text(toml, encoding="utf-8")
+    env = dict(os.environ, HLIDAC_DNS_LISTEN="127.0.0.1", HLIDAC_DNS_PORT=str(dns), HLIDAC_WEB_HOST=web_host,
+               HLIDAC_WEB_PORT=str(web), HLIDAC_DISCOVERY="0")
+    p = subprocess.Popen([str(venv / "bin" / "python"), "-m", "hlidac", "--home", str(home)], env=env,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return p, dns, web
+
+
+def test_probe_waits_for_all_dead_upstreams(tmp_path):
+    """Výpadek LTE: DNS vrací SERVFAIL až po vyzkoušení všech upstreamů (2 × 3 s) - to je
+    funkční DNS, ne důvod k návratu zpět."""
+    venv = fake_venv(tmp_path / "rel" / "venv")
+    p, dns, web = start_hlidac(venv, tmp_path / "home",
+                               '[dns]\nupstream=["127.0.0.1:9","127.0.0.1:19"]\ntimeout=3\n')
+    try:
+        assert sh(f'probe "{venv}" 127.0.0.1 {dns} 127.0.0.1 {web} 60 {p.pid} 9 30').returncode == 0
+    finally:
+        p.terminate()
+        p.wait(10)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="adresy 127.0.0.x jen na Linuxu")
+def test_probe_uses_configured_web_host(tmp_path):
+    venv = fake_venv(tmp_path / "rel" / "venv")
+    p, dns, web = start_hlidac(venv, tmp_path / "home", '[dns]\nupstream=["127.0.0.1:9"]\ntimeout=1\n',
+                               web_host="127.0.0.2")
+    try:
+        assert sh(f'probe "{venv}" 127.0.0.1 {dns} 127.0.0.2 {web} 40 {p.pid} 4 30').returncode == 0
+    finally:
+        p.terminate()
+        p.wait(10)
+
+
+def test_probe_fails_fast_when_process_restarts(tmp_path):
+    venv = fake_venv(tmp_path / "rel" / "venv")
+    t0 = time.time()
+    r = sh(f'probe "{venv}" 127.0.0.1 9 127.0.0.1 9 300 999999 4 30')     # pid neexistuje
+    assert r.returncode == 1 and time.time() - t0 < 10 and "skončil" in r.stdout
+
+
+def test_smoke_test_kills_hanging_release(tmp_path):
+    venv = fake_venv(tmp_path / "rel" / "venv", hang=True)
+    t0 = time.time()
+    r = sh(f'smoke_test "{venv}" "" "127.0.0.1:9"', timeout=90)
+    assert r.returncode != 0 and time.time() - t0 < 50
+    assert not subprocess.run(["pgrep", "-f", str(venv)], capture_output=True).stdout
+
+
+def test_guard_reverts_after_interrupted_update(tmp_path):
+    """Výpadek proudu mezi přepnutím a kontrolou: při startu služby se vrátí předchozí verze."""
+    guard = ROOT / "scripts/linux/hlidac-guard.sh"
+    prev = fake_venv(tmp_path / "releases" / "stara" / "venv")
+    new = fake_venv(tmp_path / "releases" / "nova" / "venv")
+    link = tmp_path / "venv"
+    os.symlink(new, link)
+    mark = tmp_path / "ceka"
+    env = dict(os.environ, HLIDAC_GUARD_MARK=str(mark), HLIDAC_GUARD_VENV=str(link))
+    # instalátor ještě běží (tento proces se tváří jako install.sh) -> nic nedělat
+    runner = subprocess.Popen(["bash", "-c", "sleep 30; true", "install.sh"])
+    try:
+        mark.write_text(f"{prev}\n{runner.pid}\n")
+        subprocess.run(["bash", str(guard)], env=env, check=True)
+        assert os.readlink(link) == str(new) and mark.exists()
+    finally:
+        runner.kill()
+        runner.wait()
+    # instalátor už neběží (výpadek proudu) -> návrat
+    mark.write_text(f"{prev}\n999999\n")
+    subprocess.run(["bash", str(guard)], env=env, check=True)
+    assert os.readlink(link) == str(prev) and not mark.exists()
+    # podvržená cesta mimo releases se nepoužije
+    os.unlink(link)
+    os.symlink(new, link)
+    mark.write_text("/etc\n999999\n")
+    subprocess.run(["bash", str(guard)], env=env, check=True)
+    assert os.readlink(link) == str(new) and not mark.exists()
+
+
+def test_install_rollback_safety_net():
+    text = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    assert "trap on_exit EXIT" in text and "trap 'exit 143' TERM INT HUP" in text
+    i_switch = text.index('switch_to "$VENV" "$NEW/venv"')
+    assert text.index("SWITCHED=1", i_switch) < text.index("set +e", i_switch) < text.index("systemctl restart hlidac", i_switch)
+    assert text.index('printf \'%s\\n%s\\n\' "$PREV" "$$" > "$MARK"') < i_switch     # pojistka před přepnutím
+    assert "ExecStartPre=+/bin/bash $APP_DIR/hlidac-guard.sh" in text
+    i_backup = text.index('cp -a "$f" "$TMP/predchozi/')
+    assert i_backup < text.index('install -m 0755 "$SRC/scripts/linux/update.sh"')      # záloha před přepsáním
+    assert "restore_managed" in text[text.index("rollback_now() {"):]
+    assert "flock -n 9" in text and "^[A-Za-z0-9_]{20,255}$" in text
+
+
+def test_update_reports_interrupted_and_checks_pinned_commit():
+    text = (ROOT / "scripts/linux/update.sh").read_text(encoding="utf-8")
+    assert "trap '[ \"$FINISHED\" = 1 ] || state failed" in text
+    assert "compare/$CUR...$SHA" in text and '"$CUR"*) done_state ok' in text
+
+
+def test_check_query_is_not_recorded(tmp_path):
+    from hlidac.store import CHECK_DOMAIN, QueryEvent, Recorder
+    r = Recorder.__new__(Recorder)
+    r.discard = False
+    import queue
+    r.queue = queue.Queue()
+    r.dropped = 0
+    r.submit(QueryEvent(ts=1, client_ip="127.0.0.1", qname=CHECK_DOMAIN + ".", qtype="A", rcode="NXDOMAIN", latency_ms=1))
+    assert r.queue.qsize() == 0
+    assert CHECK_DOMAIN in (ROOT / "scripts/linux/releases.sh").read_text(encoding="utf-8")
