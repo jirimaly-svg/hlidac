@@ -172,11 +172,12 @@ else
     fi
     ok "Konfigurace zůstává: $TOML"
 fi
+# load_config může zapsat pojistku hlidac.toml.posledni-funkcni - proto před chown
+read -r WEB_PORT DNS_PORT < <(HLIDAC_HOME=$DATA_DIR "$VENV/bin/python" -c \
+    'from hlidac.config import load_config as l; c = l(); print(c.web_port, c.dns_port)')
 chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
 chmod 0700 "$DATA_DIR"
 find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
-read -r WEB_PORT DNS_PORT < <(HLIDAC_HOME=$DATA_DIR "$VENV/bin/python" -c \
-    'from hlidac.config import load_config as l; c = l(); print(c.web_port, c.dns_port)')
 ok "Web na portu $WEB_PORT, DNS na portu $DNS_PORT"
 
 # ---------------------------------------------------------------- 7) příkaz hlidac-import a zástupce
@@ -342,16 +343,25 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
     systemctl enable --now hlidac-update.path >/dev/null 2>&1 || warn "Nepodařilo se zapnout hlidac-update.path (aktualizace z webu)"
     systemctl restart hlidac
     for _ in $(seq 1 30); do
-        if python3 - "$WEB_PORT" <<'PY' 2>/dev/null
-import sys, urllib.request
-urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/login", timeout=2)
+        rc=0
+        python3 - "$WEB_PORT" <<'PY' 2>/dev/null || rc=$?
+import sys, urllib.error, urllib.request
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/login", timeout=2)
+except urllib.error.HTTPError as e:
+    # 503 se značkou Hlídače = nouzový režim: DNS běží, databáze nejde otevřít
+    sys.exit(2 if e.code == 503 and e.headers.get("X-Hlidac") == "1" else 1)
 PY
-        then SVC_OK=1; break; fi
+        if [ "$rc" = 0 ]; then SVC_OK=1; break; fi
+        if [ "$rc" = 2 ]; then SVC_OK=2; break; fi
         systemctl is-active --quiet hlidac || break
         sleep 1
     done
     if [ "$SVC_OK" = 1 ]; then
         ok "Služba hlidac běží a spouští se sama po zapnutí PC"
+    elif [ "$SVC_OK" = 2 ]; then
+        warn "Hlídač běží v NOUZOVÉM REŽIMU: DNS (internet doma) funguje, ale databáze nejde otevřít."
+        journalctl -u hlidac -n 30 --no-pager || true
     else
         warn "Služba se nerozběhla. Posledních 30 řádků logu:"
         journalctl -u hlidac -n 30 --no-pager || true

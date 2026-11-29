@@ -57,6 +57,9 @@ class Services:
             self._init_storage()
         except Exception as exc:
             self.storage_error = " ".join(str(exc).split())[:300] or type(exc).__name__
+            self.recorder.discard = True
+            with self.recorder.queue.mutex:
+                self.recorder.queue.queue.clear()
             log.exception("Nouzový režim: DNS přeposílá, ale databáze nejde otevřít - nic se nezaznamenává")
 
     @property

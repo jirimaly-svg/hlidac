@@ -111,45 +111,51 @@ def secure_home(home: Path) -> None:
 LAST_GOOD = "hlidac.toml.posledni-funkcni"
 
 
-def _read_toml(home_path: Path, errors: list[str]) -> dict:
+def _read_toml(home_path: Path, errors: list[str]) -> tuple[dict, str | None, dict]:
     """Načte hlidac.toml. Chyba v souboru (překlep při ruční úpravě) nesmí zastavit start -
-    na Hlídači visí DNS celé domácnosti. Pak se použije poslední funkční verze souboru,
-    a když ani ta není, výchozí hodnoty. Chyba se zapíše do ``errors`` (ukáže se v GUI)."""
+    na Hlídači visí DNS celé domácnosti. Vrací (data, text souboru nebo None, poslední funkční
+    verzi). Když soubor nejde načíst, data = poslední funkční verze, jinak {} (výchozí hodnoty).
+    Chyba se zapíše do ``errors`` (ukáže se v GUI)."""
     toml_path = home_path / "hlidac.toml"
-    last_good = home_path / LAST_GOOD
+    try:
+        last_good = tomllib.loads((home_path / LAST_GOOD).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        last_good = {}
     try:
         if not toml_path.exists():
             toml_path.write_text(DEFAULT_TOML, encoding="utf-8")
         text = toml_path.read_text(encoding="utf-8")
-        data = tomllib.loads(text)
+        return tomllib.loads(text), text, last_good
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         errors.append(f"Soubor {toml_path.name} nejde načíst ({' '.join(str(exc).split())[:200]})")
-        try:
-            data = tomllib.loads(last_good.read_text(encoding="utf-8"))
+        if last_good:
             errors.append("Hlídač běží s poslední funkční verzí konfigurace. Oprav soubor a restartuj Hlídač.")
-        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        else:
             errors.append("Hlídač běží s výchozím nastavením. Oprav soubor a restartuj Hlídač.")
-            data = {}
-        return data if isinstance(data, dict) else {}
+        return last_good, None, last_good
+
+
+def _save_last_good(home_path: Path, text: str) -> None:
+    """Pojistka pro příští start: jen soubor, který se načetl BEZ jediné chyby."""
+    last_good = home_path / LAST_GOOD
     try:
         if not last_good.exists() or last_good.read_text(encoding="utf-8") != text:
-            tmp = last_good.with_suffix(".tmp")
+            tmp = home_path / (LAST_GOOD + ".tmp")
             tmp.write_text(text, encoding="utf-8")
             os.replace(tmp, last_good)
     except OSError:
-        pass  # záloha konfigurace je jen pojistka
-    return data
+        pass
 
 
 def load_config(home: str | os.PathLike | None = None) -> Config:
     home_path = Path(home or os.environ.get("HLIDAC_HOME", "instance")).resolve()
     home_path.mkdir(parents=True, exist_ok=True)
     errors: list[str] = []
-    data = _read_toml(home_path, errors)
+    data, text, last_good = _read_toml(home_path, errors)
     secure_home(home_path)
 
-    def section(name: str) -> dict:
-        v = data.get(name, {})
+    def section(name: str, src: dict | None = None) -> dict:
+        v = (data if src is None else src).get(name, {})
         return v if isinstance(v, dict) else {}
 
     dns, web, disc = section("dns"), section("web"), section("discovery")
@@ -160,12 +166,22 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
         cfg.dns_listen = "auto"   # bez konfigurace: 0.0.0.0 by na Linuxu kolidovalo se systemd-resolved
 
     def val(key: str, raw, conv, default):
-        """Převod jedné hodnoty; vadná hodnota = výchozí + hláška (ne pád celé aplikace)."""
+        """Převod jedné hodnoty. Vadná hodnota = hodnota z poslední funkční konfigurace
+        (na Linuxu tam je skutečná brána, ne obecné 192.168.1.1), jinak výchozí + hláška."""
         if raw is None:
             return default
         try:
             return conv(raw)
         except (TypeError, ValueError, OverflowError):
+            sec, _, name = key.partition(".")
+            fb = section(sec, last_good).get(name)
+            try:
+                if fb is not None:
+                    v = conv(fb)
+                    errors.append(f"Vadná hodnota {key} = {str(raw)[:40]!r}, použita poslední funkční {v!r}.")
+                    return v
+            except (TypeError, ValueError, OverflowError):
+                pass
             errors.append(f"Vadná hodnota {key} = {str(raw)[:40]!r}, použita výchozí {default!r}.")
             return default
 
@@ -187,14 +203,16 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     cfg.backup_keep = max(1, val("backup.keep", bak.get("keep"), int, cfg.backup_keep))
     cfg.trial = _flag(env("HLIDAC_ZKUSEBNI"), False)
     cfg.errors = errors
+    if text is not None and not errors:
+        _save_last_good(home_path, text)
     if cfg.trial:
         # Zkušební verze nesmí zasáhnout do sítě: bez proměnných prostředí jen lokálně,
         # na nestandardních portech (bez práv správce a firewallu) a bez skenu sítě.
         env = os.environ.get
         cfg.dns_listen = env("HLIDAC_DNS_LISTEN") or "127.0.0.1"
-        cfg.dns_port = int(env("HLIDAC_DNS_PORT") or TRIAL_DNS_PORT)
+        cfg.dns_port = val("HLIDAC_DNS_PORT", env("HLIDAC_DNS_PORT") or TRIAL_DNS_PORT, _port, TRIAL_DNS_PORT)
         cfg.web_host = env("HLIDAC_WEB_HOST") or "127.0.0.1"
-        cfg.web_port = int(env("HLIDAC_WEB_PORT") or TRIAL_WEB_PORT)
+        cfg.web_port = val("HLIDAC_WEB_PORT", env("HLIDAC_WEB_PORT") or TRIAL_WEB_PORT, _port, TRIAL_WEB_PORT)
         cfg.discovery_enabled = _flag(env("HLIDAC_DISCOVERY"), False)
     return cfg
 
@@ -233,11 +251,28 @@ def _positive_float(v) -> float:
     return f
 
 
+def split_upstream(addr: str) -> tuple[str, int]:
+    """'1.2.3.4' / '1.2.3.4:5353' / 'dns.example' -> (host, port). Stejné čtení jako DNS senzor,
+    takže co projde tady, nemůže DNS senzor při startu shodit."""
+    addr = _text(addr)
+    if addr.count(":") == 1:
+        host, port = addr.split(":")
+        host = host.strip()
+        if not host:
+            raise ValueError(addr)
+        return host, _port(port)
+    if any(c.isspace() for c in addr):
+        raise ValueError(addr)
+    return addr, 53
+
+
 def _upstreams(v) -> list[str]:
     items = [v] if isinstance(v, str) else list(v)
     out = [_text(x) for x in items]
     if not out:
         raise ValueError(v)
+    for x in out:
+        split_upstream(x)
     return out
 
 

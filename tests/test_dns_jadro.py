@@ -194,3 +194,168 @@ def test_service_process_survives_busy_web_port(tmp_path, upstream):
         blocker.close()
         if p.poll() is None:
             p.kill()
+
+
+# ------------------------------------------------------------------ připomínky poradce
+
+@pytest.mark.parametrize("bad", ['"127.0.0.1:abc"', '["x:0"]', '[":53"]', '["a b"]'])
+def test_bad_upstream_rejected_and_dns_runs(tmp_path, upstream, bad):
+    dns_port = free_port()
+    write_toml(tmp_path, dns_port, upstream)
+    load_config(tmp_path)                               # vznikne poslední funkční verze
+    text = (tmp_path / "hlidac.toml").read_text(encoding="utf-8")
+    (tmp_path / "hlidac.toml").write_text(
+        text.replace(f'upstream=["127.0.0.1:{upstream}"]', f"upstream={bad}"), encoding="utf-8")
+    cfg = load_config(tmp_path)
+    assert any("dns.upstream" in e for e in cfg.errors)
+    assert cfg.dns_upstream == [f"127.0.0.1:{upstream}"]   # z poslední funkční, ne 192.168.1.1
+    assert f"127.0.0.1:{upstream}" in (tmp_path / LAST_GOOD).read_text(encoding="utf-8")  # nepřepsáno
+    from hlidac.__main__ import Services
+    svc = Services(str(tmp_path), early_dns=True)
+    try:
+        assert answers(dns_port)
+    finally:
+        svc.stop()
+
+
+def test_dns_start_exception_is_retried(tmp_path, upstream, monkeypatch):
+    dns_port = free_port()
+    write_toml(tmp_path, dns_port, upstream)
+    from hlidac import dns_sensor
+    real_open, calls = dns_sensor.DNSSensor._open, []
+
+    def flaky(self, addr):
+        calls.append(addr)
+        if len(calls) == 1:
+            raise RuntimeError("nečekaná chyba knihovny")
+        return real_open(self, addr)
+    monkeypatch.setattr(dns_sensor.DNSSensor, "_open", flaky)
+    monkeypatch.setattr(dns_sensor.DNSSensor, "WATCH_SECONDS", 0.3)
+    from hlidac.__main__ import Services
+    svc = Services(str(tmp_path), early_dns=True)       # nesmí spadnout
+    try:
+        assert svc.storage_ok
+        assert answers(dns_port, tries=20)              # hlídací vlákno to zkusilo znovu
+    finally:
+        svc.stop()
+
+
+def test_missing_rules_file_does_not_stop_dns(tmp_path, upstream, monkeypatch):
+    from hlidac import categorize
+    monkeypatch.setattr(categorize, "load_rules", lambda *a: (_ for _ in ()).throw(FileNotFoundError("rules.txt")))
+    dns_port = free_port()
+    write_toml(tmp_path, dns_port, upstream)
+    from hlidac.__main__ import Services
+    svc = Services(str(tmp_path), early_dns=True)
+    try:
+        assert answers(dns_port)
+    finally:
+        svc.stop()
+
+
+def test_emergency_mode_does_not_queue_queries(tmp_path, upstream):
+    dns_port = free_port()
+    write_toml(tmp_path, dns_port, upstream)
+    (tmp_path / "hlidac.db").write_bytes(b"poskozeno" * 500)
+    from hlidac.__main__ import Services
+    svc = Services(str(tmp_path), early_dns=True)
+    try:
+        for i in range(50):
+            assert answers(dns_port, f"d{i}.example", tries=4)
+        assert svc.recorder.queue.qsize() == 0 and svc.recorder.dropped >= 50
+    finally:
+        svc.stop()
+
+
+def test_restore_over_corrupted_database(tmp_path):
+    """Obnova ze zálohy je potřeba právě když je databáze poškozená - nesmí kvůli tomu selhat."""
+    from hlidac import backup
+    from hlidac.db import Database
+    good = tmp_path / "dobra.db"
+    Database(good).init()
+    (tmp_path / backup.PENDING_NAME).write_bytes(good.read_bytes())
+    db_path = tmp_path / "hlidac.db"
+    db_path.write_bytes(b"poskozeno" * 500)
+    assert backup.apply_pending_restore(db_path, tmp_path) is True
+    assert backup.check_db(db_path) is None
+    kept = list((tmp_path / backup.DIR_NAME).glob("pred-obnovou-poskozena*"))
+    assert kept and kept[0].read_bytes().startswith(b"poskozeno")
+
+
+def test_second_bad_pending_restore_does_not_raise(tmp_path):
+    from hlidac import backup
+    for _ in range(2):
+        (tmp_path / backup.PENDING_NAME).write_bytes(b"neni to databaze")
+        assert backup.apply_pending_restore(tmp_path / "hlidac.db", tmp_path) is False
+
+
+def test_tray_starts_when_port_held_by_other_program(tmp_path, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+
+    class Other(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"jiny program")
+
+        def log_message(self, *a):
+            pass
+    other = HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    port = other.server_address[1]
+    (tmp_path / "hlidac.toml").write_text(f'[web]\nhost="127.0.0.1"\nport={port}\n', encoding="utf-8")
+    from hlidac import tray
+    started, opened = [], []
+
+    class FakeApp:
+        def __init__(self, home):
+            started.append(home)
+
+        def run(self):
+            pass
+    monkeypatch.setattr(tray, "App", FakeApp)
+    monkeypatch.setattr(tray.webbrowser, "open", lambda url: opened.append(url))
+    monkeypatch.setattr(sys, "argv", ["hlidac.tray", "--home", str(tmp_path)])
+    try:
+        assert tray.hlidac_answers("127.0.0.1", port) is False
+        tray.main()
+        assert started and not opened          # dřív: "Hlídač už běží", DNS vůbec nenaběhl
+    finally:
+        other.shutdown()
+
+
+def test_hlidac_marks_its_pages(tmp_path):
+    from hlidac.__main__ import Services
+    from hlidac.web import app as webapp
+    from hlidac.webserver import emergency_app
+    assert TestClient(webapp.create_app(Services(str(tmp_path)))).get("/login").headers["X-Hlidac"] == "1"
+    svc = Services.__new__(Services)
+    svc.dns = type("D", (), {"running": True})()
+    assert TestClient(emergency_app(svc)).get("/").headers["X-Hlidac"] == "1"
+
+
+def test_tray_watch_quiet_in_emergency_mode(tmp_path, upstream, monkeypatch, caplog):
+    dns_port = free_port()
+    write_toml(tmp_path, dns_port, upstream)
+    (tmp_path / "hlidac.db").write_bytes(b"poskozeno" * 500)
+    from hlidac import tray
+    from hlidac.__main__ import Services
+    app = tray.App.__new__(tray.App)
+    app.svc = Services(str(tmp_path), early_dns=True)
+    app.icon = None
+
+    class Stop:
+        n = 0
+
+        def wait(self, t):
+            Stop.n += 1
+            return Stop.n > 3
+    app._stop = Stop()
+    app.last_alert_id = 0
+    try:
+        caplog.clear()
+        app._watch()
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
+    finally:
+        app.svc.stop()

@@ -90,6 +90,15 @@ class WebServer:
         self.server = None
 
 
+def mark_app(app) -> None:
+    """Hlavička X-Hlidac: 1 - podle ní se pozná, že na portu běží Hlídač, ne jiný program."""
+    @app.middleware("http")
+    async def _mark(request, call_next):
+        response = await call_next(request)
+        response.headers["X-Hlidac"] = "1"
+        return response
+
+
 def emergency_app(svc):
     """Nouzový režim (databáze nejde otevřít): jen stavová stránka, žádná data ani nastavení.
     Podrobnosti chyby jsou v hlidac.log - na stránku nejdou, je vidět z celé sítě."""
@@ -97,6 +106,7 @@ def emergency_app(svc):
     from fastapi.responses import HTMLResponse
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    mark_app(app)
 
     @app.get("/{path:path}", response_class=HTMLResponse)
     def status(path: str = ""):
