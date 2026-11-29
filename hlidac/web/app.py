@@ -131,6 +131,43 @@ def client_addr(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
+def _host_name(host: str) -> str:
+    host = host.strip().lower()
+    if host.startswith("["):                       # [IPv6] nebo [IPv6]:port, nic jiného
+        end = host.find("]")
+        rest = host[end + 1:] if end > 0 else "x"
+        if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+            return ""
+        return host[1:end]
+    if host.count(":") == 1:
+        host, port = host.split(":", 1)
+        if not port.isdigit():
+            return ""
+    return host.rstrip(".")
+
+
+def host_allowed(request: Request, extra: list[str]) -> bool:
+    """Ochrana proti DNS rebindingu (posudek S2): cizí stránka si přesměruje vlastní doménu
+    na IP Hlídače a posílá mu požadavky s Host = svoje doména (Origin pak sedí s Host).
+    Proto se pouští jen IP adresa (ta se podvrhnout nedá), localhost, jméno tohoto počítače
+    a jména z [web] allowed_hosts."""
+    import ipaddress
+    import socket
+    name = _host_name(request.headers.get("host", ""))
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    full = socket.gethostname().lower().rstrip(".")
+    allowed = {"localhost", full, *extra}
+    for me in {full, full.split(".")[0]}:          # gethostname může vrátit i pc.domena
+        allowed |= {me, f"{me}.local", f"{me}.lan", f"{me}.home"}
+    return name in allowed or name.endswith(".localhost")
+
+
 def same_origin(request: Request) -> bool:
     """Formuláře (POST) smí posílat jen stránky samotného Hlídače. Prohlížeč posílá Origin
     nebo Referer; když chybí oba (starší klienti, curl), požadavek se pustí – cookie je
@@ -242,9 +279,27 @@ def create_app(svc) -> FastAPI:
         anchor = f"#{parts.fragment}" if parts.fragment else ""
         return RedirectResponse(f"{path}?msg={quote(msg)}{anchor}", status_code=303)
 
+    allowed_hosts = list(getattr(getattr(svc, "cfg", None), "web_allowed_hosts", []) or [])
+
     @app.middleware("http")
     async def auth_guard(request: Request, call_next):
         path = request.url.path
+        if not host_allowed(request, allowed_hosts):
+            raw = "".join(ch for ch in request.headers.get("host", "")[:80] if ch.isprintable())
+            log.warning("Odmítnut požadavek s neznámým jménem (Host: %r) – ochrana proti DNS rebindingu", raw)
+            from .. import netutil
+            port = getattr(getattr(svc, "cfg", None), "web_port", 8080)
+            ip = netutil.local_ip()
+            # odeslané jméno se do stránky nevypisuje (mohlo by obsahovat cokoli)
+            return HTMLResponse(
+                "<!doctype html><meta charset='utf-8'><title>Hlídač</title>"
+                "<body style='font-family:sans-serif;max-width:640px;margin:40px auto;line-height:1.5'>"
+                "<h1>Tuto adresu Hlídač nezná</h1>"
+                "<p>Kvůli bezpečnosti se Hlídač otevírá jen přes IP adresu počítače, localhost nebo jméno "
+                "tohoto počítače. Otevři ho takto:</p><ul>"
+                f"<li><a href='http://{ip}:{port}/'>http://{ip}:{port}/</a> (z celé domácí sítě)</li>"
+                f"<li><a href='http://localhost:{port}/'>http://localhost:{port}/</a> (na tomto počítači)</li>"
+                "</ul><p>Záložku v prohlížeči si pak ulož na novou adresu.</p></body>", status_code=400)
         if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request):
             return JSONResponse({"detail": "Požadavek nepřišel ze stránky Hlídače"}, status_code=403)
         if not path.startswith(PUBLIC_PATHS):
@@ -327,6 +382,18 @@ def create_app(svc) -> FastAPI:
         limiter.failed(client)
         return templates.TemplateResponse(request, "login.html", {"error": "Nesprávné heslo."},
                                           status_code=401)
+
+    def check_password(request: Request, password: str) -> str | None:
+        """Ověření hesla do GUI uvnitř aplikace (stažení zálohy, změna hesla) se stejným limitem
+        pokusů jako přihlášení - jinak by šlo heslo hádat zevnitř (posudek S3). Vrací chybu."""
+        client = client_addr(request)
+        wait = limiter.wait_seconds(client)
+        if wait:
+            return f"Příliš mnoho chybných pokusů. Zkus to znovu za {max(1, round(wait / 60))} min."
+        if verify_password(password, db.get_setting("password_hash") or ""):
+            return None                     # úspěch počítadlo nenuluje (nejde ho tím obejít)
+        limiter.failed(client)
+        return "Nesprávné heslo."
 
     @app.post("/logout")
     def logout(request: Request):
@@ -587,8 +654,13 @@ def create_app(svc) -> FastAPI:
             return _bak("Záloha se nepodařila: " + (db.get_setting("backup_error") or "neznámá chyba"))
         return _bak(f"Záloha vytvořena: {path.name}")
 
-    @app.get("/settings/backup/download/{name}")
-    def backup_download(name: str):
+    @app.post("/settings/backup/download")
+    def backup_download(request: Request, name: str = Form(...), password: str = Form("")):
+        # Záloha obsahuje i heslo k routeru a tokeny (posudek S3): stažení chce heslo do GUI
+        # znovu, i když je uživatel přihlášený (otevřený prohlížeč, sdílený počítač).
+        err = check_password(request, password)
+        if err:
+            return _bak(f"Záloha se nestáhla: {err} Pro stažení zálohy zadej heslo do Hlídače.")
         path = backup.backup_path(svc.cfg.home, name)
         if not path:
             raise HTTPException(404, "Záloha nenalezena")
@@ -784,9 +856,12 @@ def create_app(svc) -> FastAPI:
 
     @app.post("/settings/password")
     def change_password(request: Request, old: str = Form(...), new: str = Form(...)):
-        if not verify_password(old, db.get_setting("password_hash") or "") or len(new) < 8:
-            return RedirectResponse("/settings?msg=Heslo+nezměněno+(špatné+staré+nebo+krátké+nové)",
-                                    status_code=303)
+        from urllib.parse import quote
+        if len(new) < 8:
+            return RedirectResponse("/settings?msg=Heslo+nezměněno+(nové+je+kratší+než+8+znaků)", status_code=303)
+        err = check_password(request, old)
+        if err:
+            return RedirectResponse("/settings?msg=" + quote(f"Heslo nezměněno: {err}"), status_code=303)
         db.set_setting("password_hash", hash_password(new))
         sessions.drop_others(request.session.get("sid"))  # ostatní zařízení se musí přihlásit znovu
         return RedirectResponse("/settings?msg=Heslo+změněno+(ostatní+zařízení+byla+odhlášena)",
@@ -823,16 +898,35 @@ def create_app(svc) -> FastAPI:
                             interval: int = Form(60), speedtest_minutes: int = Form(180),
                             speedtest_mb: int = Form(10)):
         db.set_setting("lte_enabled", "1" if enabled else "0")
-        db.set_setting("lte_router_url", router_url.strip() or lte.DEFAULTS["lte_router_url"])
+        new_url = router_url.strip() or lte.DEFAULTS["lte_router_url"]
+        old_url = db.get_setting("lte_router_url") or lte.DEFAULTS["lte_router_url"]
+
+        def _where(u: str):
+            """Kam heslo opravdu půjde: (schéma, host, port) - '/' na konci ani velikost písmen nevadí."""
+            from urllib.parse import urlsplit
+            p = urlsplit(u if "://" in u else "http://" + u)
+            try:
+                port = p.port
+            except ValueError:
+                port = -1
+            scheme = (p.scheme or "http").lower()
+            return scheme, (p.hostname or "").lower(), port or {"http": 80, "https": 443}.get(scheme)
+        msg = "Nastavení+uloženo"
+        db.set_setting("lte_router_url", new_url)
         if clear_password:
             db.set_setting("lte_router_password", "")
         elif password:
             db.set_setting("lte_router_password", password)
+        elif _where(new_url) != _where(old_url) and db.get_setting("lte_router_password"):
+            # Uložené heslo k routeru se na novou adresu neposílá (posudek S3): kdo zná heslo
+            # do GUI, nesmí si ho takhle nechat poslat na svůj server. Heslo zadej znovu.
+            db.set_setting("lte_router_password", "")
+            msg = "Adresa+routeru+změněna+–+zadej+znovu+heslo+k+routeru"
         db.set_setting("lte_interval", str(max(30, min(interval, 3600))))
         db.set_setting("lte_speedtest_minutes", str(max(0, min(speedtest_minutes, 1440))))
         db.set_setting("lte_speedtest_mb", str(max(1, min(speedtest_mb, 100))))
         svc.lte.reload(resume_auth=True)  # uložení nastavení obnoví i čtení pozastavené kvůli heslu
-        return RedirectResponse("/connection?msg=Nastavení+uloženo", status_code=303)
+        return RedirectResponse(f"/connection?msg={msg}#nastaveni", status_code=303)
 
     @app.post("/connection/measure")
     def connection_measure():

@@ -36,6 +36,9 @@ timeout = 3.0
 # nastav IP adresu notebooku (např. "192.168.1.50").
 host = "127.0.0.1"
 port = 8080
+# Jména, přes která GUI otevíráš (kromě IP adresy a localhost), např. ["hlidac.lan"].
+# Stránka otevřená přes jiné jméno se odmítne (ochrana proti DNS rebindingu).
+allowed_hosts = []
 
 [discovery]
 # Prázdné = automaticky podle IP tohoto počítače (předpoklad masky /24).
@@ -75,6 +78,7 @@ class Config:
     dns_timeout: float = 3.0
     web_host: str = "127.0.0.1"
     web_port: int = 8080
+    web_allowed_hosts: list[str] = field(default_factory=list)   # jména navíc k IP adresám a localhost
     discovery_subnet: str = ""
     discovery_interval: int = 300
     discovery_enabled: bool = True
@@ -192,6 +196,9 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     cfg.dns_timeout = val("dns.timeout", dns.get("timeout"), _positive_float, cfg.dns_timeout)
     cfg.web_host = env("HLIDAC_WEB_HOST") or val("web.host", web.get("host"), _text, cfg.web_host)
     cfg.web_port = val("web.port", env("HLIDAC_WEB_PORT") or web.get("port"), _port, cfg.web_port)
+    hosts = env("HLIDAC_WEB_ALLOWED_HOSTS")
+    cfg.web_allowed_hosts = val("web.allowed_hosts", hosts.split(",") if hosts else web.get("allowed_hosts"),
+                                _hostnames, [])
     cfg.discovery_subnet = val("discovery.subnet", disc.get("subnet"), str, cfg.discovery_subnet)
     cfg.discovery_interval = val("discovery.interval_seconds", disc.get("interval_seconds"),
                                  _positive_int, cfg.discovery_interval)
@@ -264,6 +271,17 @@ def split_upstream(addr: str) -> tuple[str, int]:
     if any(c.isspace() for c in addr):
         raise ValueError(addr)
     return addr, 53
+
+
+def _hostnames(v) -> list[str]:
+    items = [v] if isinstance(v, str) else list(v)
+    out = []
+    for x in items:
+        x = _text(x).lower().rstrip(".")
+        if any(c.isspace() or c in "/:@" for c in x):
+            raise ValueError(x)
+        out.append(x)
+    return out
 
 
 def _upstreams(v) -> list[str]:
