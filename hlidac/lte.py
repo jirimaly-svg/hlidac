@@ -177,6 +177,22 @@ def download_mbps(mb: int) -> float:
     return round(total * 8 / (time.perf_counter() - t0) / 1_000_000, 2)
 
 
+def router_error_text(exc: BaseException) -> str:
+    """Krátký srozumitelný popis chyby čtení routeru. Knihovna routeru vrací v textu výjimky
+    celý požadavek i HTML odpověď (stovky znaků) – ty patří do logu, ne na stránku a do databáze."""
+    raw = " ".join(str(exc).split())
+    low = raw.lower()
+    if "500 internal server error" in low:
+        return "router dočasně nevydal údaje o signálu (chyba 500)"
+    if "login failed" in low or "71234" in low:
+        return "router odmítl přihlášení (je do něj přihlášený někdo jiný, nebo se změnilo heslo)"
+    if "timed out" in low or "timeout" in low:
+        return "router neodpověděl včas"
+    if "connection refused" in low or "max retries" in low or "failed to establish" in low:
+        return "k routeru se nejde připojit"
+    return raw[:120] + ("…" if len(raw) > 120 else "")
+
+
 def router_host(url: str) -> str:
     return url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
 
@@ -383,6 +399,7 @@ class LteMonitor:
         self._last_speedtest = 0.0
         self.last: dict | None = None
         self.last_error: str | None = None
+        self.last_router_error: str | None = None  # jen nepřečtený signál, internet v pořádku
         self.clients_count: int | None = None
         self._pending_own = 0
         self._outage_start: int | None = None
@@ -427,6 +444,7 @@ class LteMonitor:
     def measure(self, st: LteSettings) -> dict:
         ts = now()
         errors: list[str] = []
+        router_err = ""
         vals: dict = {}
         clients = None
         router: dict = {}
@@ -455,7 +473,9 @@ class LteMonitor:
                 errors.append("chybí knihovna tplinkrouterc6u")
             except Exception as exc:
                 sig.failed()  # po opakovaných chybách se model rozpozná znovu
-                errors.append(f"router: {exc}")
+                log.warning("Čtení routeru selhalo: %s", " ".join(str(exc).split())[:2000])
+                router_err = f"router: {router_error_text(exc)}"
+                errors.append(router_err)
         lat, loss, jit = ping(st.ping_host, 10)
         vals.update(latency_ms=lat, loss_pct=loss, jitter_ms=jit)
         if lat is None:
@@ -506,5 +526,8 @@ class LteMonitor:
                 from . import routercheck
                 routercheck.store(self.db, conn, router["config"])
         self.last = vals | {"ts": ts, "error": err, "verdict": v}
-        self.last_error = err or None
+        # Samotná chyba čtení routeru (internet funguje) není poplach: jde jen o chybějící hodnoty signálu.
+        only_router = bool(router_err) and errors == [router_err]
+        self.last_error = None if only_router else (err or None)
+        self.last_router_error = router_err if only_router else None
         return self.last

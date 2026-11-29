@@ -22,7 +22,11 @@
   Data z dřívějšího skriptu <span class="mono">lte_monitor.py</span> můžeš naimportovat i bez zapnutí.
 </div>
 {% elif mon.last_error %}
-<div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.last_error }}</div>
+<div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.last_error|truncate(300) }}</div>
+{% elif mon.last_router_error %}
+<div class="info-banner"><strong>Poslední měření:</strong> signál se z routeru nepodařilo přečíst
+  ({{ mon.last_router_error|replace('router: ', '') }}). Připojení k internetu je v pořádku, chybí jen hodnoty signálu
+  u tohoto měření. Když se to opakuje každou minutu, odhlas se z webové správy routeru – pustí jen jedno přihlášení.</div>
 {% endif %}
 
 {% if u.counting_since %}
@@ -163,7 +167,7 @@
       <td class="num">{{ r.jitter_ms|num(0) }}</td><td class="num">{{ r.router_ms|num(0) }}</td><td class="num">{{ r.dns_ms|num(0) }}</td>
       <td class="num">{{ r.download_mbps|num(1) }}</td>
       <td class="small">{{ r.verdict }}</td>
-      <td class="small muted">{{ r.error or '' }}{% if r.source == 'lte_monitor' %} import{% if r.place %} · {{ r.place }}{% endif %}{% endif %}</td></tr>
+      <td class="small muted">{{ (r.error or '')|truncate(160) }}{% if r.source == 'lte_monitor' %} import{% if r.place %} · {{ r.place }}{% endif %}{% endif %}</td></tr>
     {% endfor %}
   </table>
 </div>

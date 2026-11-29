@@ -162,3 +162,62 @@ def test_local_network_down_is_not_lte_outage(svc, monkeypatch):
         assert queries.lte_outages(conn, 24) == []
         s = queries.lte_summary(conn, 24)
     assert s["verdicts"]["BEZ SÍTĚ"] == 1 and s["ok_pct"] is None
+
+
+ROUTER_500 = ("TP Link Router MR - Response with error; Request 1&1&1&1\r\n[WAN_LTE_LINK_CFG#2,1,0,0,0,0#0,0,0,0,0,0]0,5"
+              "\r\nenable\r\nconnectStatus - Response <html><head><title>500 Internal Server Error</title></head>"
+              "<body><center><h1>500 Internal Server Error</h1></center></body></html>")
+
+
+def test_router_error_text_is_short():
+    assert lte.router_error_text(Exception(ROUTER_500)) == "router dočasně nevydal údaje o signálu (chyba 500)"
+    assert "odmítl přihlášení" in lte.router_error_text(
+        Exception("TP Link Router MR - Login failed. Generic error code: 71234"))
+    assert lte.router_error_text(Exception(
+        "HTTPConnectionPool(host='192.168.1.1', port=80): Read timed out. (read timeout=30)")) == "router neodpověděl včas"
+    other = lte.router_error_text(Exception("x" * 500))
+    assert len(other) <= 121 and other.endswith("…")
+
+
+def test_router_read_error_is_not_alarm(svc, monkeypatch):
+    class Broken:
+        model = None
+
+        def __init__(self, *a, **kw):
+            self.url, self.password = "http://192.168.1.1", "heslo"
+
+        def read(self, **kw):
+            raise Exception(ROUTER_500)
+
+        def failed(self):
+            pass
+
+    monkeypatch.setattr(lte, "RouterSignal", Broken)
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "heslo", "http://192.168.1.1", 0
+    res = svc.lte.measure(st)
+    assert res["verdict"] == "OK"
+    assert res["error"] == "router: router dočasně nevydal údaje o signálu (chyba 500)"
+    assert svc.lte.last_error is None and "chyba 500" in svc.lte.last_router_error
+    with svc.db.session() as conn:
+        stored = conn.execute("SELECT error FROM lte_measurements ORDER BY ts DESC LIMIT 1").fetchone()[0]
+    assert "<html>" not in stored and len(stored) < 100
+
+    # bez internetu zůstává poplach i s chybou routeru
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (None, 100, None) if count == 10 else (2.0, 0, None))
+    svc.lte.measure(st)
+    assert "bez internetu" in svc.lte.last_error and svc.lte.last_router_error is None
+
+
+def test_connection_page_router_error_banner(svc):
+    from hlidac.web.app import create_app
+    client = TestClient(create_app(svc))
+    client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    svc.db.set_setting("lte_enabled", "1")
+    svc.lte.last_router_error = "router: router dočasně nevydal údaje o signálu (chyba 500)"
+    r = client.get("/connection")
+    assert r.status_code == 200
+    assert "Připojení k internetu je v pořádku" in r.text and "(chyba 500)" in r.text
+    assert '<div class="alert-banner"><strong>Poslední měření' not in r.text
