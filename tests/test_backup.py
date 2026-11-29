@@ -102,9 +102,14 @@ def test_web_backup_download_and_restore(svc):
     assert "Záloha vytvořena" in r.text
     name = backup.list_backups(svc.cfg.home)[0]["name"]
     assert name in r.text
-    dl = c.get(f"/settings/backup/download/{name}")
+    dl = c.post("/settings/backup/download", data={"name": name, "password": PW["password"]})
     assert dl.status_code == 200 and dl.content[:2] == b"\x1f\x8b"
-    assert c.get("/settings/backup/download/..%2Fhlidac.db").status_code == 404
+    assert c.post("/settings/backup/download", data={"name": "../hlidac.db", "password": PW["password"]}).status_code == 404
+    # bez hesla (nebo se špatným) se záloha nestáhne ani přihlášenému (obsahuje hesla a tokeny)
+    for pw in ("", "spatne-heslo"):
+        r = c.post("/settings/backup/download", data={"name": name, "password": pw})
+        assert r.content[:2] != b"\x1f\x8b" and "zadej heslo" in r.text
+    assert c.get(f"/settings/backup/download/{name}").status_code in (404, 405)
 
     r = c.post("/settings/backup/restore", files={"file": (name, dl.content, "application/gzip")})
     assert "příštím spuštění" in r.text and "Obnova čeká na restart" in r.text
@@ -121,4 +126,5 @@ def test_backup_requires_login(svc):
     c = TestClient(webapp.create_app(svc), follow_redirects=False)
     c.post("/setup", data=PW)
     anon = TestClient(webapp.create_app(svc), follow_redirects=False)
-    assert anon.get(f"/settings/backup/download/{name}").status_code in (303, 307, 401)
+    r = anon.post("/settings/backup/download", data={"name": name, "password": PW["password"]})
+    assert r.status_code == 303 and r.headers["location"] in ("/login", "/setup")

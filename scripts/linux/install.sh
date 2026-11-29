@@ -184,8 +184,10 @@ UPSTREAM=${GATEWAY:-192.168.1.1}
 
 # ---------------------------------------------------------------- 6) data a konfigurace
 step "Data v $DATA_DIR"
+[ -L "$DATA_DIR" ] && die "$DATA_DIR je symbolický odkaz – to instalace nepovoluje (bezpečnost)."
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR"
 TOML=$DATA_DIR/hlidac.toml
+[ -L "$TOML" ] && die "$TOML je symbolický odkaz – to instalace nepovoluje (bezpečnost)."
 if [ ! -f "$TOML" ]; then
     "$NEWPY" - "$TOML" "$UPSTREAM" <<'PY'
 import sys
@@ -209,8 +211,13 @@ else
     fi
     ok "Konfigurace zůstává: $TOML"
 fi
-# load_config může zapsat pojistku hlidac.toml.posledni-funkcni - proto před chown
-read -r WEB_PORT DNS_PORT CFG_UPSTREAM WEB_CHECK_HOST DNS_CHECK_ADDR DNS_WAIT < <(HLIDAC_HOME=$DATA_DIR "$NEWPY" - <<'PY'
+chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
+chmod 0700 "$DATA_DIR"
+find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
+# load_config zapisuje do datového adresáře (pojistka hlidac.toml.posledni-funkcni): běží proto jako
+# uživatel služby, ne root - root by v adresáři, který patří službě, mohl přes podstrčený symlink
+# přepsat cizí soubor (posudek S1).
+read -r WEB_PORT DNS_PORT CFG_UPSTREAM WEB_CHECK_HOST DNS_CHECK_ADDR DNS_WAIT < <(runuser -u "$SVC_USER" -- env HLIDAC_HOME="$DATA_DIR" "$NEWPY" - <<'PY'
 from hlidac import netutil
 from hlidac.config import load_config
 c = load_config()
@@ -222,9 +229,6 @@ print(c.web_port, c.dns_port, c.dns_upstream[0], web, dns, wait)
 PY
 )
 [ "$DNS_CHECK_ADDR" = "-" ] && DNS_CHECK_ADDR=""
-chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
-chmod 0700 "$DATA_DIR"
-find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
 ok "Web na portu $WEB_PORT, DNS na portu $DNS_PORT"
 
 # ---------------------------------------------------------------- 7) příkaz hlidac-import a zástupce
@@ -316,6 +320,9 @@ ok "Služba: $UNIT_FILE"
 
 # Aktualizace z webu: Hlídač (bez práv roota) jen vytvoří soubor-žádost, systemd pak jako root
 # spustí update.sh, který stáhne novou verzi z GitHubu (pevný repozitář) a spustí tuto instalaci.
+# Adresář patří službě: kdyby ho (po napadení služby) nahradila symlinkem, install -d jako root
+# by odkaz následoval a předal službě cizí adresář (posudek S1). Symlink proto smazat.
+[ -L "$DATA_DIR/aktualizace" ] && rm -f "$DATA_DIR/aktualizace"
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR/aktualizace"
 install -d -m 0755 /var/lib/hlidac-update
 cat > "$UPDATE_UNIT" <<UNIT

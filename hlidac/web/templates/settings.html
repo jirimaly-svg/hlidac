@@ -197,9 +197,14 @@
     {% for b in backups %}
     <tr><td class="mono small">{{ b.name }}{% if b.before_restore %} <span class="muted">(stav před obnovou)</span>{% endif %}</td>
       <td class="small">{{ b.ts|ts('%d.%m.%Y %H:%M') }}</td><td class="num">{{ b.size|bytes }}</td>
-      <td class="num"><a class="btn small" href="/settings/backup/download/{{ b.name }}">Stáhnout</a></td></tr>
+      <td class="num"><form class="inline" method="post" action="/settings/backup/download">
+        <input type="hidden" name="name" value="{{ b.name }}">
+        <label class="sr-only" for="bp-{{ loop.index }}">Heslo do Hlídače</label>
+        <input id="bp-{{ loop.index }}" type="password" name="password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:140px">
+        <button class="btn small">Stáhnout</button></form></td></tr>
     {% endfor %}
   </table>
+  <p class="small muted">Záloha obsahuje i heslo k routeru a tokeny – proto se stahuje jen po zadání hesla.</p>
   {% else %}<div class="empty">Zatím žádná záloha – první vznikne do pár minut po spuštění, nebo klikni na „Zálohovat teď“.</div>{% endif %}
 
   <h2 style="margin-top:16px">Obnova ze zálohy / přenos na jiný počítač</h2>
