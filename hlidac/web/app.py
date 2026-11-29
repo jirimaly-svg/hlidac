@@ -1,6 +1,8 @@
 """Webové GUI a JSON API (FastAPI)."""
 from __future__ import annotations
 
+import logging
+
 import hashlib
 import hmac
 import json
@@ -34,6 +36,7 @@ PUBLIC_PATHS = ("/login", "/setup", "/static")
 # ("testclient" je adresa testovacího klienta, ze sítě nikdy nepřijde).
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 SESSION_DAYS = 14
+log = logging.getLogger(__name__)
 LOGIN_WINDOW = 15 * 60          # okno pro počítání neúspěšných pokusů (s)
 LOGIN_MAX_PER_CLIENT = 5        # pokusů z jedné adresy v okně
 LOGIN_MAX_TOTAL = 20            # pokusů celkem v okně (ochrana proti zkoušení z více adres)
@@ -693,6 +696,8 @@ def create_app(svc) -> FastAPI:
         db.set_setting("notify_ntfy_url", notify.new_ntfy_url())
         return _back("Vytvořeno nové téma ntfy – v aplikaci ntfy se přihlas k novému")
 
+    list_lock = threading.Lock()   # jen jedna aktualizace / přepnutí seznamů najednou
+
     def _run_list_update(ids: list[int]):
         list_job["running"] = True
         list_job["message"] = "Stahuji seznamy…"
@@ -707,12 +712,31 @@ def create_app(svc) -> FastAPI:
             changed = recategorize_all(db, svc.categorizer)
             list_job["message"] = (f"Hotovo: {n} domén v seznamech, překategorizováno {changed}."
                                    + (f" Chyby: {len(errors)}" if errors else ""))
+        except Exception:
+            log.exception("Aktualizace seznamů selhala")
+            list_job["message"] = "Aktualizace seznamů selhala – podrobnosti v hlidac.log."
         finally:
             list_job["running"] = False
+            list_lock.release()
+
+    def _run_list_toggle():
+        list_job["running"] = True
+        list_job["message"] = "Přepočítávám kategorie…"
+        try:
+            with db.session() as conn:
+                svc.categorizer.load_lists(conn)
+            changed = recategorize_all(db, svc.categorizer)
+            list_job["message"] = f"Hotovo: překategorizováno {changed} domén."
+        except Exception:
+            log.exception("Přepočet kategorií selhal")
+            list_job["message"] = "Přepočet kategorií selhal – podrobnosti v hlidac.log."
+        finally:
+            list_job["running"] = False
+            list_lock.release()
 
     @app.post("/settings/lists/update")
     def lists_update(source_id: int = Form(0)):
-        if not list_job["running"]:
+        if list_lock.acquire(blocking=False):      # dřív kontrola a nastavení zvlášť = souběh
             with db.session() as conn:
                 ids = ([source_id] if source_id else
                        [r[0] for r in conn.execute("SELECT id FROM list_sources WHERE enabled=1")])
@@ -723,8 +747,9 @@ def create_app(svc) -> FastAPI:
     def lists_toggle(source_id: int):
         with db.session() as conn:
             conn.execute("UPDATE list_sources SET enabled=1-enabled WHERE id=?", (source_id,))
-            svc.categorizer.load_lists(conn)
-        recategorize_all(db, svc.categorizer)
+        # přepočet v pozadí (statisíce domén nesmí držet webový požadavek ani zámek databáze)
+        if list_lock.acquire(blocking=False):
+            threading.Thread(target=_run_list_toggle, daemon=True).start()
         return RedirectResponse("/settings", status_code=303)
 
     @app.post("/settings/scan")
