@@ -23,6 +23,9 @@
 </div>
 {% elif mon.last_error %}
 <div class="alert-banner"><strong>Poslední měření:</strong> {{ mon.last_error|truncate(300) }}</div>
+{% elif mon.last_router_error and 'odmítl heslo' in mon.last_router_error %}
+<div class="alert-banner"><strong>Router odmítl heslo.</strong> Aby router nezablokoval přihlášení i tobě,
+  Hlídač se k němu přestal přihlašovat. Zadej správné heslo v nastavení měření dole a ulož – tím se čtení obnoví.</div>
 {% elif mon.last_router_error %}
 <div class="info-banner"><strong>Poslední měření:</strong> signál se z routeru nepodařilo přečíst
   ({{ mon.last_router_error|replace('router: ', '') }}). Připojení k internetu je v pořádku, chybí jen hodnoty signálu
@@ -257,7 +260,7 @@
         <tr><td>Interval</td><td><input type="number" name="interval" min="30" max="3600" value="{{ st.interval }}" style="width:90px"> s</td></tr>
         <tr><td>Test rychlosti</td><td>každých <input type="number" name="speedtest_minutes" min="0" max="1440" value="{{ st.speedtest_minutes }}" style="width:80px"> min,
           <input type="number" name="speedtest_mb" min="1" max="100" value="{{ st.speedtest_mb }}" style="width:70px"> MB
-          <div class="small muted">{% set per_day = ((1440 // st.speedtest_minutes) * st.speedtest_mb) if st.speedtest_minutes else 0 %}0 = vypnuto. Spotřeba dat testů ≈ {{ per_day }} MB/den, {{ "%.1f"|format(per_day * 30 / 1000) }} GB/měsíc přes LTE.</div></td></tr>
+          <div class="small muted">{% set per_day = ((1440 // st.speedtest_minutes) * st.speedtest_mb) if st.speedtest_minutes else 0 %}{% if per_day * 30 > 3000 %}<strong>Test rychlosti spotřebuje přes 3 GB dat měsíčně.</strong> Doporučeno: každých 180 min nebo víc. {% endif %}0 = vypnuto. Spotřeba dat testů ≈ {{ per_day }} MB/den, {{ "%.1f"|format(per_day * 30 / 1000) }} GB/měsíc přes LTE.</div></td></tr>
       </table>
       <div class="row" style="margin-top:10px">
         <button class="btn primary">Uložit</button>

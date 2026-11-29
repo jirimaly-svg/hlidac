@@ -111,6 +111,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.sms
     if t == "router_config":
         return st.router or alert["severity"] == "high"
+    if t == "router_password":
+        return True     # bez opravy hesla Hlídač router nečte - musí se to dozvědět
     if t == "health":
         return st.health or alert["severity"] == "high"
     return alert["severity"] == "high"

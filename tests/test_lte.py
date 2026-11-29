@@ -414,7 +414,7 @@ def _wrong_password_router(monkeypatch, calls):
 
         def read(self, **kw):
             calls.append(self.password)
-            raise Exception(WRONG_PW)
+            raise lte.LoginRejected(Exception(WRONG_PW))   # jako _authorize() ve skutečném read()
 
         def failed(self):
             pass
@@ -469,8 +469,104 @@ def test_saving_settings_retries_rejected_password(svc, monkeypatch):
 def test_other_login_errors_are_not_wrong_password():
     assert lte.is_wrong_password(Exception(WRONG_PW))
     assert lte.is_wrong_password(Exception("MR - Login failed, wrong password"))
-    assert not lte.is_wrong_password(Exception("MR - Login failed. Generic error code: 71234"))  # jiný uživatel
+    assert not lte.is_wrong_password(Exception("MR - Login failed. Generic error code: 71234"))
+    assert not lte.is_wrong_password(Exception("MR - Login failed. Unknown error code: 71235"))  # např. zámek
     assert not lte.is_wrong_password(Exception("Read timed out"))
+    assert not lte.is_wrong_password(Exception("Login failed. Error code: 1712334"))     # 71233 uvnitř čísla
+    assert not lte.is_wrong_password(Exception("500 <html>var x=71233;</html>"))       # mimo přihlášení
+
+
+def test_errors_after_login_never_count_as_password():
+    """Chyba čtení signálu po úspěšném přihlášení (i s 71233 v HTML) heslo nepozastaví."""
+    class Client:
+        def __init__(self, *a, **kw):
+            pass
+
+        def authorize(self):
+            pass
+
+        def get_lte_status(self):
+            raise Exception("Login failed, wrong password 71233 v HTML stránce")
+
+        def logout(self):
+            pass
+    sig = lte.RouterSignal("http://192.168.1.1", "heslo")
+    sig._cls = Client
+    with pytest.raises(Exception) as ei:
+        sig.read()
+    assert not isinstance(ei.value, lte.LoginRejected)
+
+
+def test_locked_router_gets_backoff_not_minute_retries(svc, monkeypatch):
+    calls = []
+
+    class Locked:
+        def __init__(self, url, password, model=None):
+            self.url, self.password = url, password
+
+        def read(self, **kw):
+            calls.append(1)
+            raise lte.LoginRejected(Exception("MR - Login failed. Unknown error code: 71235"))
+
+        def failed(self):
+            pass
+    monkeypatch.setattr(lte, "RouterSignal", Locked)
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "heslo", "http://192.168.1.1", 0
+    clock = [1_000_000.0]
+    monkeypatch.setattr(lte.time, "time", lambda: clock[0])
+    for _ in range(10):                       # 10 minut
+        res = svc.lte.measure(st)
+        clock[0] += 60
+    assert calls == [1] and "další pokus" in res["error"]
+    assert svc.db.get_setting(lte.REJECTED_KEY) in (None, "")   # dočasné, ne trvalé pozastavení
+    clock[0] += 15 * 60
+    svc.lte.measure(st)
+    assert len(calls) == 2
+    assert svc.lte._login_backoff == 30 * 60   # 15 -> 30 min
+
+
+def test_rejected_key_is_salted_and_cleared_after_success(svc, monkeypatch):
+    calls = []
+    _wrong_password_router(monkeypatch, calls)
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "spatne", "http://192.168.1.1", 0
+    svc.lte.measure(st)
+    import hashlib
+    key = svc.db.get_setting(lte.REJECTED_KEY)
+    assert key and "spatne" not in key
+    assert hashlib.sha256(b"http://192.168.1.1\0spatne").hexdigest()[:len(key)] != key
+    assert svc.db.get_setting("lte_router_pw_salt")
+
+
+def test_router_password_alert_goes_to_phone():
+    from hlidac import notify
+    st = notify.NotifySettings.__new__(notify.NotifySettings)
+    assert notify.wanted({"type": "router_password", "severity": "warn"}, st) is True
+
+
+@pytest.mark.parametrize("err", [WRONG_PW, "MR - Login failed. Generic error code: 71234"])
+def test_find_client_stops_at_login_rejection(monkeypatch, err):
+    import types
+    tried = []
+
+    def make(name):
+        class C:
+            def __init__(self, *a, **kw):
+                pass
+
+            def authorize(self):
+                tried.append(name)
+                raise Exception(err)
+        return C
+    fake = types.SimpleNamespace(**{n: make(n) for n in lte.RouterSignal.CLIENTS})
+    fake.TplinkRouterProvider = types.SimpleNamespace(get_client=lambda *a, **kw: (_ for _ in ()).throw(Exception("x")))
+    monkeypatch.setitem(sys.modules, "tplinkrouterc6u", fake)
+    with pytest.raises(lte.LoginRejected):
+        lte.RouterSignal("http://192.168.1.1", "spatne")._find_client()
+    assert tried == ["TPLinkMR6400v7Client"]
 
 
 def test_find_client_stops_at_wrong_password(monkeypatch):
@@ -491,7 +587,7 @@ def test_find_client_stops_at_wrong_password(monkeypatch):
     fake.TplinkRouterProvider = types.SimpleNamespace(get_client=lambda *a, **kw: (_ for _ in ()).throw(Exception("x")))
     monkeypatch.setitem(sys.modules, "tplinkrouterc6u", fake)
     sig = lte.RouterSignal("http://192.168.1.1", "spatne")
-    with pytest.raises(Exception, match="wrong password"):
+    with pytest.raises(lte.LoginRejected, match="wrong password"):
         sig._find_client()
     assert len(tried) == 1
 
@@ -502,3 +598,23 @@ def test_speedtest_default_and_monthly_estimate(svc):
     client = TestClient(create_app(svc))
     client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     assert "80 MB/den, 2.4 GB/měsíc" in client.get("/connection").text
+
+
+def test_successful_read_clears_rejection(svc, monkeypatch):
+    class Ok:
+        def __init__(self, url, password, model=None):
+            self.url, self.password, self.model = url, password, None
+
+        def read(self, **kw):
+            return {"rsrp": -90, "rsrq": -10, "snr": 10, "clients": None}
+
+        def failed(self):
+            pass
+    monkeypatch.setattr(lte, "RouterSignal", Ok)
+    monkeypatch.setattr(lte, "ping", lambda host, count=10: (42.0, 0, 3.0) if count == 10 else (2.0, 0, None))
+    monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 33)
+    svc.db.set_setting(lte.REJECTED_KEY, "stary-otisk-jineho-hesla")
+    st = lte.load_settings(svc.db)
+    st.password, st.router_url, st.speedtest_minutes = "dobre", "http://192.168.1.1", 0
+    svc.lte.measure(st)
+    assert svc.db.get_setting(lte.REJECTED_KEY) == ""

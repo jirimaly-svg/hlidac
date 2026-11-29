@@ -335,18 +335,43 @@ def router_error_text(exc: BaseException) -> str:
     return raw[:120] + ("…" if len(raw) > 120 else "")
 
 
+class LoginRejected(Exception):
+    """Router odmítl přihlášení (odpověď na cgi/login s chybovým kódem). Jen kolem authorize():
+    chyby čtení signálu, SMS nebo buňky se za odmítnuté heslo nikdy nevydávají."""
+
+    def __init__(self, original: BaseException):
+        super().__init__(str(original))
+        self.wrong_password = is_wrong_password(original)
+
+
+def is_login_error(exc: BaseException) -> bool:
+    return "login failed" in " ".join(str(exc).split()).lower()
+
+
 def is_wrong_password(exc: BaseException) -> bool:
-    """Router výslovně odmítl heslo (TP-Link MR: kód 71233, „Login failed, wrong password“).
-    Neplatí pro 71234 („je přihlášený někdo jiný“) - to se samo spraví."""
-    low = " ".join(str(exc).split()).lower()
-    return "wrong password" in low or "71233" in low
+    """Router výslovně odmítl heslo (TP-Link MR: HTTP_ERR_USER_PWD_NOT_CORRECT = 71233,
+    „Login failed, wrong password“). Jiné kódy (71234 = vadný požadavek, zámek po 5 pokusech,
+    neznámé) jsou jen dočasný odklad, ne trvalé pozastavení."""
+    text = " ".join(str(exc).split())
+    low = text.lower()
+    return "login failed" in low and ("wrong password" in low or re.search(r"\b71233\b", text) is not None)
 
 
-def password_key(url: str, password: str) -> str:
-    """Otisk adresy a hesla k routeru: podle něj se pozná, že odmítnuté heslo se nezměnilo.
-    (Do databáze se tak neukládá nic, co by tam už nebylo - heslo samo je v ní taky.)"""
+def _authorize(client) -> None:
+    try:
+        client.authorize()
+    except Exception as exc:
+        if is_login_error(exc):
+            raise LoginRejected(exc) from exc
+        raise
+
+
+def password_key(url: str, password: str, salt: str) -> str:
+    """Otisk adresy a hesla k routeru (HMAC s náhodnou solí instalace): podle něj se pozná,
+    že odmítnuté heslo se nezměnilo. Z otisku nejde heslo zpětně dohledat."""
     import hashlib
-    return hashlib.sha256(f"{url}\0{password}".encode()).hexdigest()[:24]
+    import hmac
+    return hmac.new(salt.encode(), f"{url}\0{password}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
 REJECTED_KEY = "lte_router_pw_rejected"
@@ -359,8 +384,9 @@ def router_host(url: str) -> str:
 class RouterSignal:
     """Čtení RSRP/RSRQ/SNR z routeru TP-Link (řada MR) přes tplinkrouterc6u."""
 
-    CLIENTS = ("TPLinkMRClient", "TPLinkMRClientGCM", "TPLinkMR200Client",
-               "TPLinkMR6400v7Client", "TPLinkMR600Client")
+    # MR6400 v7 první: ten router uživatel má, méně pokusů s nepasujícími ovladači
+    CLIENTS = ("TPLinkMR6400v7Client", "TPLinkMRClient", "TPLinkMRClientGCM", "TPLinkMR200Client",
+               "TPLinkMR600Client")
 
     TIMEOUT = 10  # s; zamrzlé webové rozhraní routeru nesmí měření zablokovat na minuty
     RESET_AFTER = 3  # po tolika chybách v řadě se model routeru rozpoznává znovu
@@ -386,12 +412,12 @@ class RouterSignal:
                 continue
             try:
                 c = cls(self.url, self.password, timeout=self.TIMEOUT)
-                c.authorize()
+                _authorize(c)
                 c.logout()
                 return cls
-            except Exception as exc:
-                if is_wrong_password(exc):
-                    raise   # špatné heslo: další modely nezkoušet, každý pokus router počítá
+            except LoginRejected:
+                raise   # router protokolu rozuměl a přihlášení odmítl: další modely nezkoušet
+            except Exception:
                 continue
         raise RuntimeError("nepodařilo se přihlásit k routeru (adresa nebo heslo?)")
 
@@ -410,7 +436,7 @@ class RouterSignal:
             self._cls = self._find_client()
             self.model = self._cls.__name__
         client = self._cls(self.url, self.password, timeout=self.TIMEOUT)
-        client.authorize()
+        _authorize(client)
         try:
             lte = client.get_lte_status()
             snr = lte.snr / 10 if lte.snr is not None else None  # router hlásí desetiny dB
@@ -558,8 +584,13 @@ def load_settings(db: Database) -> LteSettings:
 
 
 class LteMonitor:
+    LOGIN_BACKOFF = 15 * 60       # s; po odmítnutém přihlášení (ne špatném heslu) další pokus až za 15 min
+    LOGIN_BACKOFF_MAX = 2 * 3600  # a pak 30 min, 1 h, 2 h
+
     def __init__(self, db: Database):
         self.db = db
+        self._login_backoff = 0
+        self._login_retry_at = 0.0
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -627,8 +658,16 @@ class LteMonitor:
         self._signal = None
         self._wake.set()
 
+    def _salt(self) -> str:
+        salt = self.db.get_setting("lte_router_pw_salt")
+        if not salt:
+            import secrets
+            salt = secrets.token_hex(16)
+            self.db.set_setting("lte_router_pw_salt", salt)
+        return salt
+
     def _password_rejected(self, st: "LteSettings") -> None:
-        self.db.set_setting(REJECTED_KEY, password_key(st.router_url, st.password))
+        self.db.set_setting(REJECTED_KEY, password_key(st.router_url, st.password, self._salt()))
         log.warning("Router odmítl heslo - přihlašování k routeru pozastaveno do změny hesla v nastavení")
         from .store import add_alert
         with self.db.session() as conn:
@@ -657,11 +696,14 @@ class LteMonitor:
         clients = None
         router: dict = {}
         rejected = bool(st.password) and \
-            self.db.get_setting(REJECTED_KEY) == password_key(st.router_url, st.password)
+            self.db.get_setting(REJECTED_KEY) == password_key(st.router_url, st.password, self._salt())
         if rejected:
             # Router po 5 špatných pokusech zablokuje přihlášení - i tobě. Dokud se heslo
             # v Nastavení nezmění (nebo se znovu neuloží), Hlídač se k routeru nepřihlašuje.
             router_err = "router: odmítl heslo – přihlašování pozastaveno, oprav heslo v nastavení měření"
+            errors.append(router_err)
+        elif st.password and time.time() < self._login_retry_at:
+            router_err = "router: odmítl přihlášení – další pokus za chvíli (ochrana před zablokováním routeru)"
             errors.append(router_err)
         elif st.password:
             sig = self._signal  # reload() z webového vlákna může self._signal kdykoli vynulovat
@@ -689,13 +731,23 @@ class LteMonitor:
                     self.db.set_setting("router_probe", json.dumps(probe))
                 vals.update(rsrp=router["rsrp"], rsrq=router["rsrq"], snr=router["snr"])
                 clients = router.get("clients")
+                self._login_backoff = 0
+                if self.db.get_setting(REJECTED_KEY):
+                    self.db.set_setting(REJECTED_KEY, "")
             except ImportError:
                 errors.append("chybí knihovna tplinkrouterc6u")
             except Exception as exc:
                 log.warning("Čtení routeru selhalo: %s", " ".join(str(exc).split())[:2000])
-                if is_wrong_password(exc):
+                if isinstance(exc, LoginRejected) and exc.wrong_password:
                     self._password_rejected(st)
                     router_err = "router: odmítl heslo – přihlašování pozastaveno, oprav heslo v nastavení měření"
+                elif isinstance(exc, LoginRejected) or "nepodařilo se přihlásit" in str(exc):
+                    # zámek po 5 pokusech, neznámý kód, neúspěšné rozpoznání modelu: odklad
+                    self._login_backoff = min(max(self._login_backoff * 2, self.LOGIN_BACKOFF),
+                                              self.LOGIN_BACKOFF_MAX)
+                    self._login_retry_at = time.time() + self._login_backoff
+                    sig.failed()
+                    router_err = f"router: {router_error_text(exc)} – další pokus za {self._login_backoff // 60} min"
                 else:
                     sig.failed()  # po opakovaných chybách se model rozpozná znovu
                     router_err = f"router: {router_error_text(exc)}"
