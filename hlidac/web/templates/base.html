@@ -11,21 +11,44 @@
 <body>
 {% set path = request.url.path %}
 <header>
-  <nav class="nav">
+  <div class="nav">
     <a class="brand" href="/">Hlí<span>dač</span></a>
-    <a class="item {% if path == '/' %}active{% endif %}" href="/">Přehled</a>
-    <a class="item {% if path.startswith('/devices') %}active{% endif %}" href="/devices">Zařízení</a>
-    <a class="item {% if path.startswith('/domains') %}active{% endif %}" href="/domains">Domény</a>
-    <a class="item {% if path.startswith('/connection') %}active{% endif %}" href="/connection">Připojení</a>
-    <a class="item {% if path.startswith('/alerts') %}active{% endif %}" href="/alerts">Upozornění<span id="alert-count" class="badge-count" {% if not unread %}style="display:none"{% endif %}>{{ unread }}</span></a>
-    <a class="item {% if path.startswith('/settings') %}active{% endif %}" href="/settings">Nastavení</a>
     <span class="spacer"></span>
-    <span class="small muted" title="Verze Hlídače: {{ VERSION }}" style="margin-right:12px">v{{ VERSION_SHORT }}</span>
+    <form class="search" method="get" action="/domains" role="search">
+      <label for="hledat" class="sr-only">Hledat doménu</label>
+      <input id="hledat" type="search" name="q" placeholder="Hledat doménu" value="{{ request.query_params.get('q', '') if path.startswith('/domains') else '' }}">
+    </form>
+    <span class="small muted" title="Verze Hlídače: {{ VERSION }}">v{{ VERSION_SHORT }}</span>
     {% block autorefresh %}{% endblock %}
     <span class="small muted" title="Stav DNS senzoru"><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>DNS {{ 'běží' if dns_ok else 'neběží' }}</span>
-    <form class="inline" method="post" action="/logout" style="margin-left:12px"><button class="btn small">Odhlásit</button></form>
-  </nav>
+    <form class="inline" method="post" action="/logout"><button class="btn small">Odhlásit</button></form>
+  </div>
 </header>
+{% macro side(href, label, on, badge='', tone='') -%}
+  <a class="side-item{% if on %} active{% endif %}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}><span>{{ label }}</span>{% if badge %}<span class="side-badge {{ tone }}">{{ badge }}</span>{% endif %}</a>
+{%- endmacro %}
+<div class="layout">
+<aside class="side" aria-label="Podrobnosti">
+  <nav aria-label="Podrobnosti">
+    {{ side('/', 'Přehled', path == '/') }}
+    <div class="side-head">Síť</div>
+    {{ side('/devices', 'Zařízení', path.startswith('/devices'), unknown_devices ~ ' neznámé' if unknown_devices else '', 'bad') }}
+    {{ side('/sit', 'Provoz sítě', path.startswith('/sit')) }}
+    {{ side('/domains', 'Domény', path.startswith('/domains') and request.query_params.get('category') != 'privacy') }}
+    {{ side('/domains?category=privacy', 'Telemetrie a sledování', path.startswith('/domains') and request.query_params.get('category') == 'privacy') }}
+    <div class="side-head">Připojení</div>
+    {{ side('/connection#signal', 'Signál a odezva', path.startswith('/connection')) }}
+    {{ side('/connection#vypadky', 'Výpadky', False) }}
+    {{ side('/connection#data', 'Spotřeba dat', False) }}
+    {{ side('/connection#sms', 'SMS z routeru', False) }}
+    <div class="side-head">Historie</div>
+    {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
+    <div class="side-head">Systém</div>
+    {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
+    {{ side('/settings#update', 'Aktualizace', False) }}
+    {{ side('/settings#backup', 'Zálohy', False) }}
+  </nav>
+</aside>
 <main>
   {% if trial %}<div class="info-banner"><strong>Zkušební verze</strong> (spuštěno přes Vyzkouset.bat): data jsou jen ve složce
     <span class="mono">zkusebni-data</span>, DNS senzor poslouchá jen na tomto počítači (127.0.0.1) a nic se neposílá do sítě.
@@ -38,5 +61,6 @@
   {% if dns_error %}<div class="alert-banner"><strong>DNS senzor neběží.</strong> {{ dns_error }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
+</div>
 </body>
 </html>

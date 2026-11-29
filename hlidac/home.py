@@ -1,0 +1,212 @@
+"""Hlavní stránka: odpověď na otázku „je to v pořádku?“ a co s tím udělat.
+
+Z dat, která Hlídač už sbírá, sestaví:
+  - issues: věci k vyřešení, nejdůležitější první (high = hned, warn = stojí za pozornost),
+  - checks: čtyři krátké kontroly (internet, signál, zařízení, Hlídač),
+  - events: posledních pár událostí, které stojí za zmínku,
+  - week: souhrn posledních 7 dní.
+Grafy a tabulky zůstávají na podstránkách (levé menu).
+"""
+from __future__ import annotations
+
+import time
+
+from . import queries, traffic
+from .wifi import CONN_LABELS
+
+MEASURE_FRESH = 15 * 60       # s; starší měření LTE už neříká nic o „teď“
+
+
+def _fmt_time(ts: int) -> str:
+    t = time.localtime(ts)
+    today = time.localtime()
+    if (t.tm_year, t.tm_yday) == (today.tm_year, today.tm_yday):
+        return time.strftime("%H:%M", t)
+    return time.strftime("%d.%m. %H:%M", t)
+
+
+def _minutes(sec: int) -> str:
+    m = max(1, round(sec / 60))
+    return f"{m} min" if m < 90 else f"{m // 60} h {m % 60} min"
+
+
+def _device_label(r) -> str:
+    return r["name"] or r["hostname"] or r["vendor"] or r["mac"] or r["ip"] or "zařízení"
+
+
+def _lte(conn, svc, now: int, issues: list, checks: list) -> None:
+    row = conn.execute("SELECT value FROM settings WHERE key='lte_enabled'").fetchone()
+    enabled = bool(row and row[0] == "1")
+    last = conn.execute("SELECT * FROM lte_measurements ORDER BY ts DESC LIMIT 1").fetchone()
+    if not enabled or not last or now - last["ts"] > MEASURE_FRESH:
+        note = "Měření je vypnuté – zapni ho v Připojení" if not enabled else "Zatím žádné čerstvé měření"
+        checks.append({"label": "Internet", "icon": "globe", "value": "Neměří se", "tone": "muted", "note": note})
+        checks.append({"label": "Signál LTE", "icon": "signal", "value": "–", "tone": "muted", "note": note})
+        return
+    v = last["verdict"]
+    # od kdy trvá současný stav (souvislá řada stejně špatných měření)
+    since = last["ts"]
+    if v != "OK":
+        row = conn.execute("SELECT MAX(ts) FROM lte_measurements WHERE ts<? AND verdict='OK'", (last["ts"],)).fetchone()
+        first_bad = conn.execute("SELECT MIN(ts) FROM lte_measurements WHERE ts>?", (row[0] or 0,)).fetchone()[0]
+        since = first_bad or last["ts"]
+    lat = last["latency_ms"]
+    usual = conn.execute(
+        "SELECT AVG(latency_ms) FROM lte_measurements WHERE verdict='OK' AND ts>=? AND latency_ms IS NOT NULL",
+        (now - 7 * 86400,)).fetchone()[0]
+    usual_txt = f" místo obvyklých {round(usual)} ms" if usual else ""
+    if v in ("VÝPADEK", "BEZ SÍTĚ"):
+        issues.append({"key": "internet", "level": "high", "icon": "globe",
+                       "title": f"Internet nefunguje od {_fmt_time(since)}",
+                       "badge": f"trvá {_minutes(now - since)}",
+                       "text": "Hlídač se nedostane na internet. Hlídač se ozve, až se připojení vrátí.",
+                       "actions": [{"label": "Výpadky", "href": "/connection#vypadky"}]})
+        checks.append({"label": "Internet", "icon": "globe", "value": "Nefunguje", "tone": "bad",
+                       "note": f"od {_fmt_time(since)}"})
+    elif v in ("ZHORŠENÉ", "POMALÉ"):
+        lat_txt = f"Odezva {round(lat)} ms{usual_txt}. " if lat else ""
+        issues.append({"key": "signal", "level": "warn", "icon": "signal",
+                       "title": f"Připojení je {'pomalé' if v == 'POMALÉ' else 'zhoršené'} od {_fmt_time(since)}",
+                       "badge": f"trvá {_minutes(now - since)}",
+                       "text": lat_txt + "Hlídač se ozve, až to přejde.",
+                       "actions": [{"label": "Průběh signálu", "href": "/connection#signal"}]})
+        checks.append({"label": "Internet", "icon": "globe", "value": "Funguje", "tone": "ok",
+                       "note": f"Odezva {round(lat)} ms" if lat else ""})
+    else:
+        outages = queries.lte_outages(conn, hours=24 * 30, limit=1)
+        note = f"Odezva {round(lat)} ms" if lat else ""
+        if outages:
+            note += (" · " if note else "") + f"poslední výpadek {_fmt_time(outages[0]['start'])}"
+        checks.append({"label": "Internet", "icon": "globe", "value": "Funguje", "tone": "ok", "note": note})
+    if svc.lte.router_auth_paused:
+        checks.append({"label": "Signál LTE", "icon": "signal", "value": "Nečte se", "tone": "warn",
+                       "note": "Router odmítl heslo"})
+    elif last["rsrp"] is None and last["snr"] is None:
+        checks.append({"label": "Signál LTE", "icon": "signal", "value": "–", "tone": "muted",
+                       "note": "Router se nečte (není zadané heslo?)"})
+    else:
+        good = v == "OK"
+        checks.append({"label": "Signál LTE", "icon": "signal", "value": "Dobrý" if good else "Slabší",
+                       "tone": "ok" if good else "warn",
+                       "note": " · ".join(x for x in (
+                           f"RSRP {round(last['rsrp'])} dBm" if last["rsrp"] is not None else "",
+                           f"SNR {round(last['snr'])} dB" if last["snr"] is not None else "") if x)})
+
+
+def build(conn, svc, now: int | None = None) -> dict:
+    now = now or int(time.time())
+    issues: list[dict] = []
+    checks: list[dict] = []
+
+    # --- Hlídač sám (DNS = internet celé domácnosti)
+    if not svc.dns.running:
+        issues.append({"key": "dns", "level": "high", "icon": "shield", "title": "DNS senzor neběží",
+                       "text": (svc.dns.error or "Zařízení v síti se nedostanou na internet přes Hlídač.")[:300],
+                       "actions": [{"label": "Nastavení", "href": "/settings"}]})
+
+    # --- neznámá zařízení (podrobnosti v PR „Známá zařízení“)
+    unknown = conn.execute(
+        "SELECT d.*, (SELECT rc.conn FROM router_clients rc WHERE rc.device_id=d.id "
+        "             ORDER BY rc.last_seen DESC LIMIT 1) AS rconn, "
+        "       (SELECT rc.online FROM router_clients rc WHERE rc.device_id=d.id "
+        "             ORDER BY rc.last_seen DESC LIMIT 1) AS ronline "
+        "FROM devices d WHERE d.known=0 AND d.is_self=0 ORDER BY d.first_seen DESC").fetchall()
+    main_net = [r for r in unknown if not (r["rconn"] or "").startswith("guest")]
+    guests_unknown = len(unknown) - len(main_net)
+    if len(main_net) == 1:
+        r = main_net[0]
+        where = CONN_LABELS.get(r["rconn"], "") if r["rconn"] else ""
+        issues.append({"key": "device", "level": "high", "icon": "device",
+                       "title": "Neznámé zařízení v síti" + (f" ({where})" if where else ""),
+                       "badge": "důležité",
+                       "text": " · ".join(x for x in (_device_label(r), f"IP {r['ip']}" if r["ip"] else "",
+                                                      f"poprvé {_fmt_time(r['first_seen'])}") if x),
+                       "actions": [{"label": "Je to moje zařízení", "post": f"/devices/{r['id']}/known",
+                                    "fields": {"known": "1"}, "primary": True},
+                                   {"label": "Podrobnosti", "href": f"/devices/{r['id']}"}]})
+    elif main_net:
+        issues.append({"key": "device", "level": "high", "icon": "device",
+                       "title": f"{len(main_net)} neznámá zařízení v síti", "badge": "důležité",
+                       "text": ", ".join(_device_label(r) for r in main_net[:4]) + ("…" if len(main_net) > 4 else ""),
+                       "actions": [{"label": "Projít zařízení", "href": "/devices", "primary": True}]})
+    known_n = conn.execute("SELECT COUNT(*) FROM devices WHERE known=1 AND is_self=0").fetchone()[0]
+    guests_online = conn.execute("SELECT COUNT(*) FROM router_clients WHERE online=1 AND conn LIKE 'guest%'").fetchone()[0]
+    dev_note = "Žádné neznámé" if not main_net else f"{len(main_net)} neznámé"
+    if guests_online:
+        dev_note += f" · {guests_online} v síti pro hosty"
+    elif guests_unknown:
+        dev_note += f" · {guests_unknown} nových v síti pro hosty"
+    checks_dev = {"label": "Zařízení v síti", "icon": "device", "value": f"{known_n} známých",
+                  "tone": "bad" if main_net else "", "note": dev_note}
+
+    # --- router odmítl heslo
+    if svc.lte.router_auth_paused:
+        issues.append({"key": "router", "level": "warn", "icon": "lock", "title": "Router odmítl heslo",
+                       "text": "Aby router nezablokoval přihlášení i tobě, Hlídač se k němu přestal přihlašovat. "
+                               "Signál a spotřeba dat se proto teď nečtou.",
+                       "actions": [{"label": "Zadat nové heslo", "href": "/connection#nastaveni", "primary": True}]})
+
+    # --- připojení
+    _lte(conn, svc, now, issues, checks)
+    checks.append(checks_dev)
+
+    # --- Hlídač
+    channel = conn.execute("SELECT value FROM settings WHERE key='notify_channel'").fetchone()
+    channel = (channel[0] if channel else "") or ""
+    storage = getattr(svc, "storage_ok", True)
+    web_err = getattr(getattr(svc, "web", None), "error", None)
+    if not svc.dns.running:
+        h = {"value": "DNS neběží", "tone": "bad", "note": "Viz výše"}
+    elif not storage:
+        h = {"value": "Nouzový režim", "tone": "warn", "note": "DNS běží, nic se nezaznamenává"}
+    else:
+        h = {"value": "Běží", "tone": "ok",
+             "note": {"telegram": "Upozornění chodí na Telegram", "ntfy": "Upozornění chodí přes ntfy"}.get(
+                 channel, "Upozornění do mobilu nejsou nastavená")}
+        if not channel:
+            h["tone"] = "warn"
+    if web_err:
+        h["note"] = web_err[:120]
+    checks.append({"label": "Hlídač", "icon": "shield", **h})
+
+    order = {"high": 0, "warn": 1}
+    issues.sort(key=lambda i: order.get(i["level"], 2))
+
+    # --- události: posledních pár upozornění za 2 dny
+    events = [{"time": _fmt_time(r["ts"]), "title": r["title"], "severity": r["severity"],
+               "acknowledged": bool(r["acknowledged"]), "id": r["id"]}
+              for r in conn.execute("SELECT id, ts, title, severity, acknowledged FROM alerts WHERE ts>=? "
+                                    "ORDER BY ts DESC LIMIT 6", (now - 2 * 86400,))]
+
+    # --- týden
+    tr = traffic.summary(conn, now)
+    top = traffic.by_device(conn, now - 7 * 86400, 1)
+    cats = queries.category_breakdown(conn, 24 * 7)
+    tele = conn.execute(
+        "SELECT COALESCE(v.name, v.hostname, v.vendor, v.ip) AS who, COUNT(*) AS n FROM dns_queries q "
+        "JOIN domains d ON d.id=q.domain_id LEFT JOIN devices v ON v.id=q.device_id "
+        "WHERE q.ts>=? AND d.category='telemetry' GROUP BY q.device_id ORDER BY n DESC LIMIT 1",
+        (now - 7 * 86400,)).fetchone()
+    outages = [o for o in queries.lte_outages(conn, hours=24 * 7) if o["start"] >= now - 7 * 86400]
+    week = {
+        "data": tr["week"]["household"] if tr["counting_since"] else None,
+        "top": ({"who": top[0]["name"] or top[0]["hostname"] or top[0]["vendor"] or top[0]["ip"] or top[0]["mac"],
+                 "bytes": top[0]["total"]} if top else None),
+        "telemetry": cats.get("telemetry", 0),
+        "telemetry_top": dict(tele) if tele else None,
+        "outages": len(outages),
+        "outage_minutes": sum(o["minutes"] for o in outages),
+    }
+
+    n = len(issues)
+    if n == 0:
+        headline = "Vše v pořádku"
+    elif n == 1:
+        headline = "1 věc k vyřešení"
+    elif n < 5:
+        headline = f"{n} věci k vyřešení"
+    else:
+        headline = f"{n} věcí k vyřešení"
+    return {"issues": issues, "checks": checks, "events": events, "week": week, "headline": headline,
+            "ok": n == 0, "internet_ok": not any(i["key"] in ("internet", "dns") for i in issues),
+            "checked": _fmt_time(now), "unknown_devices": len(main_net)}

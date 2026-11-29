@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Přehled{% endblock %}
+{% block autorefresh %}{{ m.refresh_control(60) }}{% endblock %}
+{% macro icon(name, size=20) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'globe' %}<circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"></path>
+{%- elif name == 'signal' %}<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"></path>
+{%- elif name == 'device' %}<rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path>
+{%- elif name == 'lock' %}<rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+{%- elif name == 'check' %}<path d="M5 12.5l4.5 4.5L19 7.5"></path>
+{%- elif name == 'warn' %}<path d="M12 4l9 16H3z"></path><path d="M12 10v4M12 17.5v.01"></path>
+{%- else %}<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path>{% endif -%}
+</svg>
+{%- endmacro %}
+{% block content %}
+<section class="panel home-status{{ '' if h.ok else ' warn' }}" aria-labelledby="stav">
+  <div class="home-icon {{ 'ok' if h.ok else 'warn' }}">{{ icon('check' if h.ok else 'warn', 34) }}</div>
+  <div style="flex: 999 1 380px; min-width: 0">
+    <h1 id="stav">{{ h.headline }}</h1>
+    <p class="muted" style="margin: 6px 0 0">
+      {%- if h.ok %}Internet funguje, v síti jsou jen známá zařízení a nic neobvyklého se neděje.
+      {%- elif h.internet_ok %}Internet doma funguje. Níže je, co se děje a co s tím udělat – nejdůležitější nahoře.
+      {%- else %}Níže je, co se děje a co s tím udělat – nejdůležitější nahoře.{% endif %}
+      Zkontrolováno v {{ h.checked }}.</p>
+  </div>
+  {% if h.ok %}<a class="btn" href="/connection">Podrobnosti měření</a>{% endif %}
+</section>
+
+{% if h.issues %}
+<section aria-label="Věci k vyřešení" style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px">
+  {% for i in h.issues %}
+  <article class="panel issue">
+    <div class="ic {{ i.level }}">{{ icon(i.icon, 22) }}</div>
+    <div class="body">
+      <h2>{{ i.title }}{% if i.badge %}<span class="pill {{ i.level }}">{{ i.badge }}</span>{% endif %}</h2>
+      <p class="muted" style="margin: 4px 0 0">{{ i.text }}</p>
+    </div>
+    <div class="actions">
+      {% for a in i.actions %}
+        {% if a.post %}
+        <form class="inline" method="post" action="{{ a.post }}">
+          {% for k, v in (a.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          <input type="hidden" name="next" value="/">
+          <button class="btn{{ ' primary' if a.primary }}">{{ a.label }}</button>
+        </form>
+        {% else %}
+        <a class="btn{{ ' primary' if a.primary }}" href="{{ a.href }}">{{ a.label }}</a>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="grid g4" aria-label="Kontroly" style="margin-top: 16px">
+  {% for c in h.checks %}
+  <div class="panel check">
+    <div class="l">{{ icon(c.icon, 16) }}{{ c.label }}</div>
+    <div class="v {{ c.tone }}">{{ c.value }}</div>
+    {% if c.note %}<div class="small muted">{{ c.note }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<div class="row" style="gap: 16px; margin-top: 16px; align-items: flex-start; flex-wrap: wrap">
+  <section class="panel" aria-labelledby="udalosti" style="flex: 999 1 460px; min-width: 0">
+    <h2 id="udalosti">Poslední události</h2>
+    {% if h.events %}
+    <ol class="events" style="list-style: none; margin: 0; padding: 0">
+      {% for e in h.events %}
+      <li><span class="t">{{ e.time }}</span>
+        <span style="flex: 1">{{ e.title }}</span>
+        <span class="small {{ 'muted' if e.acknowledged or e.severity == 'info' else '' }}">{{ 'vyřízeno' if e.acknowledged else ('jen informace' if e.severity == 'info' else 'nepřečteno') }}</span></li>
+      {% endfor %}
+    </ol>
+    <a href="/alerts" class="small">Všechna upozornění</a>
+    {% else %}
+    <p class="muted">Za poslední dva dny nic, co by stálo za zmínku.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="tyden" style="flex: 1 1 300px; min-width: 0">
+    <h2 id="tyden">Posledních 7 dní</h2>
+    <div class="kv"><span>Data z LTE</span><strong>{{ h.week.data|bytes if h.week.data is not none else 'nepočítá se' }}</strong></div>
+    <div class="kv"><span>Nejvíc stahoval</span><strong>{% if h.week.top %}{{ h.week.top.who }} ({{ h.week.top.bytes|bytes }}){% else %}–{% endif %}</strong></div>
+    <div class="kv"><span>Telemetrie výrobců</span><strong>{% if h.week.telemetry_top %}{{ h.week.telemetry_top.who or 'neznámé' }}, {{ h.week.telemetry_top.n }}×{% else %}{{ h.week.telemetry }}×{% endif %}</strong></div>
+    <div class="kv"><span>Výpadky internetu</span><strong>{{ h.week.outages }}{% if h.week.outages %} ({{ h.week.outage_minutes }} min){% endif %}</strong></div>
+    <a class="small" href="/sit?hours=168">Provoz sítě za týden</a>
+  </section>
+</div>
+{% endblock %}
