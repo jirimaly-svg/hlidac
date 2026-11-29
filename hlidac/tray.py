@@ -129,30 +129,30 @@ def setup_logging(home: Path) -> None:
 
 class App:
     def __init__(self, home: str | None):
-        import uvicorn
-
         from .__main__ import Services
-        from .web.app import create_app
+        from .webserver import WebServer
 
-        self.svc = Services(home)
+        self.svc = Services(home, early_dns=True)   # DNS jako první, chyby zbytku ho neshodí
         self.home = self.svc.cfg.home
         host = "127.0.0.1" if self.svc.cfg.web_host in ("0.0.0.0", "::") else self.svc.cfg.web_host
         self.url = f"http://{'localhost' if host == '127.0.0.1' else host}:{self.svc.cfg.web_port}"
         self.svc.start()
-        config = uvicorn.Config(create_app(self.svc), host=self.svc.cfg.web_host,
-                                port=self.svc.cfg.web_port, log_level="warning", log_config=None)
-        self.server = uvicorn.Server(config)
-        self.server_thread = threading.Thread(target=self.server.run, name="web", daemon=True)
-        self.server_thread.start()
+        self.web = WebServer(self.svc)
+        self.svc.web = self.web
+        self.web.start()
         self.icon = None
         self._stop = threading.Event()
-        with self.svc.db.session() as conn:
-            self.last_alert_id = conn.execute("SELECT COALESCE(MAX(id),0) FROM alerts").fetchone()[0]
+        self.last_alert_id = 0
+        try:
+            with self.svc.db.session() as conn:
+                self.last_alert_id = conn.execute("SELECT COALESCE(MAX(id),0) FROM alerts").fetchone()[0]
+        except Exception:
+            log.exception("Upozornění nejde načíst (nouzový režim?)")
 
     def wait_ready(self, timeout: float = 15) -> bool:
         end = time.time() + timeout
         while time.time() < end:
-            if self.server.started:
+            if self.web.started:
                 return True
             time.sleep(0.1)
         return False
@@ -163,11 +163,13 @@ class App:
     def status_text(self) -> str:
         if not self.svc.dns.running:
             return "DNS senzor NEBĚŽÍ – otevři Hlídač"
+        if not self.svc.storage_ok:
+            return "Nouzový režim: DNS běží, nic se nezaznamenává (viz hlidac.log)"
         return f"DNS běží · zpracováno {self.svc.recorder.processed} dotazů"
 
     def quit(self, icon, _item=None):
         self._stop.set()
-        self.server.should_exit = True
+        self.web.stop()
         try:
             self.svc.stop()
         finally:

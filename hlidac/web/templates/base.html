@@ -33,6 +33,8 @@
     pustí do administrace jen jedno přihlášení najednou, takže by se Hlídač a běžící <span class="mono">lte_monitor.py</span>
     navzájem odhlašovali a SMS by chodily dvakrát.{% if demo %} Zařízení označená <strong>DEMO</strong> jsou ukázková data.{% endif %}
   </div>{% endif %}
+  {% if config_errors %}<div class="alert-banner"><strong>Chyba v konfiguraci (hlidac.toml).</strong>
+    {% for e in config_errors %}{{ e }} {% endfor %}</div>{% endif %}
   {% if dns_error %}<div class="alert-banner"><strong>DNS senzor neběží.</strong> {{ dns_error }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
