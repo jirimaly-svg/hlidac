@@ -476,7 +476,8 @@ def create_app(svc) -> FastAPI:
             online = wifi.current(conn)
             events = wifi.events(conn, 40)
             has_router = conn.execute("SELECT COUNT(*) FROM router_clients").fetchone()[0] > 0
-        devices = [dict(r) for r in rows]
+            bypass = queries.dns_bypass(conn)
+        devices = [dict(r) | {"bypass": bypass.get(r["id"])} for r in rows]
         return render(request, "devices.html", devices=devices, online=online,
                       events=events, has_router=has_router,
                       unknown=len({d["id"] for d in devices if not d["known"] and not d["is_self"]}),
@@ -498,7 +499,8 @@ def create_app(svc) -> FastAPI:
             usage = traffic.device_usage(conn, device_id)
             has_usage = conn.execute("SELECT 1 FROM device_traffic WHERE device_id=? LIMIT 1",
                                      (device_id,)).fetchone() is not None
-        return render(request, "device.html", a=act, d=act["device"], hours=hours,
+            bypass = queries.dns_bypass(conn).get(device_id)
+        return render(request, "device.html", a=act, d=act["device"], hours=hours, bypass=bypass,
                       ips=[dict(r) for r in ips], recent=recent, rc=dict(rc) if rc else None, wifi_events=wev,
                       usage=usage if has_usage else None)
 
