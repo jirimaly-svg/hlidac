@@ -80,11 +80,12 @@
             <label><input type="radio" name="channel" value="ntfy" {% if ns.channel == 'ntfy' %}checked{% endif %}> ntfy</label>&nbsp;
             <label><input type="radio" name="channel" value="telegram" {% if ns.channel == 'telegram' %}checked{% endif %}> Telegram</label></td></tr>
           <tr><td>ntfy téma</td><td>
-            <input name="ntfy_url" value="{{ ns.ntfy_url }}" placeholder="vytvoří se samo po uložení" style="width:100%">
+            <input name="ntfy_url" value="" placeholder="{{ ('téma uloženo: ' ~ ns.ntfy_url[:24] ~ '…') if ns.ntfy_url else 'vytvoří se samo po uložení' }}" style="width:100%">
+            {% if ns.ntfy_url %}<span class="small muted">Celé téma se zobrazí po zadání hesla tlačítkem „Ukázat téma ntfy“ (kdo ho zná, dostává upozornění).</span>{% endif %}
             <div class="small muted">V aplikaci <strong>ntfy</strong> (Android/iOS, zdarma, bez účtu) dej „+“ a zadej tuhle adresu.
               Název tématu je náhodný – kdo ho nezná, zprávy neuvidí.</div></td></tr>
           <tr><td>Telegram</td><td>
-            <input type="password" name="tg_token" placeholder="{{ 'token bota uložen' if ns.tg_token else 'token bota od @BotFather' }}" autocomplete="off" style="width:100%">
+            <input type="password" name="tg_token" placeholder="{{ 'token bota uložen' if ns.tg_token else 'token bota od @BotFather' }}" autocomplete="new-password" style="width:100%">
             <input name="tg_chat" value="{{ ns.tg_chat }}" placeholder="chat ID" style="width:100%;margin-top:4px">
             <div class="small muted">Bota vytvoříš v Telegramu u @BotFather, pošli mu libovolnou zprávu
               a klikni na „Najít chat ID“.</div></td></tr>
@@ -123,9 +124,13 @@
       {% if not health.last_ping_ok and not health.last_ping_error %}První volání proběhne do minuty.{% endif %}</p>{% endif %}
     <div class="row" style="margin-top:10px">
       <button class="btn primary">Uložit</button>
+      <label class="small" style="display:flex;align-items:center;gap:6px">Heslo do Hlídače
+        <input type="password" name="gui_password" autocomplete="current-password" style="width:150px"></label>
+      <span class="small muted">potřeba jen při změně kanálu nebo adresy, zapnutí SMS, hledání chatu a novém tématu</span>
       {% if ns.ready %}<button class="btn" formaction="/settings/notify/test">Poslat zkušební upozornění</button>{% endif %}
       <button class="btn" formaction="/settings/notify/telegram-chat">Najít chat ID (Telegram)</button>
-      {% if ns.ntfy_url %}<button class="btn small" formaction="/settings/notify/new-topic" formnovalidate>Nové téma ntfy</button>{% endif %}
+      {% if ns.ntfy_url %}<button class="btn small" formaction="/settings/notify/show-topic" formnovalidate>Ukázat téma ntfy</button>
+      <button class="btn small" formaction="/settings/notify/new-topic" formnovalidate>Nové téma ntfy</button>{% endif %}
     </div>
   </form>
   <p class="small muted">
@@ -165,7 +170,7 @@
     starý a spusť <span class="mono">Instalovat.bat</span>.</p>
   {% endif %}
   <form method="post" action="/settings/update/token" class="row" style="margin-top:10px">
-    <input type="password" name="token" autocomplete="off" style="flex:1"
+    <input type="password" name="token" autocomplete="new-password" style="flex:1"
            placeholder="{{ 'token GitHubu uložen – vlož nový pro změnu' if upd.has_token else 'token GitHubu (github_pat_…)' }}">
     <button class="btn">Uložit token</button>
     {% if upd.has_token %}<button class="btn small" name="clear" value="1" formnovalidate>Smazat</button>{% endif %}
@@ -212,6 +217,8 @@
   <form method="post" action="/settings/backup/restore" enctype="multipart/form-data" class="row"
         onsubmit="return confirm('Nahradit všechna data Hlídače obsahem zálohy? Současný stav se předtím uloží jako záloha.')">
     <input type="file" name="file" accept=".gz,.db" required>
+    <label class="sr-only" for="restore-pw">Heslo do Hlídače</label>
+    <input id="restore-pw" type="password" name="gui_password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:150px">
     <button class="btn">Obnovit ze zálohy</button>
   </form>
   <p class="small muted">Nahraj soubor <span class="mono">.db.gz</span> stažený odsud (třeba z notebooku). Nahradí se všechno:

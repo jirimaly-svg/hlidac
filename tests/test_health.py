@@ -99,8 +99,8 @@ def test_settings_save_ping_url(svc):
     from hlidac.web import app as webapp
     c = TestClient(webapp.create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    c.post("/settings/notify", data={"health_url": "https://hc-ping.com/abc", "health": "1"})
+    c.post("/settings/notify", data={"health_url": "https://hc-ping.com/abc", "health": "1", "gui_password": "tajneheslo"})
     assert svc.db.get_setting("health_ping_url") == "https://hc-ping.com/abc"
     assert "hc-ping.com" in c.get("/settings").text
-    c.post("/settings/notify", data={"health_url": "javascript:alert(1)"})
+    c.post("/settings/notify", data={"health_url": "javascript:alert(1)", "gui_password": "tajneheslo"})
     assert svc.db.get_setting("health_ping_url") == "https://hc-ping.com/abc"
