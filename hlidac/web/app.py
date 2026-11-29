@@ -408,6 +408,39 @@ def create_app(svc) -> FastAPI:
             h = home.build(conn, svc)
         return render(request, "home.html", h=h, unknown_devices=h["unknown_devices"])
 
+    @app.get("/souhrny", response_class=HTMLResponse)
+    def weekly_page(request: Request, weeks: int = 8):
+        from .. import summary
+        weeks = max(1, min(weeks, 52))
+        with db.session() as conn:
+            items = [summary.week(conn, *summary.week_bounds(weeks_back=i)) for i in range(0, weeks)]
+        for w in items:
+            w["text"] = summary.text(w)
+        return render(request, "souhrny.html", weeks=items)
+
+    @app.get("/trendy", response_class=HTMLResponse)
+    def trends_page(request: Request, days: int = 90):
+        days = max(7, min(days, 730))
+        since = int(time.time()) - days * 86400
+        with db.session() as conn:
+            dns = queries.history_daily(conn, days)
+            lte_days = [dict(r) for r in conn.execute(
+                "SELECT date(ts, 'unixepoch', 'localtime') AS day, ROUND(AVG(latency_ms)) AS latency, "
+                "SUM(verdict='VÝPADEK') AS outages, COUNT(*) AS n FROM lte_measurements WHERE ts>=? "
+                "GROUP BY day ORDER BY day", (since,))]
+            data = traffic.daily(conn, min(days, 366))
+        cats = sorted({r["category"] for r in dns})
+        days_list = sorted({r["day"] for r in dns} | {r["day"] for r in lte_days})
+        by = {(r["day"], r["category"]): r["queries"] for r in dns}
+        chart = {
+            "days": days_list,
+            "dns": {c: [by.get((d, c), 0) for d in days_list] for c in cats},
+            "latency": [next((r["latency"] for r in lte_days if r["day"] == d), None) for d in days_list],
+            "data_days": [r["date"] for r in data],
+            "data": [round(r["household"] / 1e9, 2) for r in data],
+        }
+        return render(request, "trendy.html", chart=chart, days=days, empty=not days_list)
+
     @app.get("/sit", response_class=HTMLResponse)
     def dashboard(request: Request, hours: int = 24):
         hours = max(1, min(hours, 24 * 30))
@@ -704,7 +737,7 @@ def create_app(svc) -> FastAPI:
                         tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
-                        health_url: str = Form(""),
+                        health_url: str = Form(""), weekly: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0)):
         old = notify.load_settings(db)
         channel = channel if channel in ("ntfy", "telegram") else ""
@@ -721,6 +754,7 @@ def create_app(svc) -> FastAPI:
             "notify_router": "1" if router else "0",
             "notify_sms": "1" if sms_fwd else "0",
             "notify_health": "1" if health else "0",
+            "notify_weekly": "1" if weekly else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }

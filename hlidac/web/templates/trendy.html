@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Trendy{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;flex-wrap:wrap">
+  <div><h1>Trendy</h1><div class="sub">Dlouhodobý vývoj po dnech: provoz v síti, odezva internetu a spotřeba dat.</div></div>
+  <div class="tabs">{% for d in (30, 90, 365) %}<a class="{{ 'on' if days == d }}" href="/trendy?days={{ d }}">{{ d }} dní</a>{% endfor %}</div>
+</div>
+{% if empty %}
+<div class="info-banner">Zatím málo dat. Souhrny se ukládají každou hodinu – první trendy tu budou za pár dní.</div>
+{% endif %}
+<div class="panel" style="margin-top:16px"><h2>DNS dotazy podle kategorie</h2><div class="chart-box"><canvas id="t-dns"></canvas></div></div>
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel"><h2>Průměrná odezva internetu</h2><div class="chart-box"><canvas id="t-lat"></canvas></div></div>
+  <div class="panel"><h2>Data z LTE za den (GB)</h2><div class="chart-box"><canvas id="t-data"></canvas></div></div>
+</div>
+<script id="trend-data" type="application/json">{{ chart|tojson }}</script>
+<script>
+(function () {
+  if (typeof Chart === "undefined") return;
+  const d = JSON.parse(document.getElementById("trend-data").textContent);
+  const opts = {responsive: true, maintainAspectRatio: false, plugins: {legend: {position: "bottom"}}};
+  new Chart(document.getElementById("t-dns"), {type: "bar", data: {labels: d.days,
+    datasets: Object.entries(d.dns).map(([k, v]) => ({label: k, data: v, stack: "s"}))},
+    options: {...opts, scales: {x: {stacked: true}, y: {stacked: true}}}});
+  new Chart(document.getElementById("t-lat"), {type: "line", data: {labels: d.days,
+    datasets: [{label: "ms", data: d.latency, spanGaps: true, tension: .2}]}, options: opts});
+  new Chart(document.getElementById("t-data"), {type: "bar", data: {labels: d.data_days,
+    datasets: [{label: "GB", data: d.data}]}, options: opts});
+})();
+</script>
+{% endblock %}

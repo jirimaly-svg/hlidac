@@ -39,6 +39,7 @@ DEFAULTS = {
     "notify_health": "1",              # Hlídač neběžel / DNS senzor neběží (vážné chodí vždy)
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
+    "notify_weekly": "1",              # týdenní souhrn v pondělí ráno
 }
 MAX_PER_HOUR = 20
 BATCH_SUMMARY = 5                       # víc upozornění najednou -> jedna souhrnná zpráva
@@ -61,6 +62,7 @@ class NotifySettings:
     health: bool
     outage_min: int
     data_daily_mb: int
+    weekly: bool = True
 
     @property
     def ready(self) -> bool:
@@ -89,6 +91,7 @@ def load_settings(db: Database) -> NotifySettings:
         sms=g("notify_sms") == "1",
         health=g("notify_health") == "1",
         outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
+        weekly=g("notify_weekly") == "1",
     )
 
 
@@ -234,6 +237,7 @@ def telegram_chat_id(token: str) -> str | None:
 class Notifier:
     def __init__(self, db: Database):
         self.db = db
+        self._weekly_retry = 0.0
         self._stop = threading.Event()
         self._sent: list[float] = []
         self._retry_after = 0.0
@@ -264,6 +268,23 @@ class Notifier:
                 self.process()
             except Exception:
                 log.exception("Odesílání upozornění selhalo")
+            self.weekly()
+
+    def weekly(self, ts: float | None = None) -> bool:
+        """Týdenní souhrn (pondělí od 8:00). Chyba sítě = další pokus za 30 min, nic se neztratí."""
+        if time.time() < self._weekly_retry:
+            return False
+        st = load_settings(self.db)
+        if not (st.ready and st.weekly):
+            return False
+        from . import summary
+        try:
+            return summary.maybe_send(self.db, lambda t, m: self._send(st, t, m, "info"),
+                                      short=st.detail == "short", ts=ts)
+        except Exception as exc:
+            self._weekly_retry = time.time() + 1800
+            log.warning("Týdenní souhrn nejde odeslat: %s", describe_error(exc, st.channel))
+            return False
 
     def process(self) -> int:
         """Projde nová upozornění a pošle vybraná. Vrací počet odeslaných zpráv."""
