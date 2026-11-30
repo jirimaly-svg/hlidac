@@ -142,6 +142,11 @@ class Services:
                     daily_check(self.db)
                 except Exception:
                     log.exception("Kontrola nové verze selhala")
+                try:
+                    from .fwcheck import daily_check as fw_daily_check
+                    fw_daily_check(self.db)
+                except Exception:
+                    log.exception("Kontrola firmwaru routeru selhala")
 
     def backup_if_due(self, force: bool = False):
         """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""

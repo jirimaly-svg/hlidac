@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, cause, home, version_label, lte, notify, outbound, queries, routercheck, sms, store, traffic, wifi
+from .. import __version__, backup, cause, fwcheck, home, version_label, lte, notify, outbound, queries, routercheck, sms, store, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -613,6 +613,7 @@ def create_app(svc) -> FastAPI:
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
                       upd=_update_ctx(),
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
+                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
                       lte_on=lte.load_settings(db).enabled,
                       backups=backup.list_backups(svc.cfg.home),
                       bak_last=int(db.get_setting("backup_last") or 0),
@@ -740,6 +741,18 @@ def create_app(svc) -> FastAPI:
         svc.lte.check_config_now()
         return RedirectResponse("/settings?msg=Kontrola+routeru+proběhne+při+nejbližším+měření+(do+minuty)#router",
                                 status_code=303)
+
+    @app.post("/settings/router-firmware")
+    def router_firmware(enabled: str = Form(""), action: str = Form("save")):
+        if action == "check" and fwcheck.enabled(db):
+            threading.Thread(target=fwcheck.check, args=(db,), name="fwcheck", daemon=True).start()
+            msg = "Kontrola firmwaru běží – obnov stránku za pár vteřin"
+        else:
+            db.set_setting("fwcheck_enabled", "1" if enabled else "0")
+            if enabled:
+                db.set_setting("fwcheck_checked", "0")   # první kontrola při nejbližší údržbě
+            msg = "Kontrola nového firmwaru zapnuta" if enabled else "Kontrola nového firmwaru vypnuta"
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#router", status_code=303)
 
     def _back(msg: str):
         from urllib.parse import quote

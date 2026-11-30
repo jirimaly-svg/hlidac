@@ -65,6 +65,27 @@
   {% else %}
   <div class="empty">Kontrola používá přihlášení k routeru z měření připojení – zapni ho na stránce <a href="/connection">Připojení</a>.</div>
   {% endif %}
+  <h3 style="margin-top:16px">Nový firmware</h3>
+  <form method="post" action="/settings/router-firmware" class="row" style="gap:12px;flex-wrap:wrap">
+    <label><input type="checkbox" name="enabled" value="1" {% if fw_on %}checked{% endif %}>
+      Jednou denně zkontrolovat stránku TP-Link a upozornit na novou verzi</label>
+    <button class="btn small" name="action" value="save">Uložit</button>
+    {% if fw_on %}<button class="btn small" name="action" value="check">Zkontrolovat teď</button>{% endif %}
+  </form>
+  <p class="small muted">Hlídač firmware nikdy sám neinstaluje – jen pošle upozornění s odkazem ke stažení.
+    Zapnutím vznikne jedno odchozí spojení denně na www.tp-link.com.</p>
+  {% if fw_on and fws %}
+  <p class="small">
+    {% if fws.error %}<span style="color:var(--high)">Poslední kontrola ({{ fws.ts|ts }}) selhala: {{ fws.error }}</span>
+    {% else %}
+      Na webu: {{ fws.latest.version }} (Build {{ fws.latest.build }})
+      · v routeru: {% if fws.installed %}{{ fws.installed.version }} (Build {{ fws.installed.build }}){% else %}zatím nezjištěno{% endif %}
+      · {% if fws.newer %}<b>je k dispozici novější verze</b>{% elif fws.newer is sameas false %}aktuální{% else %}nelze porovnat{% endif %}
+      · zkontrolováno {{ fws.ts|ts }}
+    {% endif %}
+    · <a href="{{ fws.url }}" target="_blank" rel="noopener noreferrer">stránka s firmwarem</a>
+  </p>
+  {% endif %}
 </div>
 
 <div class="panel" style="margin-top:16px" id="notify">
