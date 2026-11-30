@@ -119,6 +119,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.router or alert["severity"] == "high"
     if t == "router_password":
         return True     # na Linuxu (služba bez ikony) je mobil jediná cesta, jak se to dozvědět
+    if t == "router_firmware":
+        return True     # kontrolu firmwaru si uživatel výslovně zapnul, chodí jednou na verzi
     if t == "health":
         return st.health or alert["severity"] == "high"
     if t == "upload":
@@ -135,6 +137,7 @@ SHORT_TITLES = {
     "sms": "SMS z routeru",
     "health": "Stav Hlídače",
     "router_password": "Router odmítl heslo",
+    "router_firmware": "Nový firmware pro router",
     "upload": "Neobvyklé odesílání dat",
 }
 
@@ -165,7 +168,7 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += f"\nVýrobce: {d['vendor']}"
     if d.get("category"):
         body += f"\nKategorie: {d['category']}"
-    if a["type"] == "health":
+    if a["type"] in ("health", "router_firmware"):
         body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
 
