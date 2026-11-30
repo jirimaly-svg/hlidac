@@ -50,7 +50,7 @@
     <div>
       {% if u_devices %}
       <table>
-        <tr><th>Zařízení (7 dní)</th><th class="num">Celkem</th><th class="num">Rx</th><th class="num">Tx</th></tr>
+        <tr><th>Zařízení (7 dní)</th><th class="num">Celkem</th>{% if u_down == 'rx' %}<th class="num">Staženo</th><th class="num">Odesláno</th>{% elif u_down == 'tx' %}<th class="num">Odesláno</th><th class="num">Staženo</th>{% else %}<th class="num">Rx</th><th class="num">Tx</th>{% endif %}</tr>
         {% for d in u_devices %}
         <tr><td>{% if d.device_id %}<a href="/devices/{{ d.device_id }}">{{ d|label if d.name or d.hostname or d.vendor or d.ip else d.mac }}</a>{% else %}<span class="mono small">{{ d.mac }}</span>{% endif %}</td>
           <td class="num">{{ d.total|bytes }}</td><td class="num muted">{{ d.rx|bytes }}</td><td class="num muted">{{ d.tx|bytes }}</td></tr>
@@ -58,7 +58,7 @@
       </table>
       {% if u_now %}<p class="small"><strong>Teď zatěžuje linku:</strong>
         {% for d in u_now %}{{ d.name or d.hostname or d.vendor or d.mac }} {{ d.bps|rate }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-      <p class="small muted">Rx a Tx jsou směry tak, jak je počítá router; přiřazení ke stahování/odesílání se ověří z dat.</p>
+      {% if not u_down %}<p class="small muted">Rx a Tx jsou směry tak, jak je počítá router. Který je stahování, Hlídač pozná sám z vlastního testu rychlosti (stačí dva testy); do té doby nehlásí ani neobvyklé odesílání.</p>{% endif %}
       {% elif not u.has_devices %}
       <div class="empty">Spotřeba podle zařízení: zapni v routeru statistiky provozu
         (Advanced → System Tools → Traffic Monitor).</div>

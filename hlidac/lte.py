@@ -788,6 +788,16 @@ class LteMonitor:
                     log.exception("Uložení zařízení z routeru selhalo")
             if router.get("stats"):
                 traffic.record_devices(conn, ts, router["stats"])
+                if own:
+                    # vlastní test rychlosti stáhl známé množství dat do tohoto počítače:
+                    # z toho se pozná, které počítadlo routeru je stahování
+                    try:
+                        from . import netutil, outbound
+                        if not getattr(self, "_own_mac", None):
+                            self._own_mac = netutil.own_mac()
+                        outbound.calibrate(conn, ts, self._own_mac, own)
+                    except Exception:
+                        log.exception("Ověření směru provozu selhalo")
             notify.check_measure(conn, self, ts, v, nst)
             if router.get("sms") is not None:
                 from . import sms

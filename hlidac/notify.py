@@ -40,6 +40,7 @@ DEFAULTS = {
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
     "notify_weekly": "1",              # týdenní souhrn v pondělí ráno
+    "notify_upload": "1",              # neobvykle mnoho odeslaných dat (neznámé zařízení chodí vždy)
 }
 MAX_PER_HOUR = 20
 BATCH_SUMMARY = 5                       # víc upozornění najednou -> jedna souhrnná zpráva
@@ -63,6 +64,7 @@ class NotifySettings:
     outage_min: int
     data_daily_mb: int
     weekly: bool = True
+    upload: bool = True
 
     @property
     def ready(self) -> bool:
@@ -92,6 +94,7 @@ def load_settings(db: Database) -> NotifySettings:
         health=g("notify_health") == "1",
         outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
         weekly=g("notify_weekly") == "1",
+        upload=g("notify_upload") == "1",
     )
 
 
@@ -118,6 +121,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return True     # na Linuxu (služba bez ikony) je mobil jediná cesta, jak se to dozvědět
     if t == "health":
         return st.health or alert["severity"] == "high"
+    if t == "upload":
+        return st.upload or alert["severity"] == "high"
     return alert["severity"] == "high"
 
 
@@ -130,6 +135,7 @@ SHORT_TITLES = {
     "sms": "SMS z routeru",
     "health": "Stav Hlídače",
     "router_password": "Router odmítl heslo",
+    "upload": "Neobvyklé odesílání dat",
 }
 
 
@@ -264,6 +270,12 @@ class Notifier:
                     check_unknown_devices(conn)
             except Exception:
                 log.exception("Kontrola neznámých zařízení selhala")
+            try:
+                from . import outbound
+                with self.db.session() as conn:
+                    outbound.check(conn)
+            except Exception:
+                log.exception("Kontrola odesílání dat selhala")
             try:
                 self.process()
             except Exception:

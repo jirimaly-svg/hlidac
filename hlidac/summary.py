@@ -41,9 +41,11 @@ def week(conn, start: int, end: int) -> dict:
     day_to = time.strftime("%Y-%m-%d", time.localtime(end - 1))
     data = conn.execute("SELECT COALESCE(SUM(delta_bytes),0) AS t, COALESCE(SUM(own_bytes),0) AS o, COUNT(*) AS n "
                         "FROM lte_traffic WHERE ts>=? AND ts<?", (start, end)).fetchone()
+    from .outbound import upload_field
+    up = {"rx": "t.rx_bytes", "tx": "t.tx_bytes"}.get(upload_field(conn) or "", "NULL")  # směr ověřený testem
     top = conn.execute(
         "SELECT t.mac, v.name, v.hostname, v.vendor, v.ip, SUM(t.rx_bytes + t.tx_bytes) AS total, "
-        "SUM(t.tx_bytes) AS sent FROM device_traffic t LEFT JOIN devices v ON v.id = t.device_id "
+        f"SUM({up}) AS sent FROM device_traffic t LEFT JOIN devices v ON v.id = t.device_id "
         "WHERE t.ts>=? AND t.ts<? GROUP BY t.mac ORDER BY total DESC LIMIT 3", (start, end)).fetchall()
     cats = {r["category"]: r["n"] for r in conn.execute(
         "SELECT category, SUM(queries) AS n FROM stats_hourly WHERE bucket>=? AND bucket<? GROUP BY category",

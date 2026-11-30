@@ -148,6 +148,23 @@ def build(conn, svc, now: int | None = None) -> dict:
     checks_dev = {"label": "Zařízení v síti", "icon": "device", "value": f"{known_n} známých",
                   "tone": "bad" if main_net else "", "note": dev_note}
 
+    # --- neobvyklé odesílání dat (nepotvrzené upozornění za poslední den)
+    up = conn.execute(
+        "SELECT a.*, COALESCE(v.name, v.hostname, v.vendor, v.ip, v.mac) AS who FROM alerts a "
+        "LEFT JOIN devices v ON v.id = a.device_id WHERE a.type='upload' AND a.acknowledged=0 AND a.ts>=? "
+        "ORDER BY a.ts DESC", (now - 86400,)).fetchall()
+    if up:
+        r = up[0]
+        actions = [{"label": "Podrobnosti zařízení", "href": f"/devices/{r['device_id']}", "primary": True}] \
+            if r["device_id"] else []
+        actions.append({"label": "Upozornění", "href": "/alerts"})
+        issues.append({"key": "upload", "level": "high" if r["severity"] == "high" else "warn", "icon": "device",
+                       "title": "Neobvyklý tok dat ven" + (f" ({len(up)}×)" if len(up) > 1 else ""),
+                       "badge": _fmt_time(r["ts"]),
+                       "text": f"{r['who'] or 'Zařízení'}: {r['title']}. Pokud nevíš o záloze nebo nahrávání "
+                               "videa, zkontroluj, co to zařízení dělá.",
+                       "actions": actions})
+
     # --- router odmítl heslo
     if svc.lte.router_auth_paused:
         issues.append({"key": "router", "level": "warn", "icon": "lock", "title": "Router odmítl heslo",
