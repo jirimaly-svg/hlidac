@@ -337,3 +337,28 @@ def history_top_domains(conn, days: int = 30, device_id: int | None = None, limi
         f"SELECT etld1, MAX(category) AS category, SUM(queries) AS queries, COUNT(DISTINCT day) AS days "
         f"FROM stats_domains_daily WHERE {where} GROUP BY etld1 ORDER BY queries DESC LIMIT ?",
         (*params, limit))]
+
+
+# ---------------------------------------------------------------- obcházení DNS
+
+BYPASS_MIN_BYTES = 20_000_000   # za 24 h - pod tím může zařízení prostě spát
+BYPASS_DNS_ACTIVE = 100         # Hlídač musí být DNS pro domácnost (aspoň tolik dotazů od jiných)
+
+
+def dns_bypass(conn, ts: int | None = None) -> dict[int, int]:
+    """Zařízení, která za posledních 24 h přenesla data, ale Hlídači neposlala ani jeden DNS dotaz:
+    mají vlastní DNS (Android „Soukromé DNS“, DoH v prohlížeči, napevno nastavené 8.8.8.8).
+    Hlídač je pak nevidí a neblokuje jim reklamy ani telemetrii. Vrací {device_id: bajty}.
+    Prázdné, dokud Hlídač zjevně není DNS pro domácnost (jinak by „obcházela“ všechna)."""
+    ts = ts or now()
+    since = ts - 86400
+    active = conn.execute("SELECT COUNT(*), COUNT(DISTINCT device_id) FROM dns_queries q "
+                          "JOIN devices v ON v.id = q.device_id WHERE q.ts>=? AND v.is_self=0", (since,)).fetchone()
+    if active[0] < BYPASS_DNS_ACTIVE or active[1] < 2:
+        return {}
+    rows = conn.execute(
+        "SELECT t.device_id, SUM(t.rx_bytes + t.tx_bytes) AS b FROM device_traffic t "
+        "JOIN devices v ON v.id = t.device_id WHERE t.ts>=? AND v.is_self=0 "
+        "AND NOT EXISTS (SELECT 1 FROM dns_queries q WHERE q.device_id = t.device_id AND q.ts>=?) "
+        "GROUP BY t.device_id HAVING b >= ?", (since, since, BYPASS_MIN_BYTES)).fetchall()
+    return {r[0]: r[1] for r in rows}

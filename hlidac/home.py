@@ -141,6 +141,9 @@ def build(conn, svc, now: int | None = None) -> dict:
     known_n = conn.execute("SELECT COUNT(*) FROM devices WHERE known=1 AND is_self=0").fetchone()[0]
     guests_online = conn.execute("SELECT COUNT(*) FROM router_clients WHERE online=1 AND conn LIKE 'guest%'").fetchone()[0]
     dev_note = "Žádné neznámé" if not main_net else f"{len(main_net)} neznámé"
+    bypass_n = len(queries.dns_bypass(conn, now))
+    if bypass_n:
+        dev_note += f" · {bypass_n} obchází DNS"
     if guests_online:
         dev_note += f" · {guests_online} v síti pro hosty"
     elif guests_unknown:

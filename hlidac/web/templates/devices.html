@@ -33,7 +33,7 @@
     <tr><th>Název</th><th>Typ</th><th>Připojení</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
     {% for d in devices %}
     <tr>
-      <td>{% if not d.known and not d.is_self %}<span class="badge bad" title="Neznámé zařízení – otevři ho a označ jako známé, je-li tvoje">neznámé</span> {% endif %}<a href="/devices/{{ d.id }}">{{ d|label }}</a>{% if d.hostname and d.name %}<div class="muted small">{{ d.hostname }}</div>{% endif %}</td>
+      <td>{% if not d.known and not d.is_self %}<span class="badge bad" title="Neznámé zařízení – otevři ho a označ jako známé, je-li tvoje">neznámé</span> {% endif %}<a href="/devices/{{ d.id }}">{{ d|label }}</a>{% if d.bypass %} <span class="badge warn" title="Za 24 h přeneslo {{ d.bypass|bytes }}, ale Hlídači neposlalo žádný DNS dotaz – má vlastní DNS">obchází DNS</span>{% endif %}{% if d.hostname and d.name %}<div class="muted small">{{ d.hostname }}</div>{% endif %}</td>
       <td>{{ DEVICE_TYPES.get(d.type, d.type) }}</td>
       <td class="small">{% if d.rc_conn %}<span class="dot {{ 'on' if d.rc_online else 'off' }}"></span>{{ CONN_LABELS.get(d.rc_conn, d.rc_conn) }}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="mono">{{ d.ip or '—' }}</td>
