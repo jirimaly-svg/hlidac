@@ -436,8 +436,11 @@ def prune_old(db: Database, ts: int | None = None) -> dict:
             "AND (random_mac = 1 OR mac IS NULL) AND id < (SELECT MAX(id) FROM devices) "
             "AND NOT EXISTS (SELECT 1 FROM router_clients rc WHERE rc.device_id = devices.id AND rc.online = 1)",
             (cut,)).rowcount
+    # executescript: dokrokuje příkaz do konce na všech verzích Pythonu. execute(...).fetchall()
+    # na Pythonu 3.11 udělal jen jeden krok = uvolnil jednu stránku (odhalil test na CI).
+    with db.session() as conn:
         if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
-            conn.execute("PRAGMA incremental_vacuum(2000)").fetchall()   # bez dočtení uvolní jen 1 stránku
+            conn.executescript("PRAGMA incremental_vacuum(2000);")
     return out
 
 

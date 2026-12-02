@@ -140,7 +140,9 @@ def test_lock_released_when_thread_cannot_start(svc, monkeypatch):
     real_start, failed = threading.Thread.start, []
 
     def failing_start(self):
-        if not failed:
+        # selhat jen vlákno úlohy se seznamy: na Pythonu 3.11/3.12 si TestClient (anyio) startuje
+        # vlastní pracovní vlákno dřív a „první start“ by trefil to (padalo na CI)
+        if not failed and getattr(getattr(self, "_target", None), "__name__", "") == "_run_list_update":
             failed.append(1)
             raise RuntimeError("can't start new thread")
         return real_start(self)

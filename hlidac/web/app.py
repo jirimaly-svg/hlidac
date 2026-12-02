@@ -205,6 +205,19 @@ def verify_password(password: str, stored: str) -> bool:
 
 # ---------------------------------------------------------------- šablony
 
+def running_as_service() -> bool:
+    """Běží Hlídač jako služba systemd hlidac.service? Samotné INVOCATION_ID nestačí: nastavuje ho
+    systemd každé službě, třeba i runneru GitHub Actions - test obnovy zálohy tam pak ukončil celý
+    pytest (os._exit). Rozhoduje cgroup procesu."""
+    if not os.environ.get("INVOCATION_ID"):
+        return False
+    try:
+        with open("/proc/self/cgroup", encoding="utf-8") as f:
+            return any(line.rstrip().endswith("/hlidac.service") for line in f)
+    except OSError:
+        return False
+
+
 def fmt_ts(ts: int | None, fmt: str = "%d.%m. %H:%M") -> str:
     return datetime.fromtimestamp(ts).strftime(fmt) if ts else "—"
 
@@ -620,7 +633,7 @@ def create_app(svc) -> FastAPI:
                       bak_error=db.get_setting("backup_error") or "",
                       restore_pending=backup.has_pending(svc.cfg.home),
                       restored=getattr(svc, "restored", False),
-                      under_systemd=bool(os.environ.get("INVOCATION_ID")))
+                      under_systemd=running_as_service())
 
     # ------------------------------------------------------------ aktualizace
     def _update_ctx() -> dict:
@@ -718,7 +731,7 @@ def create_app(svc) -> FastAPI:
         err = backup.stage_restore(file.file, svc.cfg.home)
         if err:
             return _bak(f"Obnova nepřipravena: {err}")
-        if os.environ.get("INVOCATION_ID"):     # služba systemd: po ukončení ji systemd spustí znovu
+        if running_as_service():                # služba systemd: po ukončení ji systemd spustí znovu
             def _restart():
                 time.sleep(1.5)
                 try:

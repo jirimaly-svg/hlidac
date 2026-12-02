@@ -145,13 +145,16 @@ def run_network_block(tmp_path, local_ip, routes, addrs):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     ip = bin_dir / "ip"
+    # mimo f-string: zpětné lomítko uvnitř {} umí až Python 3.12 (CI testuje i 3.11)
+    nl = "\\n"
+    dev_cases = "".join(f'{k}) printf "%s{nl}" {" ".join(repr(r) for r in v)} ;; ' for k, v in routes.items() if k)
     ip.write_text(textwrap.dedent(f"""\
         #!/bin/bash
         args="$*"
         case "$args" in
           "-4 route show default") printf '%s\\n' {" ".join(repr(r) for r in routes.get("", []))} ;;
           "-4 route show default dev "*) dev=${{args##* }}; case "$dev" in
-              {"".join(f'{k}) printf "%s\\n" {" ".join(repr(r) for r in v)} ;; ' for k, v in routes.items() if k)} *) ;; esac ;;
+              {dev_cases} *) ;; esac ;;
           "-4 -o addr show scope global") printf '%s\\n' {" ".join(repr(a) for a in addrs)} ;;
         esac
         """))
