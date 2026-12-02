@@ -145,3 +145,20 @@ def test_weather_page(svc, net):
     assert f["current"]["temperature_2m"] == 3.5 and len(f["days"]) >= 3
     assert c.get("/api/weather/history?days=2").json()["days"] == 2
     assert c.get("/pocasi?days=999").status_code == 200
+
+
+def test_radar_map_panel(svc, net):
+    """Mapu stahuje až prohlížeč po kliknutí; Hlídač sám nikam nevolá a Leaflet je přibalený."""
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    page = c.get("/pocasi").text
+    assert "Mapa se ukáže po nastavení obce" in page and "initRadarMap" not in page
+    _set_place(svc)
+    page = c.get("/pocasi").text
+    assert 'initRadarMap(49.37, 15.37, "Kamenice")' in page and 'id="radar-load"' in page
+    assert "/static/leaflet.js" in page and "unpkg" not in page and "cdn" not in page.lower()
+    assert 'href="/pocasi#mapa"' in page
+    assert net["urls"] == []                                   # server kvůli mapě nic nestahuje
+    js = c.get("/static/app.js").text
+    assert "api.rainviewer.com/public/weather-maps.json" in js and "maxNativeZoom: 7" in js
+    assert c.get("/static/leaflet.js").status_code == 200 and c.get("/static/leaflet.css").status_code == 200
