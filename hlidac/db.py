@@ -226,6 +226,19 @@ CREATE TABLE IF NOT EXISTS weather (           -- počasí po hodinách (weather
     PRIMARY KEY (ts, source)
 );
 
+CREATE TABLE IF NOT EXISTS weather_forecast (  -- poslední stažená předpověď (při stažení se nahradí celá)
+    ts          INTEGER PRIMARY KEY,          -- konec hodiny, jako u weather
+    temp_c      REAL,
+    humidity    REAL,
+    precip_mm   REAL,
+    snow_cm     REAL,
+    code        INTEGER,
+    wind_kmh    REAL,
+    gust_kmh    REAL,
+    precip_prob REAL,                         -- pravděpodobnost srážek (%)
+    fetched     INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT
