@@ -1089,6 +1089,8 @@ def create_app(svc) -> FastAPI:
         with db.session() as conn:
             ctx["cell"] = weather.current_cell(conn)
         ctx["wpath"] = weather.path_status(db)
+        ctx["deep"] = weather.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
+        ctx["deep_verdicts"] = weather.DEEP_VERDICTS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=weather.status(db), wx_verdicts=weather.VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
@@ -1112,6 +1114,11 @@ def create_app(svc) -> FastAPI:
                     threading.Thread(target=weather.fetch_path, args=(db,), name="weather-path", daemon=True).start()
                     msg += " – stahuji srážky na trase, obnov stránku za chvíli"
         return RedirectResponse("/pocasi?msg=" + quote(msg) + "#mapa", status_code=303)
+
+    @app.get("/api/weather/deep")
+    def api_weather_deep():
+        """Hlubší rozbor: zpoždění po dešti, námraza, sezóna, přepínání buněk (cache 1 h)."""
+        return weather.deep_cached(db)
 
     @app.get("/api/weather/history")
     def api_weather_history(days: int = 7):

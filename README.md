@@ -263,6 +263,14 @@ a Hlídač při každém stažení počasí zjistí srážky i ve 3 bodech na tr
 Vyhodnocení dostane řádek **Déšť jen na trase**: doma sucho, mezi tebou a vysílačem prší. Hodiny, kdy na trase
 prší, se zároveň nepočítají do „klidného počasí“, takže srovnání je přesnější.
 
+Panel **Hlubší rozbor** (za poslední rok, počítá se v hodinové údržbě) zkoumá:
+- **zpoždění po dešti** – je signál slabší ještě 1, 2, 3, 4–6 nebo 7–24 hodin po dešti (mokré stromy, voda na anténě)?
+- **námrazu** – kolem nuly při vysoké vlhkosti proti suchému mrazu,
+- **sezónu** – vliv deště s listím (květen–říjen) a bez listí, plus přehled po měsících,
+- **přepínání buněk** – přepíná router častěji za bouřky, větru nebo deště (jen když router vydává údaje o buňce)?
+
+Každá část ukazuje „zatím málo dat“, dokud nemá aspoň 30 měření ve 3 dnech; sezóna potřebuje data z obou období.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři
