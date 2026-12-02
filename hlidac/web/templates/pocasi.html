@@ -110,5 +110,66 @@
 
 {% set back = "pocasi" %}{% include "_pocasi_lte.html" %}
 
+{% macro grow(r) -%}
+<tr><td><strong>{{ r.label }}</strong>{% if r.desc %} <span class="small muted">{{ r.desc }}</span>{% endif %}</td>
+  <td class="num">{{ r.n }}</td><td class="num">{{ r.days }}</td>
+  <td class="num">{% if r.n %}{{ r.bad_pct|num(1) }} %{% else %}—{% endif %}</td>
+  <td class="num">{% if r.expected_pct is not none %}{{ r.expected_pct|num(1) }} %{% else %}—{% endif %}</td>
+  <td class="num">{{ r.snr|num(1) }}{% if r.snr_diff is not none %} <span class="small muted">({{ '%+.1f'|format(r.snr_diff) }})</span>{% endif %}</td>
+  <td class="small">{% if r.verdict in ('zhorsuje', 'slabsi_signal') %}<strong>{{ deep_verdicts[r.verdict] }}</strong>{% else %}{{ deep_verdicts[r.verdict] }}{% endif %}</td></tr>
+{%- endmacro %}
+{% macro ghead(first) -%}
+<tr><th>{{ first }}</th><th class="num">Měření</th><th class="num">Dní</th><th class="num">Problémová</th>
+  <th class="num">Za klidu by bylo</th><th class="num">SNR</th><th>Závěr</th></tr>
+{%- endmacro %}
+{% if ws.enabled and ws.location %}
+<div class="panel" id="rozbor" style="margin-top:16px">
+  <h2>Hlubší rozbor <span class="muted small">za poslední rok · spočteno {{ deep.computed|ago }}
+    · <a href="/pocasi?prepocitat=1#rozbor">přepočítat</a></span></h2>
+  <p class="small muted">Všechny části srovnávají jen hodiny, ke kterým je počasí ({{ deep.matched }} z {{ deep.measurements }} měření).
+    Závěr až od 30 měření ve 3 různých dnech – do té doby „zatím málo dat“. SNR v závorce = rozdíl proti srovnání.</p>
+
+  <h3>Zpoždění po dešti</h3>
+  <p class="small muted">Jen suché a jinak klidné hodiny podle toho, jak dávno pršelo (aspoň 1 mm/h doma nebo na trase k vysílači).
+    Srovnání: aspoň 24 h bez deště ({{ deep.lag.baseline.n }} měření, SNR {{ deep.lag.baseline.snr|num(1) }}).
+    Když je signál slabší ještě hodiny po dešti, vadí spíš mokré stromy nebo voda na anténě než déšť sám.</p>
+  <table>{{ ghead('Od deště') }}{% for r in deep.lag.rows %}{{ grow(r) }}{% endfor %}</table>
+
+  <h3 style="margin-top:16px">Námraza</h3>
+  <p class="small muted">Kolem nuly a při vysoké vlhkosti se na anténě a stromech tvoří námraza; suchý mráz pro srovnání.</p>
+  <table>{{ ghead('Podmínky') }}{% for r in deep.icing.rows %}{{ grow(r) }}{% endfor %}</table>
+
+  <h3 style="margin-top:16px">Sezóna: s listím a bez</h3>
+  <p class="small muted">Vliv deště zvlášť v období s listím a bez něj (každé proti klidnému počasí ve stejném období).
+    Mokré listí tlumí signál víc než holé větve.{% if deep.season.leaf_extra_db is not none %}
+    <strong>S listím je propad SNR při dešti o {{ '%+.1f'|format(deep.season.leaf_extra_db) }} dB jiný než bez listí.</strong>{% endif %}</p>
+  <table>{{ ghead('Období (déšť)') }}{% for r in deep.season.seasons %}{{ grow(r) }}{% endfor %}</table>
+  {% if deep.season.months %}
+  <table style="margin-top:10px">
+    <tr><th>Měsíc</th><th class="num">Měření</th><th class="num">Problémová</th><th class="num">SNR</th><th class="num">RSRP</th><th class="num">Déšť: SNR proti klidu</th></tr>
+    {% for mo in deep.season.months %}
+    <tr><td>{{ mo.name }}</td><td class="num">{{ mo.n }}</td><td class="num">{{ mo.bad_pct|num(1) }} %</td>
+      <td class="num">{{ mo.snr|num(1) }}</td><td class="num">{{ mo.rsrp|num(0) }}</td>
+      <td class="num">{% if mo.rain_snr_diff is not none %}{{ '%+.1f'|format(mo.rain_snr_diff) }} dB{% else %}<span class="muted">málo dat</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  <h3 style="margin-top:16px">Přepínání buněk</h3>
+  {% if deep.switches.supported %}
+  <p class="small muted">Kolikrát se router přepnul na jinou buňku na 100 měřených hodin. Častější přepínání za bouřky nebo větru
+    znamená, že signál z hlavního vysílače kolísá. Celkem {{ deep.switches.events }} přepnutí.</p>
+  <table>
+    <tr><th>Počasí</th><th class="num">Hodin</th><th class="num">Přepnutí</th><th class="num">Na 100 h</th><th>Závěr</th></tr>
+    {% for r in deep.switches.rows %}
+    <tr><td><strong>{{ r.label }}</strong></td><td class="num">{{ r.hours }}</td><td class="num">{{ r.events }}</td>
+      <td class="num">{{ r.per100|num(1) }}</td>
+      <td class="small">{% if r.verdict == 'casteji' %}<strong>{{ deep_verdicts[r.verdict] }}</strong>{% else %}{{ deep_verdicts[r.verdict] }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">Router zatím nevydal údaje o buňce (viz Připojení → Buňka LTE), přepínání nejde vyhodnotit.</div>{% endif %}
+</div>
+{% endif %}
+
 {% if hist.hours or fc_days %}<script>drawWeather({{ days }});</script>{% endif %}
 {% endblock %}

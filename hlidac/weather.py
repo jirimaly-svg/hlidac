@@ -299,7 +299,12 @@ def hourly_update(db, now: float | None = None) -> int | None:
     now = now or time.time()
     if not enabled(db) or now - float(db.get_setting("weather_fetched") or 0) < FETCH_EVERY:
         return None
-    return fetch(db, now)
+    n = fetch(db, now)
+    try:      # rozbor za rok trvá i pár sekund - spočítat tady v údržbě, stránka pak bere hotový
+        deep_cached(db, now, force=True)
+    except Exception:
+        log.exception("Hlubší rozbor počasí selhal")
+    return n
 
 
 # ------------------------------------------------------------------ vyhodnocení
@@ -345,6 +350,81 @@ def _diff(a, b):
     return None if a is None or b is None else round(a - b, 1)
 
 
+class _Data:
+    """Počasí, trasa a měření LTE za období + srovnávací „klidné počasí“ (sdílí lte_effect a deep)."""
+
+    def __init__(self, conn, days: int, now: int):
+        since = now - days * 86400
+        self.weather: dict[int, dict] = {}
+        for r in conn.execute("SELECT * FROM weather WHERE ts>=? ORDER BY ts", (since - 86400,)):
+            r = dict(r)
+            if r["source"] not in SOURCE_PRIORITY:
+                continue
+            cur = self.weather.get(r["ts"])
+            if cur is None or SOURCE_PRIORITY.index(r["source"]) < SOURCE_PRIORITY.index(cur["source"]):
+                self.weather[r["ts"]] = r
+        self.paths = {r["ts"]: dict(r) for r in conn.execute("SELECT * FROM weather_path WHERE ts>=?",
+                                                              (since - 86400,))}
+        rows = conn.execute(
+            "SELECT ts, verdict, rsrp, snr, latency_ms, "
+            "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, "
+            "CAST(strftime('%m', ts, 'unixepoch', 'localtime') AS INTEGER) AS month, "
+            "date(ts, 'unixepoch', 'localtime') AS day FROM lte_measurements "
+            "WHERE ts>=? AND verdict != 'BEZ SÍTĚ' ORDER BY ts", (since,)).fetchall()
+        self.total = len(rows)
+        self.meas = []       # jen měření, ke kterým je počasí
+        for m in rows:
+            hour = hour_of(m["ts"])
+            w = self.weather.get(hour)
+            if not w:
+                continue
+            m = dict(m)
+            m["bad"] = m["verdict"] != "OK"
+            m["hour"] = hour
+            m["w"] = w
+            m["path"] = self.paths.get(hour)
+            self.meas.append(m)
+        self.calm = [m for m in self.meas if is_calm(m["w"], m["path"])]
+        self.base_rate = sum(m["bad"] for m in self.calm) / len(self.calm) if self.calm else None
+        self._by_hour: dict[int, tuple] = {}      # hodina dne -> (problémových, celkem) za klidu
+        for m in self.calm:
+            bad, n = self._by_hour.get(m["h"], (0, 0))
+            self._by_hour[m["h"]] = (bad + m["bad"], n + 1)
+        self._rates: dict[int, float | None] = {}
+        self.baseline = self._summary(self.calm)
+
+    def rate_at(self, h):
+        """Problémovost za klidu v hodině h; málo měření -> přibrat sousední hodiny (±1, ±2).
+        Jen 24 možných hodnot - spočítají se jednou (měření jsou statisíce)."""
+        if h not in self._rates:
+            self._rates[h] = self.base_rate
+            for width in (0, 1, 2):
+                v = [self._by_hour.get((h + d) % 24, (0, 0)) for d in range(-width, width + 1)]
+                n = sum(x[1] for x in v)
+                if n >= 5:
+                    self._rates[h] = sum(x[0] for x in v) / n
+                    break
+        return self._rates[h]
+
+    @staticmethod
+    def _summary(g):
+        return {"n": len(g), "days": len({m["day"] for m in g}),
+                "bad_pct": round(100 * sum(m["bad"] for m in g) / len(g), 1) if g else None,
+                "rsrp": _median(m["rsrp"] for m in g), "snr": _median(m["snr"] for m in g),
+                "latency_ms": _median(m["latency_ms"] for m in g)}
+
+    def group(self, g: list, key: str = "", label: str = "", desc: str = "", baseline: dict | None = None) -> dict:
+        """Souhrn skupiny měření proti srovnání (výchozí: klidné počasí ve stejných hodinách)."""
+        base = baseline or self.baseline
+        row = {"key": key, "label": label, "desc": desc, **self._summary(g), "expected_pct": None}
+        if g and self.base_rate is not None:
+            row["expected_pct"] = round(100 * sum(self.rate_at(m["h"]) for m in g) / len(g), 1)
+        row["rsrp_diff"] = _diff(row["rsrp"], base["rsrp"])
+        row["snr_diff"] = _diff(row["snr"], base["snr"])
+        row["verdict"] = _verdict(row, base)
+        return row
+
+
 def lte_effect(conn, days: int = 90, now: float | None = None) -> dict:
     """Porovná měření LTE za různého počasí se měřeními za klidného počasí.
 
@@ -353,69 +433,15 @@ def lte_effect(conn, days: int = 90, now: float | None = None) -> dict:
     počítá ``expected`` = kolik problémů by bylo za klidného počasí ve STEJNÝCH hodinách dne.
     Signál (RSRP, SNR) na zatížení buňky skoro nezávisí - ten se srovnává přímo (mediány)."""
     now = int(now or time.time())
-    since = now - days * 86400
-    weather = {}
-    for r in conn.execute("SELECT * FROM weather WHERE ts>=? ORDER BY ts", (since,)):
-        r = dict(r)
-        if r["source"] not in SOURCE_PRIORITY:
-            continue
-        cur = weather.get(r["ts"])
-        if cur is None or SOURCE_PRIORITY.index(r["source"]) < SOURCE_PRIORITY.index(cur["source"]):
-            weather[r["ts"]] = r
-    paths = {r["ts"]: dict(r) for r in conn.execute("SELECT * FROM weather_path WHERE ts>=?", (since,))}
-    meas = conn.execute(
-        "SELECT ts, verdict, rsrp, snr, latency_ms, "
-        "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, "
-        "date(ts, 'unixepoch', 'localtime') AS day FROM lte_measurements "
-        "WHERE ts>=? AND verdict != 'BEZ SÍTĚ'", (since,)).fetchall()
-
-    calm, groups, matched = [], {k: [] for k in CONDITIONS}, 0
-    for m in meas:
-        w = weather.get(hour_of(m["ts"]))
-        if not w:
-            continue
-        matched += 1
-        m = dict(m)
-        m["bad"] = m["verdict"] != "OK"
-        path = paths.get(hour_of(m["ts"]))
-        if is_calm(w, path):
-            calm.append(m)
-        for c in conditions_of(w, path):
+    d = _Data(conn, days, now)
+    groups = {k: [] for k in CONDITIONS}
+    for m in d.meas:
+        for c in conditions_of(m["w"], m["path"]):
             groups[c].append(m)
-
-    base_rate = sum(m["bad"] for m in calm) / len(calm) if calm else None
-    by_hour: dict[int, list] = {}
-    for m in calm:
-        by_hour.setdefault(m["h"], []).append(m["bad"])
-
-    def rate_at(h):
-        """Problémovost za klidu v hodině h; málo měření -> přibrat sousední hodiny (±1, ±2)."""
-        for width in (0, 1, 2):
-            v = [b for d in range(-width, width + 1) for b in by_hour.get((h + d) % 24, ())]
-            if len(v) >= 5:
-                return sum(v) / len(v)
-        return base_rate
-
-    baseline = {"n": len(calm), "days": len({m["day"] for m in calm}),
-                "bad_pct": None if base_rate is None else round(100 * base_rate, 1),
-                "rsrp": _median(m["rsrp"] for m in calm), "snr": _median(m["snr"] for m in calm),
-                "latency_ms": _median(m["latency_ms"] for m in calm)}
-    rows = []
-    for key, (label, desc) in CONDITIONS.items():
-        g = groups[key]
-        n, ndays = len(g), len({m["day"] for m in g})
-        row = {"key": key, "label": label, "desc": desc, "n": n, "days": ndays,
-               "bad_pct": round(100 * sum(m["bad"] for m in g) / n, 1) if n else None,
-               "expected_pct": None, "rsrp": _median(m["rsrp"] for m in g),
-               "snr": _median(m["snr"] for m in g), "latency_ms": _median(m["latency_ms"] for m in g)}
-        if n and base_rate is not None:
-            row["expected_pct"] = round(100 * sum(rate_at(m["h"]) for m in g) / n, 1)
-        row["rsrp_diff"] = _diff(row["rsrp"], baseline["rsrp"])
-        row["snr_diff"] = _diff(row["snr"], baseline["snr"])
-        row["verdict"] = _verdict(row, baseline)
-        rows.append(row)
-    return {"days": days, "measurements": len(meas), "matched": matched,
-            "baseline": baseline, "rows": rows, "path_hours": len(paths)}
+    rows = [d.group(groups[k], k, label, desc) for k, (label, desc) in CONDITIONS.items()]
+    return {"days": days, "measurements": d.total, "matched": len(d.meas),
+            "baseline": d.baseline, "rows": rows,
+            "path_hours": sum(1 for ts in d.paths if ts >= now - days * 86400)}
 
 
 def _verdict(row: dict, baseline: dict) -> str:
@@ -750,3 +776,171 @@ def current_cell(conn) -> dict | None:
     except ValueError:
         info = {}
     return {"key": r["key"], "info": info, "last_ts": r["last_ts"]}
+
+
+# ------------------------------------------------------------------ hlubší rozbor (fáze 5)
+LAG_RAIN_MM = 1.0            # „pršelo“ pro rozbor zpoždění: aspoň 1 mm/h doma nebo na trase
+LAG_BUCKETS = ((1, 1, "1 h po dešti"), (2, 2, "2 h po dešti"), (3, 3, "3 h po dešti"),
+               (4, 6, "4–6 h po dešti"), (7, 24, "7–24 h po dešti"))
+ICING = (-4.0, 1.0, 92.0)    # námraza: teplota od–do (°C) a vlhkost od (%)
+LEAF_MONTHS = range(5, 11)   # květen–říjen: stromy mají listí
+MONTHS = ("leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září",
+          "říjen", "listopad", "prosinec")
+SWITCH_MIN_HOURS = 20
+
+
+def _rain_hour(w: dict | None, path: dict | None) -> bool:
+    return bool((w and (w.get("precip_mm") or 0) >= LAG_RAIN_MM) or (path and (path.get("precip_max") or 0) >= LAG_RAIN_MM))
+
+
+def _dry_hour(w: dict, path: dict | None) -> bool:
+    return (w.get("precip_mm") or 0) < RAIN_MM and not (path and (path.get("precip_max") or 0) >= RAIN_MM)
+
+
+def deep(conn, days: int = 365, now: float | None = None) -> dict:
+    """Hlubší rozbor: zpoždění po dešti, námraza, sezóna (listí) a přepínání buněk za počasí.
+    Každá část má vlastní ``verdict``; dokud není dost dat, je to 'malo_dat'."""
+    now = int(now or time.time())
+    d = _Data(conn, days, now)
+    return {"days": days, "measurements": d.total, "matched": len(d.meas),
+            "lag": _lag(d), "icing": _icing(d), "season": _season(d), "switches": _switches(conn, d, now)}
+
+
+def _lag(d: _Data) -> dict:
+    """Zhoršuje se LTE ještě po dešti (mokré listí, voda na anténě)? Jen suché a jinak klidné hodiny,
+    rozdělené podle toho, kolik hodin uplynulo od poslední hodiny s deštěm (doma nebo na trase)."""
+    rain = {t for t in set(d.weather) | set(d.paths) if _rain_hour(d.weather.get(t), d.paths.get(t))}
+    memo: dict[int, int | None] = {}
+
+    def hours_since_rain(hour):
+        if hour not in memo:
+            memo[hour] = next((k for k in range(1, 25) if hour - k * 3600 in rain), None)
+        return memo[hour]
+    buckets = {label: [] for _, _, label in LAG_BUCKETS}
+    dry = []                     # aspoň 24 h bez deště: srovnání
+    for m in d.meas:
+        if not is_calm(m["w"], m["path"]) or not _dry_hour(m["w"], m["path"]):
+            continue
+        k = hours_since_rain(m["hour"])
+        if k is None:
+            dry.append(m)
+            continue
+        for lo, hi, label in LAG_BUCKETS:
+            if lo <= k <= hi:
+                buckets[label].append(m)
+    base = d._summary(dry)
+    rows = [d.group(g, label, label, "", baseline=base) for label, g in buckets.items()]
+    return {"baseline": base, "rows": rows}
+
+
+def _icing(d: _Data) -> dict:
+    lo, hi, hum = ICING
+    ice, frost = [], []
+    for m in d.meas:
+        t, h = m["w"].get("temp_c"), m["w"].get("humidity")
+        if t is None or h is None:
+            continue
+        if lo <= t <= hi and h >= hum:
+            ice.append(m)
+        elif t <= 0 and h < 85:
+            frost.append(m)
+    return {"baseline": d.baseline, "rows": [
+        d.group(ice, "namraza", "Možná námraza", f"{lo:g} až {hi:g} °C a vlhkost od {hum:g} %"),
+        d.group(frost, "mraz_sucho", "Suchý mráz", "pod nulou, vlhkost pod 85 %")]}
+
+
+def _season(d: _Data) -> dict:
+    """Po měsících (signál a problémy) a srovnání vlivu deště s listím (V–X) a bez listí (XI–IV)."""
+    by_month: dict[int, list] = {}
+    for m in d.meas:
+        by_month.setdefault(m["month"], []).append(m)
+    months = []
+    for mo in sorted(by_month):
+        g = by_month[mo]
+        calm = [m for m in g if is_calm(m["w"], m["path"])]
+        rain = [m for m in g if (m["w"].get("precip_mm") or 0) >= RAIN_MM]
+        months.append({"month": mo, "name": MONTHS[mo - 1], **d._summary(g),
+                       "rain_n": len(rain), "rain_snr_diff": _diff(_median(m["snr"] for m in rain),
+                                                                   _median(m["snr"] for m in calm))
+                       if len(rain) >= 10 and len(calm) >= 10 else None})
+    seasons = []
+    for key, label, cond in (("listi", "S listím (květen–říjen)", lambda mo: mo in LEAF_MONTHS),
+                             ("bez_listi", "Bez listí (listopad–duben)", lambda mo: mo not in LEAF_MONTHS)):
+        g = [m for m in d.meas if cond(m["month"])]
+        calm = [m for m in g if is_calm(m["w"], m["path"])]
+        rain = [m for m in g if (m["w"].get("precip_mm") or 0) >= RAIN_MM]
+        base = d._summary(calm)
+        row = d.group(rain, key, label, "déšť proti klidu ve stejném období", baseline=base)
+        row["calm_snr"] = base["snr"]
+        row["months"] = len({m["month"] for m in g})
+        seasons.append(row)
+    diff = None
+    if all(r["verdict"] != "malo_dat" and r["snr_diff"] is not None for r in seasons):
+        diff = round(seasons[0]["snr_diff"] - seasons[1]["snr_diff"], 1)
+    return {"months": months, "seasons": seasons, "leaf_extra_db": diff}
+
+
+def _switches(conn, d: _Data, now: int) -> dict:
+    """Přepíná router buňky častěji za bouřky, větru nebo deště? Přepnutí na 100 měřených hodin."""
+    hours = {m["hour"]: m for m in d.meas}                # měřené hodiny s počasím
+    if not hours:
+        return {"supported": False, "rows": [], "events": 0}
+    first = min(hours) - 3600
+    # + poslední buňka před obdobím: jinak by se první přepnutí v období nedalo poznat
+    prev = conn.execute("SELECT first_ts, key FROM lte_cells WHERE last_ts<? ORDER BY last_ts DESC LIMIT 1",
+                        (first,)).fetchall()
+    cells = prev + conn.execute("SELECT first_ts, key FROM lte_cells WHERE last_ts>=? ORDER BY first_ts",
+                                (first,)).fetchall()
+    if not cells:
+        return {"supported": False, "rows": [], "events": 0}
+    events: dict[int, int] = {}
+    for prev, cur in zip(cells, cells[1:]):
+        if cur["key"] != prev["key"]:
+            h = hour_of(cur["first_ts"])
+            if h in hours:
+                events[h] = events.get(h, 0) + 1
+    groups = {
+        "klid": ("Klidné počasí", lambda w, p: is_calm(w, p)),
+        "bourka": ("Bouřka", lambda w, p: w.get("code") in THUNDER_CODES),
+        "vitr": ("Silný vítr", lambda w, p: (w.get("gust_kmh") or 0) >= GUST_KMH),
+        "dest": ("Déšť", lambda w, p: (w.get("precip_mm") or 0) >= RAIN_MM),
+    }
+    rows = []
+    for key, (label, cond) in groups.items():
+        hs = [h for h, m in hours.items() if cond(m["w"], m["path"])]
+        n_ev = sum(events.get(h, 0) for h in hs)
+        rows.append({"key": key, "label": label, "hours": len(hs), "events": n_ev,
+                     "per100": round(100 * n_ev / len(hs), 1) if hs else None})
+    calm = rows[0]
+    for r in rows[1:]:
+        if r["hours"] < SWITCH_MIN_HOURS or calm["hours"] < 2 * SWITCH_MIN_HOURS:
+            r["verdict"] = "malo_dat"
+        elif r["events"] >= 3 and r["per100"] >= 2 * max(calm["per100"] or 0, 0.5):
+            r["verdict"] = "casteji"
+        else:
+            r["verdict"] = "bez_vlivu"
+    calm["verdict"] = "srovnani"
+    return {"supported": True, "rows": rows, "events": sum(events.values())}
+
+
+DEEP_VERDICTS = VERDICTS | {"casteji": "přepíná častěji než za klidu", "srovnani": "srovnání"}
+
+
+DEEP_CACHE = 2 * 3600       # údržba ho přepočítá každou hodinu; stránka počítá jen když chybí
+
+
+def deep_cached(db, now: float | None = None, force: bool = False) -> dict:
+    """Rozbor za rok trvá pár sekund - počítá ho hodinová údržba, stránka jen když v cache chybí."""
+    now = int(now or time.time())
+    if not force:
+        try:
+            c = json.loads(db.get_setting("weather_deep") or "null")
+        except ValueError:
+            c = None
+        if isinstance(c, dict) and 0 <= now - int(c.get("computed") or 0) < DEEP_CACHE:
+            return c
+    with db.session() as conn:
+        res = deep(conn, now=now)
+    res["computed"] = now
+    db.set_setting("weather_deep", json.dumps(res))
+    return res
