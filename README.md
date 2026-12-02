@@ -257,6 +257,12 @@ použití) za zhruba poslední 2 hodiny s animací. Mapu stahuje až prohlíže�
 (jde si to zapamatovat), Hlídač sám nic nestahuje. Jedno zobrazení s animací je zhruba 1–2 MB dat.
 Knihovna Leaflet je přibalená (`web/static/leaflet.*`), nic se nenačítá z cizích CDN.
 
+Pod mapou jde zadat **polohu vysílače LTE**, buď kliknutím do mapy (*Vybrat v mapě*), nebo souřadnicemi
+(najdeš je třeba na cellmapper.net podle buňky, kterou Hlídač ukazuje). Mapa pak ukáže spojnici dům–vysílač
+a Hlídač při každém stažení počasí zjistí srážky i ve 3 bodech na trase (jeden požadavek na Open-Meteo).
+Vyhodnocení dostane řádek **Déšť jen na trase**: doma sucho, mezi tebou a vysílačem prší. Hodiny, kdy na trase
+prší, se zároveň nepočítají do „klidného počasí“, takže srovnání je přesnější.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři

@@ -1086,9 +1086,32 @@ def create_app(svc) -> FastAPI:
             fc = weather.forecast_rows(conn)
             ctx = dict(wx=weather.lte_effect(conn), hist=weather.history(conn, days),
                        fc_days=weather.forecast_days(fc), fc_count=len(fc))
+        with db.session() as conn:
+            ctx["cell"] = weather.current_cell(conn)
+        ctx["wpath"] = weather.path_status(db)
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=weather.status(db), wx_verdicts=weather.VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
+
+    @app.post("/pocasi/vysilac")
+    def weather_tower(coords: str = Form(""), name: str = Form(""), action: str = Form("save")):
+        """Poloha vysílače LTE: klik do mapy (vyplní souřadnice) nebo ruční zadání."""
+        from urllib.parse import quote
+        if action == "clear":
+            weather.clear_tower(db)
+            msg = "Poloha vysílače smazána"
+        else:
+            try:
+                lat, lon = weather.parse_coords(coords)
+                tw = weather.set_tower(db, lat, lon, name)
+            except ValueError as exc:
+                msg = str(exc)
+            else:
+                msg = f"Vysílač uložen: {tw['km']:.1f} km směrem {tw['dir']}".replace(".", ",")
+                if weather.enabled(db):
+                    threading.Thread(target=weather.fetch_path, args=(db,), name="weather-path", daemon=True).start()
+                    msg += " – stahuji srážky na trase, obnov stránku za chvíli"
+        return RedirectResponse("/pocasi?msg=" + quote(msg) + "#mapa", status_code=303)
 
     @app.get("/api/weather/history")
     def api_weather_history(days: int = 7):

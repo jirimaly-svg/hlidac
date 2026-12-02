@@ -226,6 +226,14 @@ CREATE TABLE IF NOT EXISTS weather (           -- počasí po hodinách (weather
     PRIMARY KEY (ts, source)
 );
 
+CREATE TABLE IF NOT EXISTS weather_path (      -- srážky na trase dům -> vysílač LTE (body podél spojnice)
+    ts          INTEGER PRIMARY KEY,          -- konec hodiny, jako u weather
+    precip_max  REAL,                         -- nejvíc srážek v některém bodě trasy (mm/h)
+    precip_mean REAL,
+    gust_max    REAL,
+    points      INTEGER                       -- z kolika bodů
+);
+
 CREATE TABLE IF NOT EXISTS weather_forecast (  -- poslední stažená předpověď (při stažení se nahradí celá)
     ts          INTEGER PRIMARY KEY,          -- konec hodiny, jako u weather
     temp_c      REAL,

@@ -155,7 +155,7 @@ def test_radar_map_panel(svc, net):
     assert "Mapa se ukáže po nastavení obce" in page and "initRadarMap" not in page
     _set_place(svc)
     page = c.get("/pocasi").text
-    assert 'initRadarMap(49.37, 15.37, "Kamenice")' in page and 'id="radar-load"' in page
+    assert 'initRadarMap(49.37, 15.37, "Kamenice",' in page and 'id="radar-load"' in page
     assert "/static/leaflet.js" in page and "unpkg" not in page and "cdn" not in page.lower()
     assert 'href="/pocasi#mapa"' in page
     assert net["urls"] == []                                   # server kvůli mapě nic nestahuje

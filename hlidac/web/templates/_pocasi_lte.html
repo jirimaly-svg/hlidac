@@ -13,7 +13,7 @@
           <td class="num">{{ b.bad_pct|num(1) }} %</td><td class="num">—</td>
           <td class="num">{{ b.snr|num(1) }}</td><td class="num">{{ b.rsrp|num(0) }}</td>
           <td class="num">{{ b.latency_ms|num(0) }} ms</td><td class="small muted">srovnání</td></tr>
-      {% for r in wx.rows %}
+      {% for r in wx.rows if r.key != 'dest_trasa' or wx.path_hours %}
       <tr><td><strong>{{ r.label }}</strong> <span class="small muted">{{ r.desc }}</span></td>
           <td class="num">{{ r.n }}</td><td class="num">{{ r.days }}</td>
           <td class="num">{% if r.n %}{{ r.bad_pct|num(1) }} %{% else %}—{% endif %}</td>
