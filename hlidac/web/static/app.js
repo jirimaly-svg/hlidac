@@ -279,3 +279,82 @@ async function drawWeather(days) {
     });
   }
 }
+
+// Mapa srážek: podklad OpenStreetMap + radar RainViewer. Nic se nestahuje, dokud uživatel
+// mapu nezobrazí (nebo si nezapamatoval „zobrazovat vždy“). Radar je zdarma pro osobní použití,
+// limit 100 požadavků/min z jedné IP a nejvyšší přiblížení radaru 7 – výš se jen zvětšuje.
+function initRadarMap(lat, lon, place) {
+  const el = (id) => document.getElementById(id);
+  if (!el("radar-load")) return;
+  const KEY = "hlidac_radar";
+  const remembered = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
+  const remember = (on) => { try { on ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {} };
+  let started = false;
+
+  async function start() {
+    if (started || !window.L) return;
+    started = true;
+    el("radar-off").hidden = true;
+    el("radar-on").hidden = false;
+    const map = L.map("radar-map", { zoomControl: true }).setView([lat, lon], 8);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 12, minZoom: 5,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    }).addTo(map);
+    L.circleMarker([lat, lon], { radius: 7, color: "#e8590c", weight: 3, fillOpacity: 0.2 })
+      .addTo(map).bindTooltip(place);
+
+    let frames = [], host = "", layers = {}, pos = 0, timer = null;
+    const status = (t) => { el("radar-status").textContent = t; };
+    try {
+      const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      host = data.host;
+      frames = (data.radar && data.radar.past) || [];
+    } catch (e) {
+      status("Radar teď není dostupný (RainViewer). Mapa funguje i bez něj.");
+      return;
+    }
+    if (!frames.length || !host) { status("Radar nevrátil žádné snímky."); return; }
+    map.attributionControl.addAttribution('Weather data by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>');
+
+    const layer = (f) => {
+      if (!layers[f.path]) {
+        // barevné schéma 2 (Universal Blue), vyhlazení 1, sníh zvlášť 1; cesta přesně z API (ne skládat z času)
+        layers[f.path] = L.tileLayer(host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", {
+          opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 10,
+        });
+      }
+      return layers[f.path];
+    };
+    const show = (i) => {
+      const prev = frames[pos];
+      pos = (i + frames.length) % frames.length;
+      const f = frames[pos];
+      const l = layer(f);
+      if (!map.hasLayer(l)) l.addTo(map);
+      l.setOpacity(0.7);
+      if (prev && prev !== f && layers[prev.path]) layers[prev.path].setOpacity(0);
+      const d = new Date(f.time * 1000);
+      const ago = Math.round((Date.now() / 1000 - f.time) / 60);
+      el("radar-time").textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")} (před ${ago} min)`
+        + ` · snímek ${pos + 1}/${frames.length}`;
+    };
+    const stop = () => { clearInterval(timer); timer = null; el("radar-play").textContent = "▶ Přehrát"; };
+    el("radar-prev").onclick = () => { stop(); show(pos - 1); };
+    el("radar-next").onclick = () => { stop(); show(pos + 1); };
+    el("radar-play").onclick = () => {
+      if (timer) return stop();
+      el("radar-play").textContent = "⏸ Zastavit";
+      timer = setInterval(() => show(pos + 1), 800);
+    };
+    pos = frames.length - 1;
+    show(pos);       // nejnovější snímek; ostatní se stáhnou až při přehrávání
+    status(`${frames.length} snímků`);
+  }
+
+  el("radar-load").onclick = () => { if (el("radar-remember").checked) remember(true); start(); };
+  el("radar-forget").onclick = (e) => { e.preventDefault(); remember(false); e.target.textContent = "Dobře, příště až po kliknutí"; };
+  if (remembered()) start();
+}

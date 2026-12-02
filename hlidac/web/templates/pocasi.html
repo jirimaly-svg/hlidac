@@ -49,6 +49,37 @@
   {% else %}<div class="empty">Předpověď se zatím nestáhla.</div>{% endif %}
 </div>
 
+<div class="panel" id="mapa" style="margin-top:16px">
+  <h2>Mapa srážek <span class="muted small">radar za poslední zhruba 2 hodiny</span></h2>
+  {% if ws.location %}
+  <link rel="stylesheet" href="/static/leaflet.css">
+  <script src="/static/leaflet.js"></script>
+  <div id="radar-off" class="empty">
+    Mapu stahuje až tvůj prohlížeč, ne Hlídač: podklad z OpenStreetMap a radar z RainViewer (zdarma pro osobní použití).
+    Jedno zobrazení s animací je zhruba 1–2 MB dat.
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <button class="btn primary" type="button" id="radar-load">Zobrazit mapu</button>
+      <label class="small muted"><input type="checkbox" id="radar-remember"> zobrazovat vždy (v tomto prohlížeči)</label>
+    </div>
+  </div>
+  <div id="radar-on" hidden>
+    <div id="radar-map" style="height:460px;border-radius:8px"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn small" type="button" id="radar-prev" aria-label="Předchozí snímek">◀</button>
+      <button class="btn small" type="button" id="radar-play">▶ Přehrát</button>
+      <button class="btn small" type="button" id="radar-next" aria-label="Další snímek">▶</button>
+      <span class="small" id="radar-time"></span>
+      <span class="spacer"></span>
+      <span class="small muted" id="radar-status"></span>
+    </div>
+    <p class="small muted">Modrá = srážky podle radarů (čím sytější, tím silnější). Radar je hrubší (zhruba kilometr na bod),
+      ukáže hlavně, odkud a kam se srážky posouvají. Kroužek = obec z nastavení.
+      <a href="#" id="radar-forget">Nezobrazovat mapu automaticky</a></p>
+  </div>
+  <script>initRadarMap({{ ws.location.lat }}, {{ ws.location.lon }}, {{ ws.location.place|tojson }});</script>
+  {% else %}<div class="empty">Mapa se ukáže po nastavení obce dole na stránce.</div>{% endif %}
+</div>
+
 <div class="panel" id="historie" style="margin-top:16px">
   <h2>Počasí a LTE v čase <span class="muted small">po hodinách · posledních {{ days }} {{ 'den' if days == 1 else ('dny' if days < 5 else 'dní') }}</span></h2>
   {% if hist.hours %}

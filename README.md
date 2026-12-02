@@ -252,6 +252,11 @@ pošle upozornění do mobilu, když se v příštích 6 hodinách blíží bou�
 vítr (nárazy od 60 km/h) nebo sněžení – stejný druh nejvýš jednou za 12 hodin. Pokud vyhodnocení
 ukázalo, že takové počasí u tebe LTE zhoršuje, upozornění to připíše.
 
+Na stránce Počasí je i **mapa srážek**: podklad OpenStreetMap a radar RainViewer (zdarma pro osobní
+použití) za zhruba poslední 2 hodiny s animací. Mapu stahuje až prohlížeč po kliknutí na *Zobrazit mapu*
+(jde si to zapamatovat), Hlídač sám nic nestahuje. Jedno zobrazení s animací je zhruba 1–2 MB dat.
+Knihovna Leaflet je přibalená (`web/static/leaflet.*`), nic se nenačítá z cizích CDN.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři
