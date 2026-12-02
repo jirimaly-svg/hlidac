@@ -76,7 +76,25 @@
       ukáže hlavně, odkud a kam se srážky posouvají. Kroužek = obec z nastavení.
       <a href="#" id="radar-forget">Nezobrazovat mapu automaticky</a></p>
   </div>
-  <script>initRadarMap({{ ws.location.lat }}, {{ ws.location.lon }}, {{ ws.location.place|tojson }});</script>
+  {% set tw = wpath.tower %}
+  <form method="post" action="/pocasi/vysilac" class="row" style="margin-top:10px" id="tower-form">
+    <strong>Vysílač LTE:</strong>
+    {% if tw %}<span>{{ tw.name or 'zadaný' }} · {{ tw.km|num(1) }} km směrem {{ tw.dir }}</span>{% else %}<span class="muted">nezadaný</span>{% endif %}
+    <input name="coords" id="tower-coords" placeholder="49.3712, 15.3998" style="width:170px"
+           value="{{ '%.3f, %.3f'|format(tw.lat, tw.lon) if tw else '' }}" aria-label="Souřadnice vysílače">
+    <input name="name" placeholder="název (nepovinné)" value="{{ tw.name if tw else '' }}" style="width:150px" aria-label="Název vysílače">
+    <button class="btn" name="action" value="save">Uložit</button>
+    {% if tw %}<button class="btn" name="action" value="clear">Smazat</button>{% endif %}
+    <button class="btn small" type="button" id="tower-pick" hidden>Vybrat v mapě</button>
+  </form>
+  <p class="small muted">Polohu vysílače najdeš třeba na <a href="https://www.cellmapper.net/" target="_blank" rel="noopener noreferrer">cellmapper.net</a>
+    {% if cell %}podle údajů buňky, na které je router teď: <span class="mono">{{ cell.info|cell_summary or cell.key }}</span>{% else %}(údaje o buňce routeru se ukážou na stránce Připojení){% endif %}.
+    S vysílačem Hlídač stahuje srážky i ve {{ wpath.points|length or 3 }} bodech na trase k němu a vyhodnotí, jestli vadí déšť, který padá
+    jen mezi tebou a vysílačem.{% if wpath.hours %} Na trase je {{ wpath.hours }} hodin dat.{% endif %}</p>
+  {% if wpath.error %}<div class="alert-banner small">Srážky na trase: {{ wpath.error }}</div>{% endif %}
+  <script>initRadarMap({{ ws.location.lat }}, {{ ws.location.lon }}, {{ ws.location.place|tojson }},
+    {{ wpath.tower|tojson }},
+    {{ wpath.points|tojson }});</script>
   {% else %}<div class="empty">Mapa se ukáže po nastavení obce dole na stránce.</div>{% endif %}
 </div>
 

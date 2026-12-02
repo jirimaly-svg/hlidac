@@ -283,7 +283,7 @@ async function drawWeather(days) {
 // Mapa srážek: podklad OpenStreetMap + radar RainViewer. Nic se nestahuje, dokud uživatel
 // mapu nezobrazí (nebo si nezapamatoval „zobrazovat vždy“). Radar je zdarma pro osobní použití,
 // limit 100 požadavků/min z jedné IP a nejvyšší přiblížení radaru 7 – výš se jen zvětšuje.
-function initRadarMap(lat, lon, place) {
+function initRadarMap(lat, lon, place, tower, points) {
   const el = (id) => document.getElementById(id);
   if (!el("radar-load")) return;
   const KEY = "hlidac_radar";
@@ -303,6 +303,37 @@ function initRadarMap(lat, lon, place) {
     }).addTo(map);
     L.circleMarker([lat, lon], { radius: 7, color: "#e8590c", weight: 3, fillOpacity: 0.2 })
       .addTo(map).bindTooltip(place);
+    if (tower) {
+      L.polyline([[lat, lon], [tower.lat, tower.lon]], { color: "#7048e8", weight: 2, dashArray: "6 5" }).addTo(map);
+      (points || []).forEach((p) => L.circleMarker(p, { radius: 3, color: "#7048e8", weight: 1, fillOpacity: 0.8 })
+        .addTo(map).bindTooltip("bod trasy, kde se měří srážky"));
+      L.circleMarker([tower.lat, tower.lon], { radius: 8, color: "#7048e8", weight: 3, fillColor: "#7048e8", fillOpacity: 0.5 })
+        .addTo(map).bindTooltip(`Vysílač${tower.name ? " " + tower.name : ""} · ${String(tower.km).replace(".", ",")} km ${tower.dir}`);
+      map.fitBounds([[lat, lon], [tower.lat, tower.lon]], { padding: [60, 60], maxZoom: 11 });
+    }
+    // výběr polohy vysílače kliknutím: vyplní pole se souřadnicemi, uloží se až tlačítkem Uložit
+    const pick = el("tower-pick");
+    if (pick) {
+      pick.hidden = false;
+      let picking = false, tmp = null;
+      pick.onclick = () => {
+        picking = !picking;
+        pick.textContent = picking ? "Klikni do mapy na vysílač…" : "Vybrat v mapě";
+        map.getContainer().style.cursor = picking ? "crosshair" : "";
+      };
+      map.on("click", (e) => {
+        if (!picking) return;
+        const c = `${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}`;
+        el("tower-coords").value = c;
+        if (tmp) tmp.remove();
+        tmp = L.circleMarker(e.latlng, { radius: 8, color: "#7048e8", dashArray: "3 3", fillOpacity: 0.1 }).addTo(map)
+          .bindTooltip("nová poloha – ulož tlačítkem Uložit", { permanent: true }).openTooltip();
+        picking = false;
+        pick.textContent = "Vybrat v mapě";
+        map.getContainer().style.cursor = "";
+        el("tower-coords").focus();
+      });
+    }
 
     let frames = [], host = "", layers = {}, pos = 0, timer = null;
     const status = (t) => { el("radar-status").textContent = t; };
