@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, backup, cause, fwcheck, home, version_label, lte, notify, outbound, queries, routercheck, sms, store, traffic, wifi
+from .. import __version__, backup, cause, fwcheck, home, version_label, lte, notify, outbound, queries, routercheck, sms, store, traffic, weather, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from ..lists import recategorize_all, update_source
 
@@ -993,6 +993,10 @@ def create_app(svc) -> FastAPI:
                 cells=queries.lte_cells(conn, max(hours, 24 * 7)),
                 rsrp_jumps=queries.lte_rsrp_jumps(conn, max(hours, 24 * 7)),
             )
+        with db.session() as conn:
+            ctx["wx"] = weather.lte_effect(conn)
+        ctx["wx_status"] = weather.status(db)
+        ctx["wx_verdicts"] = weather.VERDICTS
         st = lte.load_settings(db)
         try:
             ctx["cell_probe"] = json.loads(db.get_setting("lte_cell_probe") or "{}")
@@ -1035,6 +1039,41 @@ def create_app(svc) -> FastAPI:
         db.set_setting("lte_speedtest_mb", str(max(1, min(speedtest_mb, 100))))
         svc.lte.reload(resume_auth=True)  # uložení nastavení obnoví i čtení pozastavené kvůli heslu
         return RedirectResponse(f"/connection?msg={msg}#nastaveni", status_code=303)
+
+    @app.post("/connection/weather")
+    def connection_weather(enabled: str = Form(""), place: str = Form("")):
+        """Počasí u měření LTE: obec (najde se přes Open-Meteo) a zapnutí stahování."""
+        from urllib.parse import quote
+        place = " ".join(place.split())
+        loc = weather.location(db)
+        msg = ""
+        if place and (not loc or place != loc["place"]):
+            if not enabled:     # vypnuté = žádné spojení ven, ani hledání obce
+                msg = "Obec se hledá přes internet (Open-Meteo) – zaškrtni nejdřív stahování počasí"
+            else:
+                try:
+                    found = weather.geocode(place)
+                except RuntimeError as exc:
+                    msg = str(exc)
+                else:
+                    if loc and (found["lat"], found["lon"]) != (loc["lat"], loc["lon"]):
+                        with db.session() as conn:      # jiné místo: stará data k němu nepatří
+                            conn.execute("DELETE FROM weather WHERE source='open-meteo'")
+                        db.set_setting("weather_backfilled", "0")
+                    db.set_setting("weather_place", found["place"])
+                    db.set_setting("weather_lat", str(found["lat"]))
+                    db.set_setting("weather_lon", str(found["lon"]))
+                    msg = f"Obec nastavena: {found['place']}"
+        db.set_setting("weather_enabled", "1" if enabled else "0")
+        if enabled and weather.location(db):
+            db.set_setting("weather_fetched", "0")
+            threading.Thread(target=weather.fetch, args=(db,), name="weather", daemon=True).start()
+            msg = msg or "Počasí zapnuto – stahuji, obnov stránku za chvíli"
+        elif enabled:
+            msg = msg or "Zadej obec, pro kterou se má počasí stahovat"
+        else:
+            msg = msg or "Stahování počasí vypnuto"
+        return RedirectResponse("/connection?msg=" + quote(msg) + "#pocasi", status_code=303)
 
     @app.post("/connection/measure")
     def connection_measure():
@@ -1118,6 +1157,12 @@ def create_app(svc) -> FastAPI:
     def api_lte_by_hour(days: int = 30):
         with db.session() as conn:
             return queries.lte_by_hour(conn, max(1, min(days, 365)))
+
+    @app.get("/api/lte/weather")
+    def api_lte_weather(days: int = 90):
+        """Vliv počasí na LTE: problémová měření a signál za deště, sněžení, větru a mrazu."""
+        with db.session() as conn:
+            return weather.lte_effect(conn, max(1, min(days, 365)))
 
     @app.get("/api/lte/outages")
     def api_lte_outages(hours: int = 24 * 30):

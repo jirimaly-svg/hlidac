@@ -236,6 +236,16 @@ po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čten�
 Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
 `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).
 
+### Počasí a LTE
+
+Na stránce Připojení jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
+ven jde jen poloha obce zaokrouhlená asi na kilometr). Hlídač si pak každou hodinu stáhne srážky, sníh,
+vítr a teplotu – napoprvé i zpětně za 3 měsíce – a ukáže, jestli se za deště, sněžení, silného větru
+nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl problémů se srovnává s klidným počasím
+**ve stejných hodinách dne**, aby se večerní přetížení buňky nepřičetlo počasí. Závěr se ukáže až od
+30 měření ve 3 různých dnech. Ve výchozím stavu je stahování vypnuté. Později k němu přibude vlastní
+meteostanice (Ecowitt), jejíž data budou mít přednost.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři
