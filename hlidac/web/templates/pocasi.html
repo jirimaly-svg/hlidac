@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Počasí{% endblock %}
+{% block content %}
+{% set ws = wx_status %}
+<div class="row" style="justify-content:space-between">
+  <div><h1>Počasí</h1>
+    <div class="sub">{% if ws.location %}{{ ws.location.place }} · {% endif %}Open-Meteo{% if ws.fetched %} · staženo {{ ws.fetched|ago }}{% endif %}</div></div>
+  <span class="tabs">
+    {% for d, l in [(1,'24 h'), (3,'3 dny'), (7,'7 dní'), (30,'30 dní'), (90,'90 dní')] %}
+    <a class="btn small {% if days == d %}on{% endif %}" href="/pocasi?days={{ d }}">{{ l }}</a>
+    {% endfor %}
+  </span>
+</div>
+
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if not ws.enabled or not ws.location %}
+<div class="info-banner"><strong>Stahování počasí je vypnuté.</strong> Zapni ho a zadej obec dole na této stránce.</div>
+{% endif %}
+
+{% if now %}
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="panel stat"><div class="v">{{ now.temperature_2m|num(1) }}<span class="unit"> °C</span></div>
+    <div class="l">{{ now.desc or 'teď' }} · vlhkost {{ now.relative_humidity_2m|num(0) }} %</div></div>
+  <div class="panel stat"><div class="v">{{ now.precipitation|num(1) }}<span class="unit"> mm</span></div>
+    <div class="l">aktuální srážky{% if now.snowfall %} · sníh {{ now.snowfall|num(1) }} cm{% endif %}</div></div>
+  <div class="panel stat"><div class="v">{{ now.wind_speed_10m|num(0) }}<span class="unit"> km/h</span></div>
+    <div class="l">vítr · nárazy {{ now.wind_gusts_10m|num(0) }} km/h</div></div>
+  <div class="panel stat"><div class="v">{{ hist.totals.precip_mm|num(1) }}<span class="unit"> mm</span></div>
+    <div class="l">srážky za zvolené období · teplota {{ hist.totals.temp_min|num(0) }} až {{ hist.totals.temp_max|num(0) }} °C</div></div>
+</div>
+<p class="small muted" style="margin-top:-8px">Stav k {{ now.ts|ts('%d.%m. %H:%M') }} (model Open-Meteo pro obec, ne měření u domu).</p>
+{% endif %}
+
+<div class="panel" id="predpoved" style="margin-top:16px">
+  <h2>Předpověď <span class="muted small">příští {{ fc_count }} h</span></h2>
+  {% if fc_days %}
+  <table>
+    <tr><th>Den</th><th>Počasí</th><th class="num">Teplota</th><th class="num">Srážky</th><th class="num">Pravděp.</th><th class="num">Nárazy</th></tr>
+    {% for d in fc_days %}
+    <tr><td>{{ d.day[8:10]|int }}.{{ d.day[5:7]|int }}.{% if d.hours < 20 %} <span class="small muted">(zbytek dne)</span>{% endif %}</td>
+      <td>{{ d.desc }}</td>
+      <td class="num">{{ d.tmin|num(0) }} až {{ d.tmax|num(0) }} °C</td>
+      <td class="num">{{ d.precip|num(1) }} mm{% if d.snow %} · {{ d.snow|num(1) }} cm sněhu{% endif %}</td>
+      <td class="num">{% if d.prob is not none %}{{ d.prob|num(0) }} %{% else %}—{% endif %}</td>
+      <td class="num">{{ d.gust|num(0) }} km/h</td></tr>
+    {% endfor %}
+  </table>
+  <div class="chart-box" style="margin-top:12px"><canvas id="wx-forecast"></canvas></div>
+  {% else %}<div class="empty">Předpověď se zatím nestáhla.</div>{% endif %}
+</div>
+
+<div class="panel" id="historie" style="margin-top:16px">
+  <h2>Počasí a LTE v čase <span class="muted small">po hodinách · posledních {{ days }} {{ 'den' if days == 1 else ('dny' if days < 5 else 'dní') }}</span></h2>
+  {% if hist.hours %}
+  <div class="chart-box"><canvas id="wx-history"></canvas></div>
+  <div class="chart-box" style="margin-top:12px"><canvas id="wx-lte"></canvas></div>
+  <p class="small muted">Horní graf: srážky (sloupce), teplota a nárazy větru. Dolní: SNR a podíl problémových měření LTE ve stejných hodinách –
+    když se při dešti nebo větru propadá SNR, je to vidět pod sebou.</p>
+  {% else %}<div class="empty">Zatím žádná data o počasí.</div>{% endif %}
+</div>
+
+{% set back = "pocasi" %}{% include "_pocasi_lte.html" %}
+
+{% if hist.hours or fc_days %}<script>drawWeather({{ days }});</script>{% endif %}
+{% endblock %}

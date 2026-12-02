@@ -997,6 +997,7 @@ def create_app(svc) -> FastAPI:
             ctx["wx"] = weather.lte_effect(conn)
         ctx["wx_status"] = weather.status(db)
         ctx["wx_verdicts"] = weather.VERDICTS
+        ctx["warn_on"] = weather.warnings_enabled(db)
         st = lte.load_settings(db)
         try:
             ctx["cell_probe"] = json.loads(db.get_setting("lte_cell_probe") or "{}")
@@ -1041,7 +1042,8 @@ def create_app(svc) -> FastAPI:
         return RedirectResponse(f"/connection?msg={msg}#nastaveni", status_code=303)
 
     @app.post("/connection/weather")
-    def connection_weather(enabled: str = Form(""), place: str = Form("")):
+    def connection_weather(enabled: str = Form(""), place: str = Form(""), warn: str = Form(""),
+                           back: str = Form("")):
         """Počasí u měření LTE: obec (najde se přes Open-Meteo) a zapnutí stahování."""
         from urllib.parse import quote
         place = " ".join(place.split())
@@ -1065,6 +1067,7 @@ def create_app(svc) -> FastAPI:
                     db.set_setting("weather_lon", str(found["lon"]))
                     msg = f"Obec nastavena: {found['place']}"
         db.set_setting("weather_enabled", "1" if enabled else "0")
+        db.set_setting("weather_warn", "1" if warn else "0")
         if enabled and weather.location(db):
             db.set_setting("weather_fetched", "0")
             threading.Thread(target=weather.fetch, args=(db,), name="weather", daemon=True).start()
@@ -1073,7 +1076,30 @@ def create_app(svc) -> FastAPI:
             msg = msg or "Zadej obec, pro kterou se má počasí stahovat"
         else:
             msg = msg or "Stahování počasí vypnuto"
-        return RedirectResponse("/connection?msg=" + quote(msg) + "#pocasi", status_code=303)
+        page = "/pocasi" if back == "pocasi" else "/connection"
+        return RedirectResponse(page + "?msg=" + quote(msg) + "#pocasi", status_code=303)
+
+    @app.get("/pocasi", response_class=HTMLResponse)
+    def weather_page(request: Request, days: int = 7, msg: str | None = None):
+        days = days if days in (1, 3, 7, 30, 90) else 7
+        with db.session() as conn:
+            fc = weather.forecast_rows(conn)
+            ctx = dict(wx=weather.lte_effect(conn), hist=weather.history(conn, days),
+                       fc_days=weather.forecast_days(fc), fc_count=len(fc))
+        return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
+                      wx_status=weather.status(db), wx_verdicts=weather.VERDICTS,
+                      warn_on=weather.warnings_enabled(db), **ctx)
+
+    @app.get("/api/weather/history")
+    def api_weather_history(days: int = 7):
+        with db.session() as conn:
+            return weather.history(conn, max(1, min(days, 365)))
+
+    @app.get("/api/weather/forecast")
+    def api_weather_forecast():
+        with db.session() as conn:
+            rows = weather.forecast_rows(conn)
+        return {"hours": rows, "days": weather.forecast_days(rows), "current": weather.current(db)}
 
     @app.post("/connection/measure")
     def connection_measure():

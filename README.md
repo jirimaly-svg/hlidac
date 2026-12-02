@@ -246,6 +246,12 @@ nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl probl
 30 měření ve 3 různých dnech. Ve výchozím stavu je stahování vypnuté. Později k němu přibude vlastní
 meteostanice (Ecowitt), jejíž data budou mít přednost.
 
+Stránka **Počasí** (v menu pod Připojením) ukazuje aktuální stav, předpověď na 3 dny a historii počasí
+po hodinách s grafem SNR a problémových měření LTE pod ní. Volitelně (zaškrtávátko u nastavení obce)
+pošle upozornění do mobilu, když se v příštích 6 hodinách blíží bouřka, silný déšť (od 4 mm/h),
+vítr (nárazy od 60 km/h) nebo sněžení – stejný druh nejvýš jednou za 12 hodin. Pokud vyhodnocení
+ukázalo, že takové počasí u tebe LTE zhoršuje, upozornění to připíše.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři

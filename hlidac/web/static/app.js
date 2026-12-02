@@ -210,3 +210,72 @@ async function drawTrafficDaily(days) {
     },
   });
 }
+
+// Počasí: předpověď (příští dny) a historie počasí s LTE pod sebou
+async function drawWeather(days) {
+  if (!window.Chart) return;
+  const el = (id) => document.getElementById(id);
+  const label = (ts, withDay) => {
+    const d = new Date((ts - 3600) * 1000);   // údaj platí pro hodinu PŘED časem
+    return withDay ? `${d.getDate()}.${d.getMonth() + 1}. ${d.getHours()}:00` : `${d.getHours()}:00`;
+  };
+  const common = {
+    maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
+  };
+  const line = (label, values, color, axis, extra = {}) => ({
+    type: "line", label, data: values, borderColor: color, backgroundColor: color, yAxisID: axis,
+    pointRadius: 0, borderWidth: 1.5, spanGaps: false, ...extra,
+  });
+  const wxScales = {
+    x: { ticks: { maxTicksLimit: 14 }, grid: { display: false } },
+    y: { title: { display: true, text: "°C" } },
+    y2: { position: "right", beginAtZero: true, suggestedMax: 2, grid: { display: false }, title: { display: true, text: "mm/h" } },
+    y3: { position: "right", beginAtZero: true, suggestedMax: 60, grid: { display: false }, title: { display: true, text: "km/h" } },
+  };
+
+  if (el("wx-forecast")) {
+    const res = await fetch("/api/weather/forecast");
+    if (res.ok) {
+      const f = await res.json();
+      const h = f.hours;
+      new Chart(el("wx-forecast"), {
+        data: { labels: h.map((r) => label(r.ts, true)), datasets: [
+          { type: "bar", label: "Srážky (mm/h)", data: h.map((r) => r.precip_mm), backgroundColor: "#4dabf7", yAxisID: "y2" },
+          line("Teplota (°C)", h.map((r) => r.temp_c), "#e8590c", "y"),
+          line("Nárazy větru (km/h)", h.map((r) => r.gust_kmh), "#868e96", "y3", { borderDash: [4, 3] }),
+          line("Pravděpodobnost srážek (%)", h.map((r) => r.precip_prob), "#1c7ed6", "y4", { borderWidth: 1, borderDash: [2, 2] }),
+        ] },
+        options: { ...common, scales: { ...wxScales, y4: { display: false, min: 0, max: 100 } } },
+      });
+    }
+  }
+
+  if (el("wx-history")) {
+    const res = await fetch("/api/weather/history?days=" + days);
+    if (!res.ok) return;
+    const d = await res.json();
+    const s = d.series;
+    const labels = d.hours.map((ts) => label(ts, days > 1));
+    new Chart(el("wx-history"), {
+      data: { labels, datasets: [
+        { type: "bar", label: "Srážky (mm/h)", data: s.precip_mm, backgroundColor: "#4dabf7", yAxisID: "y2" },
+        line("Teplota (°C)", s.temp_c, "#e8590c", "y"),
+        line("Nárazy větru (km/h)", s.gust_kmh, "#868e96", "y3", { borderDash: [4, 3] }),
+      ] },
+      options: { ...common, scales: wxScales },
+    });
+    if (el("wx-lte")) new Chart(el("wx-lte"), {
+      data: { labels, datasets: [
+        line("SNR (dB)", s.snr, "#7048e8", "y"),
+        { type: "bar", label: "Problémová měření (%)", data: s.bad_pct, backgroundColor: "rgba(201,42,42,0.6)", yAxisID: "y2" },
+      ] },
+      options: { ...common, scales: {
+        x: { ticks: { maxTicksLimit: 14 }, grid: { display: false } },
+        y: { suggestedMin: -5, suggestedMax: 25, title: { display: true, text: "SNR (dB)" } },
+        y2: { position: "right", min: 0, max: 100, grid: { display: false }, title: { display: true, text: "%" } },
+      } },
+    });
+  }
+}

@@ -250,54 +250,7 @@
 </div>
 {% endif %}
 
-{% set ws = wx_status %}
-<div class="panel" style="margin-top:16px" id="pocasi">
-  <h2>Počasí a LTE <span class="muted small">zhoršuje déšť, sníh, vítr nebo mráz internet? (posledních {{ wx.days }} dní)</span></h2>
-  {% if ws.enabled and ws.location %}
-    {% set b = wx.baseline %}
-    {% if b.n %}
-    <table>
-      <tr><th>Počasí</th><th class="num">Měření</th><th class="num">Dní</th><th class="num">Problémová</th>
-          <th class="num">Za klidu by bylo</th><th class="num">SNR</th><th class="num">RSRP</th><th class="num">Odezva</th><th>Závěr</th></tr>
-      <tr><td><strong>Klidné počasí</strong> <span class="small muted">sucho, slabý vítr, nad nulou</span></td>
-          <td class="num">{{ b.n }}</td><td class="num">{{ b.days }}</td>
-          <td class="num">{{ b.bad_pct|num(1) }} %</td><td class="num">—</td>
-          <td class="num">{{ b.snr|num(1) }}</td><td class="num">{{ b.rsrp|num(0) }}</td>
-          <td class="num">{{ b.latency_ms|num(0) }} ms</td><td class="small muted">srovnání</td></tr>
-      {% for r in wx.rows %}
-      <tr><td><strong>{{ r.label }}</strong> <span class="small muted">{{ r.desc }}</span></td>
-          <td class="num">{{ r.n }}</td><td class="num">{{ r.days }}</td>
-          <td class="num">{% if r.n %}{{ r.bad_pct|num(1) }} %{% else %}—{% endif %}</td>
-          <td class="num">{% if r.expected_pct is not none %}{{ r.expected_pct|num(1) }} %{% else %}—{% endif %}</td>
-          <td class="num">{{ r.snr|num(1) }}{% if r.snr_diff is not none %} <span class="small muted">({{ '%+.1f'|format(r.snr_diff) }})</span>{% endif %}</td>
-          <td class="num">{{ r.rsrp|num(0) }}{% if r.rsrp_diff is not none %} <span class="small muted">({{ '%+.0f'|format(r.rsrp_diff) }})</span>{% endif %}</td>
-          <td class="num">{% if r.latency_ms is not none %}{{ r.latency_ms|num(0) }} ms{% else %}—{% endif %}</td>
-          <td class="small">{% if r.verdict in ('zhorsuje', 'slabsi_signal') %}<strong>{{ wx_verdicts[r.verdict] }}</strong>{% else %}{{ wx_verdicts[r.verdict] }}{% endif %}</td></tr>
-      {% endfor %}
-    </table>
-    <p class="small muted">„Za klidu by bylo“ = kolik problémových měření bývá za klidného počasí ve stejných hodinách dne –
-      jinak by večerní přetížení buňky vypadalo jako vliv počasí. Signál (SNR, RSRP) je medián, v závorce rozdíl proti klidu.
-      Závěr až od {{ 30 }} měření ve {{ 3 }} různých dnech. Podmínky se mohou překrývat (déšť a vítr zároveň).</p>
-    {% else %}
-    <div class="empty">{% if ws.hours %}Zatím žádná měření LTE z hodin, ke kterým je počasí – závěry přibudou s dalšími měřeními.
-      {% else %}Počasí se zatím nestáhlo.{% endif %}</div>
-    {% endif %}
-  {% elif ws.enabled %}
-    <div class="empty">Zadej obec, pro kterou se má počasí stahovat.</div>
-  {% else %}
-    <div class="empty">Vypnuto. Po zapnutí si Hlídač každou hodinu stáhne počasí pro tvoji obec a porovná ho s měřeními LTE –
-      i zpětně za poslední 3 měsíce.</div>
-  {% endif %}
-  {% if ws.error %}<div class="alert-banner small">{{ ws.error }}</div>{% endif %}
-  <form method="post" action="/connection/weather" class="row" style="margin-top:10px">
-    <label><input type="checkbox" name="enabled" value="1" {% if ws.enabled %}checked{% endif %}> stahovat počasí</label>
-    <input name="place" value="{{ ws.location.place if ws.location else '' }}" placeholder="obec, např. Kamenice" style="min-width:240px">
-    <button class="btn">Uložit</button>
-    {% if ws.hours %}<span class="small muted">{{ ws.hours }} hodin počasí, staženo {{ ws.fetched|ago }}</span>{% endif %}
-  </form>
-  <p class="small muted">Zdroj: Open-Meteo (zdarma, bez registrace). Ven jde jen poloha obce zaokrouhlená asi na kilometr.
-    Později sem přibude vlastní meteostanice – její data budou mít přednost.</p>
-</div>
+{% set back = "connection" %}{% include "_pocasi_lte.html" %}
 
 <div class="grid g2" style="margin-top:16px">
   <div class="panel" id="nastaveni">
