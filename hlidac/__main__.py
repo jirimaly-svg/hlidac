@@ -147,6 +147,11 @@ class Services:
                     fw_daily_check(self.db)
                 except Exception:
                     log.exception("Kontrola firmwaru routeru selhala")
+                try:
+                    from .weather import hourly_update as weather_update
+                    weather_update(self.db)
+                except Exception:
+                    log.exception("Stažení počasí selhalo")
 
     def backup_if_due(self, force: bool = False):
         """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""

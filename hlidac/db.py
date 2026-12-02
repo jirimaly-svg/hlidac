@@ -213,6 +213,19 @@ CREATE TABLE IF NOT EXISTS sms (               -- SMS ze SIM karty v routeru (ko
     first_seen  INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS weather (           -- počasí po hodinách (weather.py); ts = KONEC hodiny
+    ts          INTEGER NOT NULL,             -- unix, celá hodina; údaj platí pro hodinu před ním
+    source      TEXT NOT NULL,                -- open-meteo | ecowitt (vlastní stanice, později)
+    temp_c      REAL,
+    humidity    REAL,                         -- %
+    precip_mm   REAL,                         -- srážky za hodinu
+    snow_cm     REAL,                         -- nový sníh za hodinu
+    code        INTEGER,                      -- kód počasí WMO
+    wind_kmh    REAL,
+    gust_kmh    REAL,                         -- nejsilnější náraz za hodinu
+    PRIMARY KEY (ts, source)
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT
