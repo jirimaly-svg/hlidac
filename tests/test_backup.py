@@ -130,3 +130,23 @@ def test_backup_requires_login(svc):
     anon = TestClient(webapp.create_app(svc), follow_redirects=False)
     r = anon.post("/settings/backup/download", data={"name": name, "password": PW["password"]})
     assert r.status_code == 303 and r.headers["location"] in ("/login", "/setup")
+
+
+def test_running_as_service_needs_hlidac_cgroup(monkeypatch, tmp_path):
+    """INVOCATION_ID má každá služba systemd (i runner CI) - restartovat se smí jen hlidac.service."""
+    import builtins
+    import io
+    from hlidac.web import app as webapp
+    assert not webapp.running_as_service()                     # bez INVOCATION_ID
+    monkeypatch.setenv("INVOCATION_ID", "abc")
+    real_open = builtins.open
+
+    def fake_open(path, *a, **k):
+        if path == "/proc/self/cgroup":
+            return io.StringIO(fake_open.cgroup)
+        return real_open(path, *a, **k)
+    monkeypatch.setattr(builtins, "open", fake_open)
+    fake_open.cgroup = "0::/system.slice/actions.runner.service\n"
+    assert not webapp.running_as_service()
+    fake_open.cgroup = "0::/system.slice/hlidac.service\n"
+    assert webapp.running_as_service()
