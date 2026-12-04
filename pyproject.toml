@@ -11,6 +11,8 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    # fastapi 0.165 s opentelemetry-api 1.46 spadne při každém požadavku (TypeError v get_logger) – do opravy výš ne
+    "opentelemetry-api<1.46",
     "uvicorn>=0.30",
     "jinja2>=3.1",
     "python-multipart>=0.0.9",
