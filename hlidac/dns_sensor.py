@@ -24,6 +24,56 @@ from .store import QueryEvent, Recorder
 
 log = logging.getLogger(__name__)
 
+UDP_BUFFER = 65535
+
+
+def query_upstream(packet: bytes, host: str, port: int, *, tcp: bool, timeout: float) -> bytes:
+    """Pošle dotaz na upstream a vrátí jeho surovou odpověď.
+
+    Náhrada za ``DNSRecord.send`` z dnslib, která se při TCP zacyklí, když upstream zavře
+    spojení uprostřed odpovědi (``recv`` pak vrací ``b""`` navždy a vlákno točí 100 % CPU).
+    Tady platí ``timeout`` pro celý dotaz (ne pro jedno čtení) a uzavřené spojení je chyba.
+    UDP soket je připojený (``connect``), takže jádro zahodí odpovědi z jiné adresy, a odpověď
+    s jiným ID se ignoruje - podvržený paket z LAN tak klientovi nepodstrčí cizí IP.
+    """
+    deadline = time.monotonic() + timeout
+
+    def left() -> float:
+        rest = deadline - time.monotonic()
+        if rest <= 0:
+            raise socket.timeout(f"upstream {host}:{port} neodpověděl včas")
+        return rest
+
+    kind = socket.SOCK_STREAM if tcp else socket.SOCK_DGRAM
+    # IP adresa (doporučené nastavení) se nepřekládá. U jména dát přednost IPv4 jako dřív
+    # dnslib - bez IPv6 cesty by první IPv6 adresa selhala, i když IPv4 funguje.
+    infos = socket.getaddrinfo(host, port, type=kind)
+    infos.sort(key=lambda info: info[0] != socket.AF_INET)
+    family, _, _, _, addr = infos[0]
+    with socket.socket(family, kind) as sock:
+        sock.settimeout(left())
+        sock.connect(addr)
+        if tcp:
+            sock.sendall(struct.pack("!H", len(packet)) + packet)
+            data = b""
+            while True:
+                if len(data) >= 2:
+                    length = struct.unpack("!H", data[:2])[0]
+                    if len(data) - 2 >= length:
+                        return data[2:2 + length]
+                sock.settimeout(left())
+                chunk = sock.recv(UDP_BUFFER)
+                if not chunk:
+                    raise ConnectionError(f"upstream {host}:{port} zavřel spojení před koncem odpovědi")
+                data += chunk
+        sock.send(packet)
+        while True:
+            sock.settimeout(left())
+            data = sock.recv(UDP_BUFFER)
+            if len(data) >= 12 and data[:2] == packet[:2]:
+                return data
+            log.debug("Upstream %s:%s: ignoruji odpověď s jiným ID", host, port)
+
 
 class ForwardingResolver(BaseResolver):
     def __init__(self, upstreams: list[str], timeout: float, recorder: Recorder):
@@ -54,9 +104,10 @@ class ForwardingResolver(BaseResolver):
         tcp = handler.protocol == "tcp"
         t0 = time.perf_counter()
         reply = None
+        packet = request.pack()
         for host, port in self.upstreams:
             try:
-                raw = request.send(host, port, tcp=tcp, timeout=self.timeout)
+                raw = query_upstream(packet, host, port, tcp=tcp, timeout=self.timeout)
                 reply = DNSRecord.parse(raw)
                 break
             except Exception as exc:  # timeout, síť

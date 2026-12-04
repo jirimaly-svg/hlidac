@@ -47,6 +47,7 @@ class Services:
         self.discovery = self.lte = self.health = self.notifier = None
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
+        self._prev_excepthook = None
         for msg in self.cfg.errors:
             log.error("Konfigurace: %s", msg)
         if not early_dns:
@@ -94,7 +95,33 @@ class Services:
         from .notify import Notifier
         self.notifier = Notifier(self.db)
 
+    def _thread_crashed(self, args) -> None:
+        """Poslední záchrana: vlákno spadlo na nezachycené výjimce. Dřív to šlo jen na stderr
+        (pod pythonw nikam) a uživatel se nedozvěděl, že měření nebo upozornění stojí."""
+        if issubclass(args.exc_type, SystemExit):
+            return
+        name = args.thread.name if args.thread else "?"
+        log.critical("Vlákno %s spadlo", name, exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        if self.storage_ok:
+            try:
+                from .store import add_alert
+                with self.db.session() as conn:
+                    # jen typ chyby: text výjimky může obsahovat URL s tokenem a upozornění jde do mobilu
+                    add_alert(conn, "health", "high", f"Část Hlídače přestala běžet ({name}) – restartuj Hlídač",
+                              detail={"chyba": f"{args.exc_type.__name__} (podrobnosti v hlidac.log)"})
+            except Exception:
+                log.exception("Upozornění na spadlé vlákno nejde uložit")
+        prev = self._prev_excepthook
+        if prev and prev is not threading.__excepthook__:
+            try:
+                prev(args)
+            except Exception:
+                pass
+
     def start(self) -> None:
+        if threading.excepthook != self._thread_crashed:
+            self._prev_excepthook = threading.excepthook
+            threading.excepthook = self._thread_crashed
         if not self.storage_ok:     # nouzový režim: jen DNS
             self.dns.start()
             return
@@ -116,6 +143,8 @@ class Services:
         if self._stop.is_set():
             return
         self._stop.set()
+        if threading.excepthook == self._thread_crashed:
+            threading.excepthook = self._prev_excepthook or threading.__excepthook__
         if self.health:
             self.health.stop(clean=True)
         self.dns.stop()
@@ -135,7 +164,10 @@ class Services:
                     log.info("Retence: smazáno %d starých DNS záznamů", deleted)
             except Exception:
                 log.exception("Údržba selhala")
-            self.backup_if_due()
+            try:
+                self.backup_if_due()
+            except Exception:
+                log.exception("Kontrola zálohy selhala")
             if not self.cfg.trial:
                 try:
                     from .update import daily_check

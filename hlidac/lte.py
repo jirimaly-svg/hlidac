@@ -659,7 +659,14 @@ class LteMonitor:
 
     def _run(self) -> None:
         while not self._stop.is_set():
-            st = load_settings(self.db)
+            try:
+                st = load_settings(self.db)
+            except Exception:
+                # např. "database is locked" - vlákno nesmí spadnout, zkusí to za chvíli znovu
+                log.exception("Nastavení LTE nejde načíst, zkusím to znovu")
+                self._wake.wait(30)
+                self._wake.clear()
+                continue
             if st.enabled:
                 try:
                     self.measure(st)

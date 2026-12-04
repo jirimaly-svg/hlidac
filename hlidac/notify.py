@@ -286,7 +286,10 @@ class Notifier:
                 self.process()
             except Exception:
                 log.exception("Odesílání upozornění selhalo")
-            self.weekly()
+            try:
+                self.weekly()
+            except Exception:
+                log.exception("Týdenní souhrn selhal")
 
     def weekly(self, ts: float | None = None) -> bool:
         """Týdenní souhrn (pondělí od 8:00). Chyba sítě = další pokus za 30 min, nic se neztratí."""

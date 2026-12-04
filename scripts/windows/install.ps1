@@ -36,18 +36,59 @@ if (-not $py) {
 }
 Write-Host "Python: $py ($v)"
 
-# 2) Běžící Hlídač ukončit (při aktualizaci by držel soubory)
-Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
-    Where-Object { $_.CommandLine -match "hlidac" } |
-    ForEach-Object { Write-Host "Ukončuji běžící Hlídač (PID $($_.ProcessId))"; Stop-Process -Id $_.ProcessId -Force }
+# Datový adresář a zástupce na ploše (potřebné i pro spuštění po přepnutí)
+$Data = Join-Path $env:LOCALAPPDATA "Hlidac"
+$Pyw = Join-Path $Root ".venv\Scripts\pythonw.exe"
+$TrayArgs = "-m hlidac.tray --home `"$Data`""
+$links = @(
+    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Hlídač.lnk"),
+    (Join-Path ([Environment]::GetFolderPath("Programs")) "Hlídač.lnk")
+)
 
-# 3) Virtuální prostředí a závislosti
-if (-not (Test-Path ".venv")) { & cmd /c "$py -m venv .venv" }
-& .\.venv\Scripts\python.exe -m pip install --upgrade pip --quiet
-& .\.venv\Scripts\python.exe -m pip install -e . --quiet
+function Start-Hlidac {
+    # Přes Průzkumník = bez práv správce, jako při dvojkliku. Bez zástupce přímo (poběží jako
+    # správce, ale to je lepší než domácnost bez DNS).
+    try {
+        if (Test-Path $links[0]) { Start-Process explorer.exe -ArgumentList "`"$($links[0])`"" }
+        elseif (Test-Path $Pyw) { Start-Process -FilePath $Pyw -ArgumentList $TrayArgs -WorkingDirectory "$Root" }
+    } catch {
+        Write-Host "Hlídač se nepodařilo spustit: $_  Spusť ho ikonou 'Hlídač' na ploše." -ForegroundColor Red
+    }
+}
+
+function Stop-Instalace($msg) {
+    Write-Host $msg -ForegroundColor Red
+    if (Test-Path ".venv-new") { Remove-Item -Recurse -Force ".venv-new" -ErrorAction SilentlyContinue }
+    Write-Host "Běžící Hlídač se nezastavil a jeho prostředí se nezměnilo." -ForegroundColor Yellow
+    exit 1
+}
+
+function Rename-Opakovane($from, $to) {
+    # Antivirus nebo indexer drží čerstvě zapsané soubory krátce zamčené - zkusit vícekrát
+    for ($i = 1; $i -le 5; $i++) {
+        try { Rename-Item $from $to; return } catch { if ($i -eq 5) { throw }; Start-Sleep -Seconds 2 }
+    }
+}
+
+# 2) Závislosti do NOVÉHO prostředí .venv-new, zatímco starý Hlídač ještě běží.
+#    Hlídač bývá DNS celé domácnosti: kdyby se ukončil před stahováním, pip by neměl
+#    internet a domácnost by zůstala bez DNS. Při jakékoli chybě se běžící Hlídač nezastaví.
+#    Návratové kódy programů je nutné kontrolovat ručně ($ErrorActionPreference na ně nereaguje)
+#    a k pip/python řádkům se nesmí přidat 2>&1 (v PowerShellu 5.1 by z varování udělal chybu).
+#    Prostředí se po přejmenování spouští jen jako python.exe / pythonw.exe -m ... (jiné .exe
+#    ve Scripts mají v sobě pevnou cestu).
+if (Test-Path ".venv-new") { Remove-Item -Recurse -Force ".venv-new" }
+& cmd /c "$py -m venv .venv-new"
+if ($LASTEXITCODE -ne 0) { Stop-Instalace "Nepodařilo se vytvořit prostředí Pythonu." }
+& .\.venv-new\Scripts\python.exe -m pip install --upgrade pip --quiet
+if ($LASTEXITCODE -ne 0) { Write-Host "Aktualizace pipu se nepovedla, pokračuji se stávajícím." -ForegroundColor Yellow }
+& .\.venv-new\Scripts\python.exe -m pip install -e . --quiet
+if ($LASTEXITCODE -ne 0) { Stop-Instalace "Instalace závislostí selhala (je PC připojené k internetu?)." }
+& .\.venv-new\Scripts\python.exe -c "import hlidac.__main__, hlidac.tray, hlidac.web.app"
+if ($LASTEXITCODE -ne 0) { Stop-Instalace "Nová verze Hlídače nejde načíst." }
 Write-Host "Závislosti nainstalovány." -ForegroundColor Green
 
-# 4) Firewall: povolit DNS (53) a GUI jen z místní sítě
+# 3) Firewall: povolit DNS (53) z místní sítě
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($isAdmin) {
@@ -68,8 +109,7 @@ if ($isAdmin) {
     Write-Host "Nespuštěno jako správce – pravidla firewallu NEBYLA přidána. Spusť skript znovu jako správce." -ForegroundColor Yellow
 }
 
-# 5) Datový adresář a spouštěč
-$Data = Join-Path $env:LOCALAPPDATA "Hlidac"
+# 4) Datový adresář a spouštěč
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
 $start = @"
 @echo off
@@ -80,16 +120,11 @@ pause
 Set-Content -Path (Join-Path $Root "start-hlidac.bat") -Value $start -Encoding OEM
 Write-Host "Data: $Data   (start-hlidac.bat = spuštění s oknem konzole pro ladění)" -ForegroundColor Green
 
-# 6) Ikona a zástupci "Hlídač" (plocha + nabídka Start) -> aplikace v oznamovací oblasti
-$Pyw = Join-Path $Root ".venv\Scripts\pythonw.exe"
+# 5) Ikona a zástupci "Hlídač" (plocha + nabídka Start) -> aplikace v oznamovací oblasti.
+#    Zástupci míří na .venv, kam se nové prostředí za chvíli přesune.
 $Ico = Join-Path $Data "hlidac.ico"
-& .\.venv\Scripts\python.exe -m hlidac.tray --write-icon "$Ico"
-$TrayArgs = "-m hlidac.tray --home `"$Data`""
+& .\.venv-new\Scripts\python.exe -m hlidac.tray --write-icon "$Ico"
 $wsh = New-Object -ComObject WScript.Shell
-$links = @(
-    (Join-Path ([Environment]::GetFolderPath("Desktop")) "Hlídač.lnk"),
-    (Join-Path ([Environment]::GetFolderPath("Programs")) "Hlídač.lnk")
-)
 foreach ($l in $links) {
     $sc = $wsh.CreateShortcut($l)
     $sc.TargetPath = $Pyw
@@ -101,20 +136,63 @@ foreach ($l in $links) {
 }
 Write-Host "Zástupce 'Hlídač' vytvořen na ploše a v nabídce Start." -ForegroundColor Green
 
-# 7) Spouštění po přihlášení (zástupce ve složce Po spuštění; staré naplánované úlohy odstraníme)
+# 6) Staré naplánované úlohy odstraníme (spouštění po přihlášení je zástupce ve složce Po spuštění)
 if (Get-ScheduledTask -TaskName "Hlidac" -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName "Hlidac" -Confirm:$false
 }
-if ($Autostart) {
-    & .\.venv\Scripts\python.exe -m hlidac.tray --home "$Data" --autostart on
-    Write-Host "Hlídač se bude spouštět po přihlášení (lze vypnout v menu ikony)." -ForegroundColor Green
-}
 
-# 8) Spustit aplikaci (přes Průzkumník = bez práv správce, jako při dvojkliku)
-Write-Host ""
-Write-Host "Hotovo. Hlídač se spouští - ikona se objeví vpravo dole vedle hodin a otevře se prohlížeč." -ForegroundColor Cyan
+# 7) Teprve teď ukončit běžící Hlídač (držel by soubory) a přepnout prostředí.
+#    DNS vypadne jen na pár sekund; Hlídač se spustí VŽDY (finally), i když něco selže.
+#    Předchozí prostředí zůstane jako .venv-old-<čas>. Pozor: vrací jen knihovny, kód Hlídače
+#    je ve složce projektu a ten už je nový.
+$OldVenv = ".venv-old-" + (Get-Date -Format "yyyyMMddHHmmss")
+$ok = $false
+try {
+    Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
+        Where-Object { $_.CommandLine -match "hlidac" -and $_.CommandLine -notmatch "venv-new" } |
+        ForEach-Object {
+            Write-Host "Ukončuji běžící Hlídač (PID $($_.ProcessId))"
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            Wait-Process -Id $_.ProcessId -Timeout 15 -ErrorAction SilentlyContinue
+        }
+    try {
+        if (Test-Path ".venv") { Rename-Opakovane ".venv" $OldVenv }
+        Rename-Opakovane ".venv-new" ".venv"
+        $ok = $true
+    } catch {
+        Write-Host "Přepnutí na nové prostředí selhalo: $_" -ForegroundColor Red
+        try {
+            if (-not (Test-Path ".venv") -and (Test-Path $OldVenv)) { Rename-Opakovane $OldVenv ".venv" }
+        } catch {
+            Write-Host "Předchozí prostředí nejde vrátit: $_" -ForegroundColor Red
+        }
+    }
+    if ($ok) {
+        # Spouštění po přihlášení: až po přepnutí, aby zástupce mířil na .venv
+        if ($Autostart) {
+            try {
+                & .\.venv\Scripts\python.exe -m hlidac.tray --home "$Data" --autostart on
+                Write-Host "Hlídač se bude spouštět po přihlášení (lze vypnout v menu ikony)." -ForegroundColor Green
+            } catch {
+                Write-Host "Spouštění po přihlášení nejde nastavit: $_" -ForegroundColor Yellow
+            }
+        }
+        # Starší zálohy prostředí uklidit, poslední (právě vytvořenou) nechat
+        Get-ChildItem -Directory -Filter ".venv-old-*" | Where-Object { $_.Name -ne $OldVenv } |
+            ForEach-Object { Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue }
+    }
+} finally {
+    # 8) Spustit aplikaci - vždy, jinak by domácnost zůstala bez DNS
+    Write-Host ""
+    if ($ok) {
+        Write-Host "Hotovo. Hlídač se spouští - ikona se objeví vpravo dole vedle hodin a otevře se prohlížeč." -ForegroundColor Cyan
+    } else {
+        Write-Host "Spouštím Hlídač s předchozím prostředím." -ForegroundColor Yellow
+    }
+    Start-Hlidac
+}
 Write-Host "Příště ho spustíš ikonou 'Hlídač' na ploše. Ukončení: pravé tlačítko na ikoně -> Ukončit Hlídač."
 $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in "Dhcp","Manual" -and $_.IPAddress -notlike "169.*" } | Select-Object -First 1).IPAddress
 Write-Host "IP tohoto počítače: $ip  (tuto adresu zadej jako DNS server)"
-Start-Process explorer.exe -ArgumentList "`"$($links[0])`""
 Start-Sleep -Seconds 3
+if (-not $ok) { exit 1 }
