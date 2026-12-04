@@ -38,6 +38,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `queries.py` | čtecí dotazy pro GUI, API a budoucí AI |
 | `fwcheck.py` | volitelně 1× denně porovná firmware routeru s webem TP-Link a upozorní na novou verzi (nic neinstaluje) |
 | `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, později i vlastní stanice Ecowitt) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu) |
+| `activity.py` | 1× za hodinu: známé zařízení je v noci (0–5 h) mnohem aktivnější než za 4 týdny, nebo pravidelně komunikující zařízení den mlčí (jen čte DNS dotazy, do DNS cesty nezasahuje) |
 | `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně |
 
 ## Datový model
