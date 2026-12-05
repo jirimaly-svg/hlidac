@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -223,6 +223,7 @@ CREATE TABLE IF NOT EXISTS weather (           -- počasí po hodinách (weather
     code        INTEGER,                      -- kód počasí WMO
     wind_kmh    REAL,
     gust_kmh    REAL,                         -- nejsilnější náraz za hodinu
+    pressure_hpa REAL,                        -- jen z vlastní stanice
     PRIMARY KEY (ts, source)
 );
 
@@ -246,6 +247,33 @@ CREATE TABLE IF NOT EXISTS weather_forecast (  -- poslední stažená předpově
     precip_prob REAL,                         -- pravděpodobnost srážek (%)
     fetched     INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS weather_forecast_archive (  -- archiv předpovědí (forecast.py) pro učení
+    ts          INTEGER NOT NULL,             -- konec hodiny, na kterou předpověď platí
+    lead_h      INTEGER NOT NULL,             -- s jakým předstihem (h) byla vydána: 1, 3, 6, 12, 24, 48
+    issued      INTEGER NOT NULL,             -- kdy byla stažena
+    temp_c      REAL,
+    humidity    REAL,
+    precip_mm   REAL,
+    snow_cm     REAL,
+    wind_kmh    REAL,
+    gust_kmh    REAL,
+    precip_prob REAL,
+    PRIMARY KEY (ts, lead_h)
+);
+
+CREATE TABLE IF NOT EXISTS ecowitt_raw (      -- surová data z vlastní meteostanice (ecowitt.py), drží se 30 dní
+    ts            INTEGER NOT NULL,
+    temp_c        REAL,
+    humidity      REAL,
+    pressure_hpa  REAL,                       -- relativní tlak (přepočtený na hladinu moře), jinak absolutní
+    wind_kmh      REAL,
+    gust_kmh      REAL,
+    rain_rate_mm  REAL,                       -- intenzita srážek mm/h
+    rain_total_mm REAL,                       -- celkový úhrn od vynulování (pro přírůstky po hodinách)
+    rain_hour_mm  REAL                        -- úhrn za poslední hodinu podle stanice (záloha)
+);
+CREATE INDEX IF NOT EXISTS ix_ecowitt_raw_ts ON ecowitt_raw(ts);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
@@ -271,6 +299,7 @@ MIGRATIONS = [
     # aktualizaci přišla upozornění na všechno). Uživatel je může projít na stránce Zařízení.
     (6, "devices", "known", "INTEGER NOT NULL DEFAULT 0", "UPDATE devices SET known=1"),
     (6, "devices", "unknown_alerted", "INTEGER", "UPDATE devices SET unknown_alerted=first_seen"),
+    (7, "weather", "pressure_hpa", "REAL", None),      # tlak z vlastní stanice (Open-Meteo ho neukládá)
 ]
 
 

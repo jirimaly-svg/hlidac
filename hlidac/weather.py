@@ -278,6 +278,11 @@ def fetch(db, now: float | None = None) -> int:
     with db.session() as conn:
         n = store(conn, rows)
         store_forecast(conn, forecast, int(now))
+        try:
+            from . import forecast as fc_mod
+            fc_mod.archive(conn, forecast, now)
+        except Exception:
+            log.exception("Archiv předpovědi selhal")
     current = parse_current(data)
     if current:
         db.set_setting("weather_current", json.dumps(current))
@@ -350,6 +355,35 @@ def _diff(a, b):
     return None if a is None or b is None else round(a - b, 1)
 
 
+SETTLE_GAP = 20 * 60        # mezera v měření delší než tohle = Hlídač (notebook) neběžel
+SETTLE_SECONDS = 15 * 60    # po startu měření nebo po výpadku internetu se 15 min nepočítá do vlivu počasí
+
+
+def settled(rows, since: int) -> list:
+    """Měření, která do vlivu počasí patří: bez „BEZ SÍTĚ“ a bez úvodní řady problémových
+    měření po výpadku internetu nebo po startu měření (nejvýš SETTLE_SECONDS). Router po výpadku
+    nebo po probuzení notebooku chvíli hledá síť a měření pak vypadají špatně bez ohledu na počasí
+    (špičky 1. a 4. 12. 2026). První měření v pořádku okno ukončí - dobrá data se nezahazují."""
+    out = []
+    prev = None
+    settle_until = 0
+    for m in rows:
+        ts = m["ts"]
+        if prev is None or ts - prev > SETTLE_GAP:
+            settle_until = ts + SETTLE_SECONDS
+        prev = ts
+        if m["verdict"] == "BEZ SÍTĚ":
+            settle_until = ts + SETTLE_SECONDS
+            continue
+        if ts < settle_until:
+            if m["verdict"] != "OK":
+                continue
+            settle_until = 0
+        if ts >= since:
+            out.append(m)
+    return out
+
+
 class _Data:
     """Počasí, trasa a měření LTE za období + srovnávací „klidné počasí“ (sdílí lte_effect a deep)."""
 
@@ -370,7 +404,8 @@ class _Data:
             "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, "
             "CAST(strftime('%m', ts, 'unixepoch', 'localtime') AS INTEGER) AS month, "
             "date(ts, 'unixepoch', 'localtime') AS day FROM lte_measurements "
-            "WHERE ts>=? AND verdict != 'BEZ SÍTĚ' ORDER BY ts", (since,)).fetchall()
+            "WHERE ts>=? ORDER BY ts", (since - SETTLE_GAP,)).fetchall()
+        rows = settled(rows, since)
         self.total = len(rows)
         self.meas = []       # jen měření, ke kterým je počasí
         for m in rows:
@@ -441,6 +476,7 @@ def lte_effect(conn, days: int = 90, now: float | None = None) -> dict:
     rows = [d.group(groups[k], k, label, desc) for k, (label, desc) in CONDITIONS.items()]
     return {"days": days, "measurements": d.total, "matched": len(d.meas),
             "baseline": d.baseline, "rows": rows,
+            "hourly_rate": [d.rate_at(h) for h in range(24)],   # problémovost za klidu po hodinách dne
             "path_hours": sum(1 for ts in d.paths if ts >= now - days * 86400)}
 
 
@@ -561,8 +597,14 @@ def forecast_days(rows: list[dict]) -> list[dict]:
     for r in rows:
         day = datetime.fromtimestamp(r["ts"] - 1).strftime("%Y-%m-%d")    # hodina končící o půlnoci patří dni
         d = days.setdefault(day, {"day": day, "tmin": None, "tmax": None, "precip": 0.0, "snow": 0.0,
-                                  "gust": None, "prob": None, "code": None, "hours": 0})
+                                  "gust": None, "prob": None, "code": None, "hours": 0,
+                                  "tmin_adj": None, "tmax_adj": None, "corrected": False})
         d["hours"] += 1
+        ta = r.get("temp_adj")
+        if r.get("corrected") and ta is not None:      # opravená předpověď podle vlastní stanice
+            d["corrected"] = True
+            d["tmin_adj"] = ta if d["tmin_adj"] is None else min(d["tmin_adj"], ta)
+            d["tmax_adj"] = ta if d["tmax_adj"] is None else max(d["tmax_adj"], ta)
         t = r.get("temp_c")
         if t is not None:
             d["tmin"] = t if d["tmin"] is None else min(d["tmin"], t)

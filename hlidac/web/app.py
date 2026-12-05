@@ -1132,18 +1132,57 @@ def create_app(svc) -> FastAPI:
     @app.get("/pocasi", response_class=HTMLResponse)
     def weather_page(request: Request, days: int = 7, msg: str | None = None):
         days = days if days in (1, 3, 7, 30, 90) else 7
+        from .. import ecowitt, forecast
         with db.session() as conn:
-            fc = weather.forecast_rows(conn)
+            fc = forecast.correct(weather.forecast_rows(conn), forecast.load_model(db))
             ctx = dict(wx=weather.lte_effect(conn), hist=weather.history(conn, days),
                        fc_days=weather.forecast_days(fc), fc_count=len(fc))
+            ctx["outlook"] = forecast.outlook(fc, ctx["wx"])
+            ctx["acc"] = forecast.accuracy(conn)
+            ctx["ptrend"] = ecowitt.pressure_trend(conn)
         with db.session() as conn:
             ctx["cell"] = weather.current_cell(conn)
+        ctx["fmodel"] = forecast.load_model(db)
+        ctx["eco"] = ecowitt.status(db)
+        ctx["eco"]["running"] = bool(getattr(svc, "ecowitt", None) and svc.ecowitt.running)
+        from .. import netutil
+        ctx["my_ip"] = netutil.local_ip()
+        ctx["my_net"] = ".".join(ctx["my_ip"].split(".")[:3]) + ".0/24" if ctx["my_ip"] else "192.168.1.0/24"
         ctx["wpath"] = weather.path_status(db)
         ctx["deep"] = weather.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
         ctx["deep_verdicts"] = weather.DEEP_VERDICTS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=weather.status(db), wx_verdicts=weather.VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
+
+    @app.post("/pocasi/ecowitt")
+    def weather_ecowitt(action: str = Form("save"), enabled: str = Form(""), port: str = Form(""),
+                        fp: str = Form("")):
+        """Vlastní meteostanice Ecowitt: zapnutí příjmu, port, schválení / odebrání stanice."""
+        from .. import ecowitt
+        if action == "approve":
+            msg = "Stanice přijata – data se začnou ukládat s dalším odesláním." if ecowitt.approve(db, fp) \
+                else "Mezitím se ozvala jiná stanice (nebo už žádná nečeká) – zkontroluj a zkus znovu."
+        elif action == "forget":
+            ecowitt.forget(db)
+            msg = "Stanice odebrána. Naměřená data zůstala; nová se neukládají, dokud stanici znovu nepřijmeš."
+        else:
+            try:
+                p = int(port or ecowitt.DEFAULT_PORT)
+            except ValueError:
+                p = 0
+            if not 1024 <= p <= 65535 or p in (svc.cfg.web_port, svc.cfg.dns_port):
+                return RedirectResponse("/pocasi?msg=" + quote("Port musí být 1024–65535 a jiný než port webu a DNS.")
+                                        + "#stanice", status_code=303)
+            db.set_setting("ecowitt_port", str(p))
+            db.set_setting("ecowitt_enabled", "1" if enabled else "0")
+            msg = f"Příjem ze stanice zapnut na portu {p}." if enabled else "Příjem ze stanice vypnut."
+        if getattr(svc, "ecowitt", None):
+            svc.ecowitt.apply()
+            err = db.get_setting("ecowitt_error") or ""
+            if err and action == "save" and enabled:
+                msg = err
+        return RedirectResponse("/pocasi?msg=" + quote(msg) + "#stanice", status_code=303)
 
     @app.post("/pocasi/vysilac")
     def weather_tower(coords: str = Form(""), name: str = Form(""), action: str = Form("save")):

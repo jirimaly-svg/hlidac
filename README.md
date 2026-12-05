@@ -263,6 +263,36 @@ a Hlídač při každém stažení počasí zjistí srážky i ve 3 bodech na tr
 Vyhodnocení dostane řádek **Déšť jen na trase**: doma sucho, mezi tebou a vysílačem prší. Hodiny, kdy na trase
 prší, se zároveň nepočítají do „klidného počasí“, takže srovnání je přesnější.
 
+Měření z prvních minut po výpadku internetu nebo po spuštění Hlídače (notebook se probudil) se do vlivu
+počasí nepočítají, dokud nepřijde první měření v pořádku (nejvýš 15 min) – router po výpadku chvíli hledá
+síť a měření by vypadala špatně bez ohledu na počasí.
+
+### Učení z předpovědi a výhled internetu
+
+- **Archiv předpovědí:** při každém stažení počasí si Hlídač uloží, co předpověď hlásila na hodiny za 1, 3, 6,
+  12, 24 a 48 h (drží se 2 roky).
+- **Přesnost předpovědi** (stránka Počasí): průměrná chyba teploty a nárazů větru a trefa srážek podle předstihu.
+  Bez vlastní stanice se srovnává se zpětnými údaji Open-Meteo (to ukazuje jen, jak se předpověď mění s blížícím
+  se časem), s vlastní stanicí se skutečností u domu.
+- **Oprava předpovědi:** po 2 týdnech dat z vlastní stanice Hlídač spočítá, jak se předpověď u tebe plete
+  (zvlášť podle předstihu a části dne – noc, dopoledne, odpoledne, večer), a ukáže k předpovědi i hodnoty
+  „u tebe“. Obyčejná statistika, přepočítává se každou hodinu, takže se postupně zpřesňuje.
+- **Výhled internetu na 48 h:** obvyklé vytížení buňky v jednotlivých hodinách + počasí z předpovědi, o kterém
+  vyhodnocení zjistilo, že u tebe LTE zhoršuje. Ukáže i nejlepší čas na velké stahování v příštích 24 h.
+
+### Vlastní meteostanice Ecowitt
+
+Brány a konzole Ecowitt (GW1100, GW2000, HP2550, WS2910 …) umějí posílat data přímo Hlídači, bez cloudu.
+Na stránce **Počasí → Vlastní meteostanice Ecowitt** zapni příjem (výchozí port 8091) a ve stanici (aplikace
+WS View Plus / Ecowitt → Weather Services → **Customized**) nastav: Enable, protokol **Ecowitt**, Server IP =
+adresa počítače s Hlídačem, Path `/data/report/`, Port 8091, interval 60 s. Při prvním odeslání se stanice
+ukáže s tlačítkem **Přijmout** – dokud ji nepřijmeš, nic se neukládá. Příjem bere data jen z místní sítě.
+
+Na Linuxu se zapnutým ufw povol port: `sudo ufw allow from 192.168.1.0/24 to any port 8091 proto tcp`.
+
+Data ze stanice mají při vyhodnocení LTE přednost před Open-Meteo (srážky a vítr přímo u domu), z tlaku
+Hlídač ukazuje trend za 3 hodiny (rychlý pokles = blíží se zhoršení) a po 2 týdnech z nich počítá opravu předpovědi.
+
 Panel **Hlubší rozbor** (za poslední rok, počítá se v hodinové údržbě) zkoumá:
 - **zpoždění po dešti** – je signál slabší ještě 1, 2, 3, 4–6 nebo 7–24 hodin po dešti (mokré stromy, voda na anténě)?
 - **námrazu** – kolem nuly při vysoké vlhkosti proti suchému mrazu,
