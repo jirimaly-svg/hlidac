@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Hlídač{% endblock %} · Hlídač</title>
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v={{ ASSET_V }}">
   <script src="/static/chart.umd.min.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v={{ ASSET_V }}"></script>
 </head>
 <body>
 {% set path = request.url.path %}

@@ -239,6 +239,17 @@ def device_label(d: dict) -> str:
     return d.get("name") or d.get("hostname") or d.get("vendor") or d.get("ip") or d.get("key") or "?"
 
 
+def asset_version() -> str:
+    import hashlib
+    h = hashlib.sha256()
+    for name in ("app.css", "app.js"):
+        try:
+            h.update((WEB_DIR / "static" / name).read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:10]
+
+
 def create_app(svc) -> FastAPI:
     """svc: objekt se službami (db, cfg, categorizer, recorder, dns, discovery)."""
     app = FastAPI(title="Hlídač", version=__version__, docs_url="/api/docs", redoc_url=None)
@@ -262,6 +273,9 @@ def create_app(svc) -> FastAPI:
     templates.env.filters["bytes"] = traffic.fmt_bytes
     templates.env.globals["VERSION"] = version_label()
     templates.env.globals["VERSION_SHORT"] = version_label(short=True)
+    # Otisk app.css a app.js v adrese: po aktualizaci si prohlížeč stáhne nové styly místo
+    # starých z mezipaměti (jinak se nová stránka zobrazila s původním CSS rozházená).
+    templates.env.globals["ASSET_V"] = asset_version()
     templates.env.filters["rate"] = lambda bps: "—" if bps is None else (
         f"{bps * 8 / 1e6:.1f} Mbit/s" if bps * 8 >= 1e6 else f"{bps * 8 / 1e3:.0f} kbit/s").replace(".", ",")
     templates.env.globals["EVENT_LABELS"] = wifi.EVENT_LABELS
