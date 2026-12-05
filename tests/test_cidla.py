@@ -291,3 +291,115 @@ def test_stranka_cidla(svc):
     r = c.post("/cidla", data={"action": "save", "port": "8080"})
     assert "Port musí být" in r.text
     assert "vlastní čidla" in c.get("/settings").text
+
+
+# ------------------------------------------------------------------ 5e: přídavná čidla Ecowittu
+from hlidac import ecowitt  # noqa: E402
+
+ECO = {"PASSKEY": "ABC123", "model": "GW2000A", "dateutc": "now", "tempf": "32.0", "humidity": "85",
+       "baromrelin": "29.92", "tempinf": "71.6", "humidityin": "45", "wh80batt": "3.28",
+       "temp1f": "68.0", "humidity1": "50", "batt1": "0",
+       "tf_ch1": "95.0", "tf_batt1": "1.42",
+       "soilmoisture2": "37", "soilbatt2": "1.5",
+       "leak_ch1": "0", "leakbatt1": "5",
+       "lightning_num": "3", "lightning": "14", "lightning_time": "", "wh57batt": "5"}
+
+
+def _eco_accept(db, ip="192.168.1.50", t=T0):
+    db.set_setting("ecowitt_enabled", "1")
+    assert ecowitt.handle(db, ECO, ip, received=t) == "pending"
+    import json as _j
+    assert ecowitt.approve(db, _j.loads(db.get_setting("ecowitt_pending"))["fp"])
+
+
+def _by_key(db):
+    return {r["key"]: r for r in sensors.listing(db, now=T0 + 120)}
+
+
+def test_ecowitt_pridavna_cidla_v_cidlech(svc):
+    db = svc.db
+    _eco_accept(db)
+    assert sensors.listing(db) == []                                # neschválená stanice nic nezakládá
+    assert ecowitt.handle(db, ECO, "192.168.1.50", received=T0 + 60) == "ok"
+    s = _by_key(db)
+    assert {"ecowitt-venku", "ecowitt-brana", "ecowitt-teplota-1", "ecowitt-sonda-1", "ecowitt-puda-2",
+            "ecowitt-unik-1", "ecowitt-blesky"} <= set(s)
+    assert "ecowitt-teplota-2" not in s and "ecowitt-puda-1" not in s   # nepřipojené kanály ne
+    assert s["ecowitt-teplota-1"]["values"] == {"temp_c": 20.0, "humidity": 50.0, "battery_low": 0}
+    assert s["ecowitt-sonda-1"]["values"]["temp_c"] == 35.0 and s["ecowitt-sonda-1"]["battery_v"] == 1.42
+    assert s["ecowitt-venku"]["battery_v"] == 3.28 and s["ecowitt-brana"]["values"]["temp_c"] == 22.0
+    assert s["ecowitt-blesky"]["values"] == {"lightning_count": 3.0, "lightning_km": 14.0, "battery_low": 0}
+    assert all(r["status"] == "ok" for r in s.values())             # stanici už uživatel přijal
+    # hodinové řádky počasí se nemění (jen venkovní stanice v ecowitt_raw)
+    with db.session() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM ecowitt_raw").fetchone()[0] == 1
+
+
+def test_ecowitt_cidla_nejdou_podvrhnout_pres_http(svc):
+    db = svc.db
+    _eco_accept(db)
+    ecowitt.handle(db, ECO, "192.168.1.50", received=T0 + 60)
+    sid = _by_key(db)["ecowitt-unik-1"]["id"]
+    fake = msg({"leak": 0}, sensor="ecowitt-unik-1", token="cokoliv-co-zna-utocnik")
+    assert sensors.handle(db, fake, IP, received=T0 + 90) == "ignored"
+    assert readings(db, sid) > 0 and _by_key(db)["ecowitt-unik-1"]["values"]["leak"] == 0
+
+
+def test_ecowitt_historie_po_5_minutach_a_unik_vody(svc):
+    db = svc.db
+    _eco_accept(db)
+    sensors._internal_last.clear()
+    for k in range(6):                                               # 6 minut odesílání po minutě
+        ecowitt.handle(db, dict(ECO, leak_ch1="1" if k == 5 else "0"), "192.168.1.50", received=T0 + 60 * (k + 1))
+    s = _by_key(db)["ecowitt-unik-1"]
+    with db.session() as conn:
+        n = conn.execute("SELECT COUNT(DISTINCT ts) FROM sensor_readings WHERE sensor_id=?", (s["id"],)).fetchone()[0]
+    assert n == 2                                                    # 0. a 5. minuta, ne každá
+    assert s["values"]["leak"] == 1                                  # poslední hodnota je vždy čerstvá
+    assert sensors.check(db, now=T0 + 400) >= 1
+    assert any("únik vody" in a["title"] for a in alerts(db, "sensor_range"))
+
+
+def test_ecowitt_slaba_baterie_jako_priznak(svc):
+    db = svc.db
+    _eco_accept(db)
+    ecowitt.handle(db, dict(ECO, batt1="1"), "192.168.1.50", received=T0 + 60)
+    sensors.check(db, now=T0 + 120)
+    assert any(a["title"] == "Slabá baterie čidla Ecowitt teplota 1" for a in alerts(db, "sensor_battery"))
+    sensors._internal_last.clear()
+    ecowitt.handle(db, ECO, "192.168.1.50", received=T0 + 3600)
+    sensors.check(db, now=T0 + 3600)
+    ecowitt.handle(db, dict(ECO, batt1="1"), "192.168.1.50", received=T0 + 7200)
+    n = len(alerts(db, "sensor_battery"))
+    sensors.check(db, now=T0 + 7200)
+    assert len(alerts(db, "sensor_battery")) == n + 1               # vyměněná a znovu slabá = nové
+
+
+def test_ecowitt_vypnuta_stanice_nehlasi_nehlasici_cidla(svc):
+    db = svc.db
+    _eco_accept(db)
+    ecowitt.handle(db, ECO, "192.168.1.50", received=T0 + 60)
+    db.set_setting("ecowitt_enabled", "0")
+    assert sensors.check(db, now=T0 + 6 * 3600) == 0
+    db.set_setting("ecowitt_enabled", "1")
+    assert sensors.check(db, now=T0 + 6 * 3600) >= 1
+    assert alerts(db, "sensor_back") == []
+
+
+def test_ecowitt_chyba_v_cidlech_nezastavi_pocasi(svc, monkeypatch):
+    db = svc.db
+    _eco_accept(db)
+    monkeypatch.setattr(sensors, "ingest_internal", lambda *a, **k: 1 / 0)
+    assert ecowitt.handle(db, ECO, "192.168.1.50", received=T0 + 60) == "ok"
+    with db.session() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM ecowitt_raw").fetchone()[0] == 1
+
+
+def test_ecowitt_cidla_na_strance(svc):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    _eco_accept(svc.db)
+    ecowitt.handle(svc.db, dict(ECO, batt1="1"), "192.168.1.50", received=T0 + 60)
+    page = c.get("/cidla").text
+    assert "Ecowitt teplota 1" in page and "z meteostanice" in page and "slabá baterie" in page
+    assert "Ozvalo se nové čidlo" not in page

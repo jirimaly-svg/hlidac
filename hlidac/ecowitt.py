@@ -124,6 +124,93 @@ def parse(form: dict, received: float | None = None) -> dict:
     return m
 
 
+def _c(form: dict, key: str):
+    """°F -> °C, nebo None."""
+    f = _f(form, key)
+    return None if f is None or not -80 <= f <= 200 else _round((f - 32) * 5 / 9, 1)
+
+
+def _low_flag(form: dict, key: str):
+    """Baterie jako příznak 0 = v pořádku / 1 = slabá (WH31, WH65, WH25, WH26)."""
+    v = _f(form, key)
+    return None if v is None else (1 if v >= 1 else 0)
+
+
+def _low_level(form: dict, key: str):
+    """Baterie jako stupeň 0–5 (WH41, WH55, WH57) nebo 0–6 (WH45, 6 = napájení z USB): 1 a méně = slabá."""
+    v = _f(form, key)
+    return None if v is None else (1 if v <= 1 else 0)
+
+
+def extra_sensors(form: dict) -> list[dict]:
+    """Přídavná čidla brány (GW1100/GW2000 …) pro vrstvu čidel (sensors.py).
+
+    Vrací [{key, name, values, battery_v, battery_min, limits}]. Hodinové řádky ``weather`` z toho
+    nic nebere - to dál dělá jen venkovní stanice přes ``parse()``."""
+    out = []
+
+    def add(key, name, values, battery_v=None, low=None, battery_min=None, limits=None):
+        values = {k: v for k, v in values.items() if v is not None}
+        if low is not None:
+            values["battery_low"] = low
+        if values or battery_v is not None:
+            out.append({"key": "ecowitt-" + key, "name": name, "values": values, "battery_v": battery_v,
+                        "battery_min": battery_min, "limits": limits or {}})
+
+    # venkovní stanice: teplota a vlhkost (kvůli hranicím, např. mráz) a stav baterie
+    outdoor_v = next((v for v in (_f(form, k) for k in ("wh80batt", "wh90batt", "ws90cap_volt")) if v is not None), None)
+    outdoor_low = next((v for v in (_low_flag(form, k) for k in ("wh65batt", "wh26batt", "wh32batt")) if v is not None), None)
+    tf = _f(form, "tempf")
+    add("venku", "Ecowitt venku", {"temp_c": _c(form, "tempf") if tf is not None else None,
+                                    "humidity": _f(form, "humidity")},
+        battery_v=outdoor_v, low=outdoor_low, battery_min=2.4 if _f(form, "wh80batt") is not None else None)
+    add("brana", "Ecowitt brána (uvnitř)", {"temp_c": _c(form, "tempinf"), "humidity": _f(form, "humidityin")})
+    if _f(form, "wh40batt") is not None:
+        add("srazkomer", "Ecowitt srážkoměr", {}, battery_v=_f(form, "wh40batt"), battery_min=1.2)
+    for n in range(1, 9):     # WN31/WH31/WN30: teplota a vlhkost, kanály 1–8
+        add(f"teplota-{n}", f"Ecowitt teplota {n}", {"temp_c": _c(form, f"temp{n}f"), "humidity": _f(form, f"humidity{n}")},
+            low=_low_flag(form, f"batt{n}") if (_f(form, f"temp{n}f") is not None) else None)
+    for n in range(1, 9):     # WN34: teplotní sonda, baterie ve voltech
+        add(f"sonda-{n}", f"Ecowitt sonda {n}", {"temp_c": _c(form, f"tf_ch{n}")},
+            battery_v=_f(form, f"tf_batt{n}") if _f(form, f"tf_ch{n}") is not None else None, battery_min=1.2)
+    for n in range(1, 17):    # WH51/WH52: vlhkost půdy
+        add(f"puda-{n}", f"Ecowitt půda {n}", {"soil_moisture": _f(form, f"soilmoisture{n}")},
+            battery_v=_f(form, f"soilbatt{n}") if _f(form, f"soilmoisture{n}") is not None else None, battery_min=1.2)
+    for n in range(1, 5):     # WH41/WH43: PM2,5
+        pm = _f(form, f"pm25_ch{n}")
+        add(f"pm25-{n}", f"Ecowitt prach {n}", {"pm25": pm}, low=_low_level(form, f"pm25batt{n}") if pm is not None else None)
+    for n in range(1, 5):     # WH55: únik vody - upozornit hned (hranice max 0,5)
+        lk = _f(form, f"leak_ch{n}")
+        add(f"unik-{n}", f"Ecowitt únik vody {n}", {"leak": lk},
+            low=_low_level(form, f"leakbatt{n}") if lk is not None else None, limits={"leak": {"max": 0.5}})
+    if _f(form, "co2") is not None:   # WH45/WH46: CO2, prach, teplota a vlhkost v jednom
+        add("vzduch", "Ecowitt kvalita vzduchu", {"co2": _f(form, "co2"), "pm25": _f(form, "pm25_co2"),
+                                                 "pm10": _f(form, "pm10_co2"), "temp_c": _c(form, "tf_co2"),
+                                                 "humidity": _f(form, "humi_co2")},
+            low=_low_level(form, "co2_batt"))
+    if "lightning_num" in form or "wh57batt" in form:   # WH57: blesky (vzdálenost posledního, počet dnes)
+        add("blesky", "Ecowitt blesky", {"lightning_count": _f(form, "lightning_num"),
+                                         "lightning_km": _f(form, "lightning")},
+            low=_low_level(form, "wh57batt"))
+    for item in out:
+        for k, v in list(item["values"].items()):
+            if k in ("humidity", "soil_moisture") and not 0 <= v <= 100:
+                del item["values"][k]
+    return out
+
+
+def to_sensors(db, form: dict, client_ip: str, received: float) -> None:
+    """Přídavná čidla do vrstvy čidel. Chyba tady nesmí zastavit příjem počasí."""
+    from . import sensors
+    try:
+        for it in extra_sensors(form):
+            sensors.ingest_internal(db, it["key"], it["name"], it["values"], battery_v=it["battery_v"],
+                                    ip=client_ip, received=received, battery_min=it["battery_min"],
+                                    limits=it["limits"])
+    except Exception:
+        log.exception("Přídavná čidla ze stanice Ecowitt se nepodařilo uložit")
+
+
 RAW_COLS = ("ts", "temp_c", "humidity", "pressure_hpa", "wind_kmh", "gust_kmh",
             "rain_rate_mm", "rain_total_mm", "rain_hour_mm")
 
@@ -194,6 +281,7 @@ def handle(db, form: dict, client_ip: str, received: float | None = None, state:
             state.last[passkey] = received
             state.last_write = received
     store_raw(db, parse(form, received), client_ip)
+    to_sensors(db, form, client_ip, received)
     return "ok"
 
 

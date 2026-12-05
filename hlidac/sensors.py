@@ -63,7 +63,15 @@ METRICS = {
     "temp_in_c": ("teplota uvnitř", "°C"), "temp_meat_c": ("teplota masa", "°C"),
     "temp_chamber_c": ("teplota v komoře", "°C"), "pressure_hpa": ("tlak", "hPa"),
     "battery_v": ("baterie", "V"), "rssi": ("signál", "dBm"),
+    "soil_moisture": ("vlhkost půdy", "%"), "pm25": ("PM2,5", "µg/m³"), "pm10": ("PM10", "µg/m³"),
+    "co2": ("CO₂", "ppm"), "leak": ("únik vody", ""), "lightning_km": ("blesk – vzdálenost", "km"),
+    "lightning_count": ("blesky dnes", ""), "battery_low": ("slabá baterie", ""),
 }
+
+ECOWITT_PREFIX = "ecowitt-"    # čidla z meteostanice (ecowitt.py): bez tokenu, přes HTTP je podvrhnout nejde
+ECOWITT_STORE_EVERY = 300      # s - stanice posílá každou minutu; do historie stačí po 5 minutách
+_internal_last: dict[tuple, float] = {}
+_internal_lock = threading.Lock()
 
 
 def enabled(db) -> bool:
@@ -182,6 +190,44 @@ def store(db, sensor_id: int, m: dict, client_ip: str, now: int) -> None:
                      (client_ip, now, json.dumps(m["values"]), m.get("battery_v"), m.get("rssi"), sensor_id))
 
 
+def ingest_internal(db, key: str, name: str, values: dict, battery_v: float | None = None,
+                    ip: str = "", received: float | None = None, silent_min: int = 30,
+                    battery_min: float | None = None, limits: dict | None = None) -> None:
+    """Měření z přijatého zdroje uvnitř Hlídače (meteostanice Ecowitt): čidlo se založí rovnou jako
+    přijaté (stanici už uživatel přijal), bez tokenu - přes HTTP příjem ho tedy nikdo nepodvrhne.
+    Poslední hodnoty se obnoví pokaždé, do historie jde nejvýš jednou za ECOWITT_STORE_EVERY."""
+    received = received or time.time()
+    now = int(received)
+    values = {k: round(v, 4) for k, v in values.items() if METRIC_RE.match(k) and _num(v) is not None}
+    if not values and battery_v is None:
+        return
+    with db.session() as conn:
+        row = conn.execute("SELECT id, status FROM sensors WHERE key=?", (key,)).fetchone()
+        if row is None:
+            cur = conn.execute(
+                "INSERT INTO sensors(key, name, token_hash, status, ip, first_seen, last_seen, silent_min, "
+                "battery_min, limits) VALUES(?, ?, '', 'ok', ?, ?, ?, ?, ?, ?)",
+                (key, name, ip, now, now, silent_min, battery_min, json.dumps(limits or {})))
+            sid = cur.lastrowid
+        elif row["status"] != "ok":
+            return
+        else:
+            sid = row["id"]
+    with _internal_lock:
+        lk = (db.path, key)
+        last = _internal_last.get(lk, 0)
+        due = received - last >= ECOWITT_STORE_EVERY or received < last   # čas couvl (test, přenos DB)
+        if due:
+            _internal_last[lk] = received
+    m = {"ts": now, "values": values, "battery_v": battery_v, "rssi": None}
+    if due:
+        store(db, sid, m, ip, now)
+    else:
+        with db.session() as conn:
+            conn.execute("UPDATE sensors SET ip=?, last_seen=?, last_values=?, battery_v=COALESCE(?, battery_v) "
+                         "WHERE id=?", (ip, now, json.dumps(values), battery_v, sid))
+
+
 # ------------------------------------------------------------------ správa z GUI
 def approve(db, sensor_id: int, name: str = "") -> bool:
     with db.session() as conn:
@@ -297,6 +343,7 @@ def check(db, now: float | None = None) -> int:
     from .store import add_alert
     now = int(now or time.time())
     made = 0
+    eco_on = ecowitt.enabled(db)
     with db.session() as conn:
         rows = [dict(r) for r in conn.execute("SELECT * FROM sensors WHERE status='ok'")]
         for s in rows:
@@ -314,20 +361,26 @@ def check(db, now: float | None = None) -> int:
                 new[key] = now
                 made += 1
 
-            # čidlo nehlásí (hlídá se i při údržbě: výpadek baterie nebo spoje je potřeba vědět)
-            if s["silent_min"] and now - s["last_seen"] > s["silent_min"] * 60:
+            # čidlo nehlásí (hlídá se i při údržbě: výpadek baterie nebo spoje je potřeba vědět);
+            # čidla meteostanice ne, když je příjem ze stanice vypnutý (to uživatel ví)
+            watch_silent = s["silent_min"] and not (s["key"].startswith(ECOWITT_PREFIX) and not eco_on)
+            if watch_silent and now - s["last_seen"] > s["silent_min"] * 60:
                 fire("silent", "sensor_silent", f"Čidlo {name} nehlásí",
                      {"naposledy": time.strftime("%d.%m. %H:%M", time.localtime(s["last_seen"]))}, REPEAT_H * 4)
-            elif "silent" in st:
+            elif "silent" in st and now - s["last_seen"] <= (s["silent_min"] or 10 ** 9) * 60:
                 new.pop("silent")
                 add_alert(conn, "sensor_back", "info", f"Čidlo {name} zase posílá data", ts=now)
                 made += 1
-            # baterie (s hysterezí)
+            # baterie (s hysterezí); čidla, která hlásí jen „slabá ano/ne“, posílají battery_low
             b, bmin = s["battery_v"], s["battery_min"]
+            low_flag = _js(s["last_values"], {}).get("battery_low")
             if b is not None and bmin is not None and b < bmin:
                 fire("battery", "sensor_battery", f"Slabá baterie čidla {name}",
                      {"napětí": f"{b:.2f} V", "hranice": f"{bmin:.2f} V"}, BATTERY_REPEAT_H)
-            elif "battery" in st and (b is None or bmin is None or b >= bmin + BATTERY_HYST):
+            elif low_flag == 1:
+                fire("battery", "sensor_battery", f"Slabá baterie čidla {name}", {"stav": "čidlo hlásí slabou baterii"},
+                     BATTERY_REPEAT_H)
+            elif "battery" in st and low_flag != 1 and (b is None or bmin is None or b >= bmin + BATTERY_HYST):
                 new.pop("battery")
             # hodnoty: rozsah a náhlá změna (při údržbě ne)
             muted = s["muted_until"] > now
@@ -459,13 +512,13 @@ class Hub:
                 self._server, self._thread, self._port = srv, t, p
                 self.db.set_setting("sensors_error", "")
                 log.info("Příjem z čidel poslouchá na %s:%d", self.host, p)
-            if want and self._checker is None:
+            if (want or ecowitt.enabled(self.db)) and self._checker is None:
                 self._checker = threading.Thread(target=self._check_loop, name="cidla-kontrola", daemon=True)
                 self._checker.start()
 
     def _check_loop(self) -> None:
         while not self._stop.wait(CHECK_EVERY):
-            if not enabled(self.db):
+            if not enabled(self.db) and not ecowitt.enabled(self.db):
                 continue
             try:
                 check(self.db)

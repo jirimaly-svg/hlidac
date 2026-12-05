@@ -26,10 +26,12 @@
   <p><span class="status-dot {{ 'status-ok' if r.fresh else 'status-bad' }}"></span>
     {% if r.fresh %}Posílá data{% else %}Nehlásí{% endif %} · poslední {{ r.last_seen|ago }}{% if r.ip %} · {{ r.ip }}{% endif %}
     {% if r.battery_v is not none %} · baterie {{ r.battery_v|num(2) }} V{% endif %}
+    {% if r['values'].get('battery_low') == 1 %} · <strong>slabá baterie</strong>{% elif r['values'].get('battery_low') == 0 %} · baterie v pořádku{% endif %}
+    {% if r.key.startswith('ecowitt-') %} · z meteostanice{% endif %}
     {% if r.rssi is not none %} · signál {{ r.rssi|num(0) }} dBm{% endif %}
     {% if r.muted %} · <strong>údržba do {{ r.muted_until|ts }}</strong>{% endif %}</p>
   <div class="grid g4" style="margin-bottom:12px">
-    {% for k, v in r['values'].items() %}
+    {% for k, v in r['values'].items() if k != 'battery_low' %}
     <div class="panel stat"><div class="v">{{ v|num(2) }}<span class="unit"> {{ r.labels[k][1] }}</span></div><div class="l">{{ r.labels[k][0] }}</div></div>
     {% endfor %}
   </div>
@@ -65,6 +67,10 @@
   </details>
 </div>
 {% endfor %}
+
+<p class="small muted" style="margin-top:16px">Přídavná čidla meteostanice Ecowitt (teplota a vlhkost v místnostech, sondy,
+  půda, únik vody, prach, blesky) se tu objeví sama, jakmile je stanice na stránce <a href="/pocasi#stanice">Počasí</a> přijatá –
+  i když je příjem z vlastních čidel níže vypnutý.</p>
 
 <div class="panel" style="margin-top:16px" id="prijem">
   <h2>Příjem dat z čidel</h2>

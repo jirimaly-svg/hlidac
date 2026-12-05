@@ -1194,6 +1194,8 @@ def create_app(svc) -> FastAPI:
             db.set_setting("ecowitt_port", str(p))
             db.set_setting("ecowitt_enabled", "1" if enabled else "0")
             msg = f"Příjem ze stanice zapnut na portu {p}." if enabled else "Příjem ze stanice vypnut."
+        if getattr(svc, "sensors", None):
+            svc.sensors.apply()           # kontrola upozornění pro přídavná čidla stanice
         if getattr(svc, "ecowitt", None):
             svc.ecowitt.apply()
             err = db.get_setting("ecowitt_error") or ""
