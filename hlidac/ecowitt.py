@@ -386,11 +386,12 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"
     request_queue_size = 16
+    handler_class = _Handler       # příjem čidel (sensors.py) používá stejný server s vlastním handlerem
 
     def __init__(self, addr, receiver):
         self.receiver = receiver
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        super().__init__(addr, _Handler)
+        super().__init__(addr, self.handler_class)
 
     def verify_request(self, request, client_address):
         return is_lan(client_address[0])
@@ -412,7 +413,7 @@ class _Server(ThreadingHTTPServer):
             self._slots.release()
 
     def handle_error(self, request, client_address):
-        log.debug("Příjem Ecowitt: chyba spojení z %s", client_address, exc_info=True)
+        log.debug("Příjem dat: chyba spojení z %s", client_address, exc_info=True)
 
 
 class Receiver:

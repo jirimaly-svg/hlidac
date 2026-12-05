@@ -46,7 +46,7 @@ class Services:
         self.db = Database(self.cfg.db_path)
         self.recorder = Recorder(self.db, self.cfg, self.categorizer)
         self.dns = DNSSensor(self.cfg, self.recorder)
-        self.discovery = self.lte = self.health = self.notifier = self.ecowitt = None
+        self.discovery = self.lte = self.health = self.notifier = self.ecowitt = self.sensors = None
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
         self._prev_excepthook = None
@@ -99,6 +99,8 @@ class Services:
         from .ecowitt import Receiver
         # zkušební verze: příjem jen z tohoto počítače, jinak z místní sítě (kontroluje i handler)
         self.ecowitt = Receiver(self.db, host="127.0.0.1" if self.cfg.trial else "0.0.0.0")
+        from .sensors import Hub
+        self.sensors = Hub(self.db, host="127.0.0.1" if self.cfg.trial else "0.0.0.0")
 
     def _thread_crashed(self, args) -> None:
         """Poslední záchrana: vlákno spadlo na nezachycené výjimce. Dřív to šlo jen na stderr
@@ -146,6 +148,10 @@ class Services:
             self.ecowitt.apply()
         except Exception:
             log.exception("Příjem ze stanice Ecowitt se nespustil")
+        try:
+            self.sensors.apply()
+        except Exception:
+            log.exception("Příjem z čidel se nespustil")
         threading.Thread(target=self._maintenance, name="maintenance", daemon=True).start()
 
     def stop(self) -> None:
@@ -157,7 +163,7 @@ class Services:
         if self.health:
             self.health.stop(clean=True)
         self.dns.stop()
-        for s in (self.ecowitt, self.discovery, self.lte, self.notifier):
+        for s in (self.ecowitt, self.sensors, self.discovery, self.lte, self.notifier):
             if s:
                 s.stop()
         self.recorder.stop()
@@ -201,6 +207,11 @@ class Services:
                     forecast.learn(self.db)
                 except Exception:
                     log.exception("Souhrny ze stanice nebo učení předpovědi selhaly")
+                try:
+                    from . import sensors
+                    sensors.clean(self.db)
+                except Exception:
+                    log.exception("Úklid dat z čidel selhal")
 
     def backup_if_due(self, force: bool = False):
         """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""

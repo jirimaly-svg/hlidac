@@ -804,7 +804,7 @@ def create_app(svc) -> FastAPI:
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
                         health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
                         activity: str = Form(""), daily: str = Form(""), daily_hour: int = Form(20),
-                        info_digest: str = Form(""),
+                        info_digest: str = Form(""), sensors: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
@@ -848,6 +848,7 @@ def create_app(svc) -> FastAPI:
             "notify_daily": "1" if daily else "0",
             "notify_daily_hour": str(max(0, min(daily_hour, 23))),
             "notify_info_digest": "1" if info_digest else "0",
+            "notify_sensors": "1" if sensors else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
@@ -1199,6 +1200,60 @@ def create_app(svc) -> FastAPI:
             if err and action == "save" and enabled:
                 msg = err
         return RedirectResponse("/pocasi?msg=" + quote(msg) + "#stanice", status_code=303)
+
+    # ------------------------------------------------------------ vlastní čidla (fáze 5a)
+    @app.get("/cidla", response_class=HTMLResponse)
+    def sensors_page(request: Request, msg: str | None = None):
+        from .. import netutil, sensors
+        st = sensors.status(db)
+        st["running"] = bool(getattr(svc, "sensors", None) and svc.sensors.running)
+        rows = sensors.listing(db)
+        charts = {}
+        with db.session() as conn:
+            for r in rows:
+                if r["status"] == "ok":
+                    charts[r["id"]] = {m: sensors.history(conn, r["id"], m, 24 * 7)
+                                       for m in r["values"]}
+        my_ip = netutil.local_ip()
+        my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
+        return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts,
+                      my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
+
+    @app.post("/cidla")
+    def sensors_action(action: str = Form("save"), enabled: str = Form(""), port: str = Form(""),
+                       sensor_id: int = Form(0), name: str = Form(""), limits: str = Form(""),
+                       silent_min: int = Form(120), battery_min: str = Form(""), hours: float = Form(0)):
+        from .. import ecowitt, sensors
+        if action == "approve":
+            msg = "Čidlo přijato – data se ukládají od dalšího odeslání." if sensors.approve(db, sensor_id, name) \
+                else "Čidlo už nečeká na přijetí."
+        elif action == "forget":
+            sensors.forget(db, sensor_id)
+            msg = "Čidlo i jeho data odebrány."
+        elif action == "mute":
+            sensors.mute(db, sensor_id, hours)
+            msg = f"Upozornění na hodnoty ztlumena na {hours:g} h." if hours else "Ztlumení zrušeno."
+        elif action == "update":
+            sensors.update(db, sensor_id, name, limits, silent_min, battery_min)
+            msg = "Nastavení čidla uloženo."
+        else:
+            try:
+                p = int(port or sensors.DEFAULT_PORT)
+            except ValueError:
+                p = 0
+            if not 1024 <= p <= 65535 or p in (svc.cfg.web_port, svc.cfg.dns_port) or \
+                    (p == ecowitt.port(db) and ecowitt.enabled(db)):
+                return RedirectResponse("/cidla?msg=" + quote("Port musí být 1024–65535 a jiný než port webu, DNS "
+                                                              "a meteostanice."), status_code=303)
+            db.set_setting("sensors_port", str(p))
+            db.set_setting("sensors_enabled", "1" if enabled else "0")
+            msg = f"Příjem z čidel zapnut na portu {p}." if enabled else "Příjem z čidel vypnut."
+            if getattr(svc, "sensors", None):
+                svc.sensors.apply()
+                err = db.get_setting("sensors_error") or ""
+                if err and enabled:
+                    msg = err
+        return RedirectResponse("/cidla?msg=" + quote(msg), status_code=303)
 
     @app.post("/pocasi/vysilac")
     def weather_tower(coords: str = Form(""), name: str = Form(""), action: str = Form("save")):

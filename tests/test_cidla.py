@@ -1,0 +1,293 @@
+"""Vlastní čidla (sensors.py, fáze 5a): příjem, schvalování, upozornění, stránka Čidla."""
+import json
+import socket
+import sqlite3
+import urllib.error
+import urllib.request
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hlidac import notify, sensors
+from hlidac.__main__ import Services
+from hlidac.db import SCHEMA_VERSION, Database
+from hlidac.web import app as webapp
+
+T0 = 1_780_000_000
+TOKEN = "tajny-token-ulu-1234"
+IP = "192.168.1.60"
+
+
+def msg(values=None, sensor="ul-1", token=TOKEN, **kw):
+    d = {"sensor": sensor, "token": token, "values": values if values is not None else {"weight_kg": 40.0}}
+    d.update(kw)
+    return d
+
+
+@pytest.fixture
+def svc(tmp_path):
+    return Services(str(tmp_path))
+
+
+def accept(db, sensor="ul-1", token=TOKEN, t=T0):
+    assert sensors.handle(db, msg(sensor=sensor, token=token), IP, received=t) == "pending"
+    with db.session() as conn:
+        sid = conn.execute("SELECT id FROM sensors WHERE key=?", (sensor,)).fetchone()[0]
+    assert sensors.approve(db, sid, "Úl 1")
+    return sid
+
+
+def readings(db, sid):
+    with db.session() as conn:
+        return conn.execute("SELECT COUNT(*) FROM sensor_readings WHERE sensor_id=?", (sid,)).fetchone()[0]
+
+
+def alerts(db, type_=None):
+    with db.session() as conn:
+        q = "SELECT type, title FROM alerts" + (" WHERE type=?" if type_ else "") + " ORDER BY id"
+        return [dict(r) for r in conn.execute(q, (type_,) if type_ else ())]
+
+
+# ------------------------------------------------------------------ příjem a schválení
+def test_nezname_cidlo_se_neuklada_dokud_neni_prijato(svc):
+    db = svc.db
+    assert sensors.handle(db, msg(), IP, received=T0) == "pending"
+    with db.session() as conn:
+        row = conn.execute("SELECT * FROM sensors").fetchone()
+        assert row["status"] == "pending" and row["token_hash"] == sensors.token_hash(TOKEN)
+        assert TOKEN not in json.dumps(dict(row))                  # token sám se neukládá
+        assert conn.execute("SELECT COUNT(*) FROM sensor_readings").fetchone()[0] == 0
+    sid = row["id"]
+    assert sensors.approve(db, sid, "Úl 1")
+    assert sensors.handle(db, msg({"weight_kg": 41.5, "temp_c": 8.0}, battery_v=3.3, rssi=-97), IP,
+                          received=T0 + 60) == "ok"
+    assert readings(db, sid) == 4                                   # 2 veličiny + baterie + signál
+    r = sensors.listing(db, now=T0 + 60)[0]
+    assert r["values"] == {"weight_kg": 41.5, "temp_c": 8.0} and r["battery_v"] == 3.3
+    assert "token_hash" not in r
+
+
+def test_cizi_token_se_ignoruje(svc):
+    sid = accept(svc.db)
+    assert sensors.handle(svc.db, msg(token="jiny-token-utocnika-99"), IP, received=T0 + 60) == "ignored"
+    assert readings(svc.db, sid) == 0
+    # čekající čidlo taky nepřepíše nikdo s jiným tokenem
+    sensors.handle(svc.db, msg(sensor="ul-2"), IP, received=T0)
+    assert sensors.handle(svc.db, msg(sensor="ul-2", token="jiny-token-utocnika-99"), IP, received=T0 + 120) == "ignored"
+
+
+@pytest.mark.parametrize("bad", [
+    None, [], {"sensor": "ul-1"}, msg(sensor="Úl 1"), msg(token="kratky"), msg(values={}),
+    msg(values={"x": "abc"}), msg(values={"weight_kg": float("nan")}), msg(values={"BAD-name": 1}),
+    msg(values={f"m{i}": i for i in range(20)}), msg(values={"weight_kg": True}),
+])
+def test_spatna_data_se_odmitnou(svc, bad):
+    assert sensors.handle(svc.db, bad, IP, received=T0) == "bad"
+
+
+def test_cas_ze_zarizeni_jen_kdyz_sedi(svc):
+    assert sensors.parse(msg(ts=T0 - 60), T0)["ts"] == T0 - 60
+    assert sensors.parse(msg(ts=T0 - 86400), T0)["ts"] == T0
+    assert sensors.parse(msg(battery_v=99, rssi=-999), T0)["battery_v"] is None
+
+
+def test_frekvence_a_strop_cekajicich(svc):
+    st = sensors.State()
+    sid = accept(svc.db)
+    assert sensors.handle(svc.db, msg(), IP, received=T0 + 100, state=st) == "ok"
+    assert sensors.handle(svc.db, msg(), IP, received=T0 + 105, state=st) == "rate"
+    assert readings(svc.db, sid) == 1
+    for i in range(sensors.MAX_PENDING):
+        assert sensors.handle(svc.db, msg(sensor=f"x{i}"), IP, received=T0) == "pending"
+    assert sensors.handle(svc.db, msg(sensor="dalsi"), IP, received=T0) == "full"
+
+
+def test_odebrani_a_uklid(svc):
+    sid = accept(svc.db)
+    sensors.handle(svc.db, msg(), IP, received=T0 + 60)
+    sensors.forget(svc.db, sid)
+    assert sensors.listing(svc.db) == [] and readings(svc.db, sid) == 0
+    sensors.handle(svc.db, msg(sensor="stare"), IP, received=T0)
+    sensors.clean(svc.db, now=T0 + 8 * 86400)                      # nepřijaté čekající zmizí
+    assert sensors.listing(svc.db) == []
+
+
+# ------------------------------------------------------------------ upozornění
+def test_nehlasi_a_zase_hlasi(svc):
+    db = svc.db
+    sid = accept(db)
+    sensors.handle(db, msg(), IP, received=T0 + 60)
+    assert sensors.check(db, now=T0 + 3600) == 0
+    assert sensors.check(db, now=T0 + 3 * 3600) == 1
+    assert sensors.check(db, now=T0 + 4 * 3600) == 0               # neopakovat hned
+    assert alerts(db, "sensor_silent")[0]["title"] == "Čidlo Úl 1 nehlásí"
+    sensors.handle(db, msg(), IP, received=T0 + 5 * 3600)
+    sensors.check(db, now=T0 + 5 * 3600)
+    assert len(alerts(db, "sensor_back")) == 1
+    assert readings(db, sid) == 2
+
+
+def test_baterie_s_hysterezi(svc):
+    db = svc.db
+    sid = accept(db)
+    sensors.update(db, sid, "Úl 1", "", 0, "3.2")
+    sensors.handle(db, msg(battery_v=3.1), IP, received=T0 + 60)
+    assert sensors.check(db, now=T0 + 60) == 1
+    sensors.handle(db, msg(battery_v=3.25), IP, received=T0 + 3600)   # nad hranicí, ale pod hysterezí
+    sensors.check(db, now=T0 + 3600)
+    sensors.handle(db, msg(battery_v=3.15), IP, received=T0 + 7200)
+    assert sensors.check(db, now=T0 + 7200) == 0                    # pořád stejný problém, neopakovat
+    sensors.handle(db, msg(battery_v=3.4), IP, received=T0 + 3 * 3600)
+    sensors.check(db, now=T0 + 3 * 3600)
+    sensors.handle(db, msg(battery_v=3.1), IP, received=T0 + 4 * 3600)
+    assert sensors.check(db, now=T0 + 4 * 3600) == 1                # nabito a znovu vybito = nové
+
+
+def test_rozsah_s_hysterezi_a_opakovanim(svc):
+    db = svc.db
+    sid = accept(db)
+    sensors.update(db, sid, "Udírna", "temp_chamber_c 60 110", 0, "")
+    sensors.handle(db, msg({"temp_chamber_c": 55}), IP, received=T0 + 60)
+    assert sensors.check(db, now=T0 + 60) == 1
+    assert "pod hranicí" in alerts(db, "sensor_range")[0]["title"]
+    sensors.handle(db, msg({"temp_chamber_c": 60.5}), IP, received=T0 + 600)   # v hysterezi
+    sensors.check(db, now=T0 + 600)
+    sensors.handle(db, msg({"temp_chamber_c": 58}), IP, received=T0 + 1200)
+    assert sensors.check(db, now=T0 + 1200) == 0
+    assert sensors.check(db, now=T0 + 7 * 3600) == 1                # trvá = připomenout po REPEAT_H
+
+
+def test_nahla_zmena_roj_a_udrzba(svc):
+    db = svc.db
+    sid = accept(db)
+    sensors.update(db, sid, "Úl 1", "weight_kg - - 1.5", 0, "")
+    sensors.handle(db, msg({"weight_kg": 42.0}), IP, received=T0 + 60)
+    sensors.handle(db, msg({"weight_kg": 39.0}), IP, received=T0 + 1860)      # roj: -3 kg za 30 min
+    assert sensors.check(db, now=T0 + 1900) == 1
+    assert "-3" in alerts(db, "sensor_step")[0]["title"]
+    assert sensors.check(db, now=T0 + 2200) == 0                    # stejný skok jen jednou
+    # vytáčení medu při údržbě: bez upozornění
+    sensors.mute(db, sid, 3, now=T0 + 3600)
+    sensors.handle(db, msg({"weight_kg": 30.0}), IP, received=T0 + 4000)
+    assert sensors.check(db, now=T0 + 4100) == 0
+    # po skončení údržby se skok z doby údržby dodatečně nehlásí
+    sensors.handle(db, msg({"weight_kg": 30.2}), IP, received=T0 + 3 * 3600 + 3700)
+    assert sensors.check(db, now=T0 + 3 * 3600 + 3800) == 0
+
+
+def test_limity_z_textu():
+    lim = sensors.parse_limits("weight_kg 10 - 1,5\ntemp_c - 30\nspatne!! 1 2\nx")
+    assert lim == {"weight_kg": {"min": 10.0, "step": 1.5}, "temp_c": {"max": 30.0}}
+    assert sensors.parse_limits(sensors.limits_text(lim)) == lim
+
+
+def test_notify_posila_cidla_a_strucny_rezim_bez_jmen(svc):
+    st = notify.load_settings(svc.db)
+    assert st.sensors
+    a = {"type": "sensor_step", "severity": "warn", "title": "Úl za stodolou: váha se náhle změnila o -3 kg",
+         "ts": T0, "detail": json.dumps({"před": "42 kg"})}
+    assert notify.wanted(a, st)
+    st.detail = "short"
+    title, body = notify.format_alert(a, st)
+    assert "stodolou" not in title + body and "náhlá změna" in body
+    st.sensors = False
+    assert not notify.wanted(a, st)
+
+
+# ------------------------------------------------------------------ HTTP a databáze
+def _free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def _post(url, data: bytes):
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    return urllib.request.urlopen(req, timeout=5)
+
+
+def test_skutecny_http_prijem(svc):
+    p = _free_port()
+    svc.db.set_setting("sensors_enabled", "1")
+    svc.db.set_setting("sensors_port", str(p))
+    hub = sensors.Hub(svc.db, host="127.0.0.1")
+    hub.apply()
+    try:
+        assert hub.running
+        with _post(f"http://127.0.0.1:{p}/cidla", json.dumps(msg()).encode()) as r:
+            assert r.status == 200 and r.read() == b"pending"
+        for path, body, code in (("/jinde", b"{}", 404), ("/cidla", b"neni json", 400),
+                                 ("/cidla", b"x" * (sensors.MAX_BODY + 1), 413)):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                _post(f"http://127.0.0.1:{p}{path}", body)
+            assert e.value.code == code
+        svc.db.set_setting("sensors_enabled", "0")
+        hub.apply()
+        assert not hub.running
+    finally:
+        hub.stop()
+
+
+def test_mimo_lan_a_cgnat_se_odmita():
+    assert not sensors.is_lan("100.101.102.103")         # Tailscale / CGNAT
+    assert not sensors.is_lan("8.8.8.8")
+    assert sensors.is_lan("192.168.1.60")
+
+
+def test_obsazeny_port_hlasi_chybu_a_nespadne(svc):
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(1)
+    try:
+        svc.db.set_setting("sensors_enabled", "1")
+        svc.db.set_setting("sensors_port", str(s.getsockname()[1]))
+        hub = sensors.Hub(svc.db, host="127.0.0.1")
+        hub.apply()
+        assert not hub.running and "nejde otevřít" in svc.db.get_setting("sensors_error")
+        hub.stop()
+    finally:
+        s.close()
+
+
+def test_migrace_prida_tabulky_a_nezmeni_pocasi(tmp_path):
+    path = tmp_path / "stara.db"
+    Database(path).init()
+    c = sqlite3.connect(path)
+    c.execute("DROP TABLE sensor_readings")
+    c.execute("DROP TABLE sensors")
+    c.execute("INSERT INTO weather(ts, source, temp_c) VALUES(1, 'ecowitt', 5.0)")
+    c.execute("PRAGMA user_version=7")
+    c.commit()
+    c.close()
+    Database(path).init()
+    c = sqlite3.connect(path)
+    names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"sensors", "sensor_readings", "weather", "ecowitt_raw"} <= names
+    assert c.execute("SELECT temp_c FROM weather").fetchone()[0] == 5.0
+    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 8
+
+
+# ------------------------------------------------------------------ stránka
+def test_stranka_cidla(svc):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    page = c.get("/cidla").text
+    assert "Příjem dat z čidel" in page and "/cidla" in c.get("/").text
+    sensors.handle(svc.db, msg({"weight_kg": 40.0}), IP, received=T0)
+    page = c.get("/cidla").text
+    assert "Ozvalo se nové čidlo" in page and TOKEN not in page
+    sid = sensors.listing(svc.db)[0]["id"]
+    r = c.post("/cidla", data={"action": "approve", "sensor_id": sid, "name": "Úl 1"})
+    assert "Čidlo přijato" in r.text
+    sensors.handle(svc.db, msg({"weight_kg": 41.0}), IP, received=T0 + 60)
+    r = c.post("/cidla", data={"action": "update", "sensor_id": sid, "name": "Úl 1",
+                                "limits": "weight_kg - - 1.5", "silent_min": "90", "battery_min": "3,2"})
+    page = r.text
+    assert "Nastavení čidla uloženo" in page and "sensor-chart-" in page and "weight_kg - - 1.5" in page
+    r = c.post("/cidla", data={"action": "mute", "sensor_id": sid, "hours": "3"})
+    assert "ztlumena na 3 h" in r.text and "údržba do" in r.text
+    r = c.post("/cidla", data={"action": "save", "port": "8080"})
+    assert "Port musí být" in r.text
+    assert "vlastní čidla" in c.get("/settings").text

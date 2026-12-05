@@ -43,6 +43,7 @@
     {{ side('/connection#sms', 'SMS z routeru', False) }}
     {{ side('/pocasi', 'Počasí', path.startswith('/pocasi')) }}
     {{ side('/pocasi#mapa', 'Mapa srážek', False) }}
+    {{ side('/cidla', 'Čidla', path.startswith('/cidla')) }}
     <div class="side-head">Historie</div>
     {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
     {{ side('/souhrny', 'Týdenní souhrny', path.startswith('/souhrny')) }}

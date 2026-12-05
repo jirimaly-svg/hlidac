@@ -45,6 +45,7 @@ DEFAULTS = {
     "notify_info_digest": "0",         # méně důležitá (info) jen v denním souhrnu, ne jednotlivě
     "notify_upload": "1",              # neobvykle mnoho odeslaných dat (neznámé zařízení chodí vždy)
     "notify_activity": "1",            # neobvyklá aktivita v noci, zařízení přestalo komunikovat
+    "notify_sensors": "1",             # vlastní čidla: nehlásí, baterie, hodnota mimo rozsah, náhlá změna
 }
 MAX_PER_HOUR = 20
 BATCH_SUMMARY = 5                       # víc upozornění najednou -> jedna souhrnná zpráva
@@ -73,6 +74,7 @@ class NotifySettings:
     daily: bool = False
     daily_hour: int = 20
     info_digest: bool = False       # info upozornění jen v denním souhrnu (platí, jen když je souhrn zapnutý)
+    sensors: bool = True
 
     @property
     def ready(self) -> bool:
@@ -107,6 +109,7 @@ def load_settings(db: Database) -> NotifySettings:
         daily=g("notify_daily") == "1",
         daily_hour=min(23, num("notify_daily_hour")),
         info_digest=g("notify_info_digest") == "1",
+        sensors=g("notify_sensors") == "1",
     )
 
 
@@ -143,8 +146,12 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.upload or alert["severity"] == "high"
     if t in ("night_activity", "device_silent"):
         return st.activity
+    if t in SENSOR_TYPES:
+        return st.sensors
     return alert["severity"] == "high"
 
+
+SENSOR_TYPES = ("sensor_silent", "sensor_back", "sensor_battery", "sensor_range", "sensor_step")
 
 SHORT_TITLES = {
     "new_device": "Nové zařízení v síti",
@@ -160,6 +167,11 @@ SHORT_TITLES = {
     "upload": "Neobvyklé odesílání dat",
     "night_activity": "Aktivita v noci",
     "device_silent": "Zařízení přestalo komunikovat",
+    "sensor_silent": "Čidlo nehlásí",
+    "sensor_back": "Čidlo zase hlásí",
+    "sensor_battery": "Slabá baterie čidla",
+    "sensor_range": "Čidlo: hodnota mimo rozsah",
+    "sensor_step": "Čidlo: náhlá změna",
 }
 
 
@@ -193,7 +205,7 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += "\nNejvíc: " + ", ".join(f"{t['domain']} ({t['queries']})" for t in d["top"][:3])
     if a["type"] == "upload":
         body += upload_context_text(d)
-    if a["type"] in ("health", "router_firmware", "weather_warning"):
+    if a["type"] in ("health", "router_firmware", "weather_warning") + SENSOR_TYPES:
         body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
 
