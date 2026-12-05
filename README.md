@@ -296,6 +296,11 @@ ukáže s tlačítkem **Přijmout** – dokud ji nepřijmeš, nic se neukládá.
 
 Na Linuxu se zapnutým ufw povol port: `sudo ufw allow from 192.168.1.0/24 to any port 8091 proto tcp`.
 
+Přídavná čidla brány (teplota a vlhkost v místnostech WN31, sondy WN34, půda WH51, únik vody WH55, prach WH41/43,
+CO₂ WH45, blesky WH57) a stav baterií se po přijetí stanice sama objeví na stránce **Čidla** – s grafem a
+upozorněními (slabá baterie, čidlo nehlásí, únik vody hned, další hranice si nastavíš). Do historie se ukládají
+po 5 minutách, poslední hodnota je vždy čerstvá.
+
 Data ze stanice mají při vyhodnocení LTE přednost před Open-Meteo (srážky a vítr přímo u domu), z tlaku
 Hlídač ukazuje trend za 3 hodiny (rychlý pokles = blíží se zhoršení) a po 2 týdnech z nich počítá opravu předpovědi.
 

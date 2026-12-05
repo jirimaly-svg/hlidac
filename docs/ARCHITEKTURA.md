@@ -85,7 +85,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      po N hodinách: mimo rozsah, náhlá změna, nehlásí (zvlášť přijímač a vysílač), slabá baterie; nové typy
      v `notify.wanted()`, `SHORT_TITLES`, `DEFAULTS` a v nastavení. Retence: měření čidel trvale, souhrny
      v `_maintenance`. Funguje na Linuxu i Windows.
-   - **5e – Ecowitt GW2000:** venkovní stanice jde přes stávající `ecowitt.py`; navíc přídavná čidla
+   - **5e – Ecowitt GW2000 (hotovo: `ecowitt.extra_sensors` → `sensors.ingest_internal`):** venkovní stanice jde přes stávající `ecowitt.py`; navíc přídavná čidla
      (WN31 `temp1f`/`humidity1`, WN34 `tf_ch1`, půda `soilmoisture1`) a baterie do vrstvy 5a. Limity brány:
      venkovní stanice, srážkoměr a čidlo blesků po 1 kusu; 8× WN30/WN31, 8× WN34, 16 půdních čidel.
    - **5c – udírna Borniak UWD-NW-70 WiFi (aplikace Borcook):** průzkum bez kódu – režim A ukáže domény

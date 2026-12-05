@@ -449,7 +449,7 @@ function drawSensor(canvasId, series, labels) {
   if (!el) return;
   const colors = ["#1c7ed6", "#e8590c", "#2b8a3e", "#862e9c", "#868e96", "#c92a2a"];
   const fmt = (ts) => { const d = new Date(ts * 1000); return `${d.getDate()}.${d.getMonth() + 1}. ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
-  const keys = Object.keys(series).filter((k) => k !== "rssi" && series[k].length);
+  const keys = Object.keys(series).filter((k) => k !== "rssi" && k !== "battery_low" && series[k].length);
   const all = [...new Set(keys.flatMap((k) => series[k].map((p) => p[0])))].sort((a, b) => a - b);
   const datasets = keys.map((k, i) => {
     const m = new Map(series[k]);
