@@ -109,6 +109,32 @@ jobs:
               print(d)
           PY
 
+      - name: Rozbitá verze, která projde zkouškou, ale jako služba nestartuje (návrat po přepnutí)
+        run: |
+          set -x
+          BEFORE=$(readlink -f /opt/hlidac/venv)
+          source "$RUNNER_TEMP/lan_ip.env"
+          rm -rf "$RUNNER_TEMP/rozbita2"
+          mkdir "$RUNNER_TEMP/rozbita2"
+          cp -a pyproject.toml README.md hlidac scripts "$RUNNER_TEMP/rozbita2/"
+          # chyba jen pod systemd (INVOCATION_ID): kontrola konfigurace ani zkušební spuštění ji nevidí
+          printf '\nimport os as _o\nif _o.environ.get("INVOCATION_ID"):\n    raise SystemExit("CI: umyslne rozbita verze")\n' >> "$RUNNER_TEMP/rozbita2/hlidac/__init__.py"
+          set +e
+          sudo bash "$RUNNER_TEMP/rozbita2/scripts/linux/install.sh"
+          rc=$?
+          set -e
+          echo "install.sh skončil s kódem $rc (očekáváno 3 = vráceno na předchozí)"
+          [ "$rc" -eq 3 ]
+          AFTER=$(readlink -f /opt/hlidac/venv)
+          echo "před: $BEFORE"; echo "po:   $AFTER"
+          [ "$BEFORE" = "$AFTER" ]
+          sleep 3
+          systemctl is-active hlidac
+          dig +time=5 +tries=1 @"$LAN_IP" -p 53 github.com A | grep "status: "
+          curl -fsS -o /dev/null http://127.0.0.1:8080/login
+          getent hosts github.com
+          sudo test ! -e /var/lib/hlidac-update/ceka
+
       - name: Odinstalace (uninstall.sh)
         run: |
           set -x
