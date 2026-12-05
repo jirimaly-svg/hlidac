@@ -307,6 +307,24 @@ Panel **Hlubší rozbor** (za poslední rok, počítá se v hodinové údržbě)
 
 Každá část ukazuje „zatím málo dat“, dokud nemá aspoň 30 měření ve 3 dnech; sezóna potřebuje data z obou období.
 
+## Vlastní čidla
+
+Stránka **Čidla** přijímá měření z vlastních zařízení v domácí síti (včelí váha, udírna, teploměr …).
+Zapni příjem (výchozí port 8092). Zařízení posílá HTTP POST s JSON na `http://<adresa Hlídače>:8092/cidla`:
+
+```json
+{"sensor": "ul-1", "token": "náhodný-řetězec-aspoň-16-znaků",
+ "values": {"weight_kg": 41.25, "temp_c": 8.5}, "battery_v": 3.28, "rssi": -97}
+```
+
+Nové čidlo se ukáže s tlačítkem **Přijmout** – dokud ho nepřijmeš, nic se neukládá. Hlídač si uloží jen otisk
+tokenu; data s jiným tokenem ignoruje. Příjem bere data jen z místní sítě, od jednoho čidla nejvýš jednou za 20 s.
+U každého čidla nastavíš upozornění: nehlásí déle než N minut, slabá baterie, hodnota mimo rozsah a náhlá změna
+(u včelí váhy propad o kilogramy = možný roj). Tlačítko **Údržba 1/3/6 h** ztlumí upozornění na hodnoty, třeba
+při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlídač čidla jen čte, nic neovládá.
+
+Na Linuxu se zapnutým ufw povol port: `sudo ufw allow from 192.168.1.0/24 to any port 8092 proto tcp`.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři

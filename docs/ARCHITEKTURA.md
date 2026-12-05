@@ -40,6 +40,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, později i vlastní stanice Ecowitt) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu) |
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |
 | `ecowitt.py` | volitelný HTTP příjem z meteostanice Ecowitt (protokol Customized/Ecowitt), jen z LAN a jen od schválené stanice; hodinové souhrny do `weather` (`source='ecowitt'`), trend tlaku |
+| `sensors.py` | volitelný HTTP příjem z vlastních čidel (JSON, port 8092, jen z LAN, přijetí čidla a otisk tokenu), tabulky `sensors` a `sensor_readings`, upozornění (nehlásí, baterie, rozsah, náhlá změna, údržba) |
 | `activity.py` | 1× za hodinu: známé zařízení je v noci (0–5 h) mnohem aktivnější než za 4 týdny, nebo pravidelně komunikující zařízení den mlčí (jen čte DNS dotazy, do DNS cesty nezasahuje) |
 | `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně |
 
@@ -77,7 +78,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
    - **Riziko – Hlídač na herním PC:** Linux Mint PC je zároveň herní sestava. Když je vypnuté nebo se
      restartuje, domácnost nemá DNS. Rozhodnuto (5. 12. 2026): zatím záložní DNS = router v DHCP MR600
      (část dotazů Hlídač neuvidí), později malý úsporný box jen pro Hlídač (mini PC / Raspberry Pi 5).
-   - **5a – obecný HTTP příjem čidel** (`hlidac/sensors.py`, odvozený od `ecowitt.py`: `_Server`, strop spojení,
+   - **5a – obecný HTTP příjem čidel (hotovo)** (`hlidac/sensors.py`, odvozený od `ecowitt.py`: `_Server`, strop spojení,
      `is_lan`, schvalování neznámého zařízení, token pro každé zařízení jen v DB, strop frekvence a zápisů).
      JSON `{sensor, metrics, battery_v, rssi}`. Tabulky `sensors` a `sensor_readings` jen přidané
      (`SCHEMA_VERSION` +1), `weather` a `ecowitt_raw` beze změny. Upozornění s hysterezí a opakováním nejdřív

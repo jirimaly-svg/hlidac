@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -274,6 +274,34 @@ CREATE TABLE IF NOT EXISTS ecowitt_raw (      -- surová data z vlastní meteost
     rain_hour_mm  REAL                        -- úhrn za poslední hodinu podle stanice (záloha)
 );
 CREATE INDEX IF NOT EXISTS ix_ecowitt_raw_ts ON ecowitt_raw(ts);
+
+CREATE TABLE IF NOT EXISTS sensors (          -- vlastní čidla (sensors.py): včelí váha, udírna, ... (od verze 8)
+    id            INTEGER PRIMARY KEY,
+    key           TEXT NOT NULL UNIQUE,       -- jméno čidla, jak ho posílá zařízení ("ul-1")
+    name          TEXT,                       -- jméno zadané uživatelem
+    token_hash    TEXT NOT NULL,              -- SHA-256 tokenu zařízení (token sám se neukládá)
+    status        TEXT NOT NULL DEFAULT 'pending',   -- pending (čeká na přijetí) | ok
+    ip            TEXT,                       -- odkud data naposledy přišla
+    first_seen    INTEGER NOT NULL,
+    last_seen     INTEGER NOT NULL,
+    battery_v     REAL,
+    rssi          REAL,
+    last_values   TEXT,                       -- JSON {veličina: hodnota} z posledního odeslání
+    limits        TEXT,                       -- JSON {veličina: {min, max, step}} pro upozornění
+    silent_min    INTEGER NOT NULL DEFAULT 120,  -- bez dat déle = upozornění „čidlo nehlásí“ (0 = nehlídat)
+    battery_min   REAL,                       -- napětí pod tímhle = slabá baterie (NULL = nehlídat)
+    muted_until   INTEGER NOT NULL DEFAULT 0, -- údržba („jsem u úlů“): do té doby žádná upozornění na hodnoty
+    alert_state   TEXT                        -- JSON: co je právě hlášené a kdy (hystereze, opakování)
+);
+
+CREATE TABLE IF NOT EXISTS sensor_readings (
+    sensor_id     INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    ts            INTEGER NOT NULL,
+    metric        TEXT NOT NULL,
+    value         REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sensor_readings ON sensor_readings(sensor_id, metric, ts);
+CREATE INDEX IF NOT EXISTS ix_sensor_readings_ts ON sensor_readings(ts);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,

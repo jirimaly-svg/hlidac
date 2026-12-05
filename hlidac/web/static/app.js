@@ -389,3 +389,28 @@ function initRadarMap(lat, lon, place, tower, points) {
   el("radar-forget").onclick = (e) => { e.preventDefault(); remember(false); e.target.textContent = "Dobře, příště až po kliknutí"; };
   if (remembered()) start();
 }
+
+// Vlastní čidla: graf posledních 7 dní pro každou veličinu (data vložená do stránky)
+function drawSensor(canvasId, series, labels) {
+  if (!window.Chart) return;
+  const el = document.getElementById(canvasId);
+  if (!el) return;
+  const colors = ["#1c7ed6", "#e8590c", "#2b8a3e", "#862e9c", "#868e96", "#c92a2a"];
+  const fmt = (ts) => { const d = new Date(ts * 1000); return `${d.getDate()}.${d.getMonth() + 1}. ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const keys = Object.keys(series).filter((k) => k !== "rssi" && series[k].length);
+  const all = [...new Set(keys.flatMap((k) => series[k].map((p) => p[0])))].sort((a, b) => a - b);
+  const datasets = keys.map((k, i) => {
+    const m = new Map(series[k]);
+    return { type: "line", label: (labels[k] && labels[k][0]) || k, data: all.map((t) => (m.has(t) ? m.get(t) : null)),
+      borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], pointRadius: 0,
+      borderWidth: 1.5, spanGaps: true, yAxisID: i === 0 ? "y" : "y" + i };
+  });
+  const scales = { x: { ticks: { maxTicksLimit: 10 }, grid: { display: false } } };
+  keys.forEach((k, i) => {
+    scales[i === 0 ? "y" : "y" + i] = { display: i < 2, position: i === 0 ? "left" : "right",
+      grid: { display: i === 0 }, title: { display: true, text: (labels[k] && labels[k][1]) || k } };
+  });
+  new Chart(el, { data: { labels: all.map(fmt), datasets },
+    options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } }, scales } });
+}
