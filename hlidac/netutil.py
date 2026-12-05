@@ -246,6 +246,13 @@ def is_random_mac(mac: str) -> bool:
 def vendor_for_mac(mac: str) -> str | None:
     if is_random_mac(mac):
         return "Soukromá (náhodná) MAC"
+    from . import oui
+    try:
+        org = oui.lookup(mac)       # aktualizovaná databáze z Nastavení (zná i nové výrobce)
+    except Exception:
+        org = None
+    if org:
+        return org
     try:
         return EUI(mac).oui.registration().org
     except (NotRegisteredError, ValueError, IndexError, Exception):

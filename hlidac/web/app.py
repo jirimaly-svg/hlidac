@@ -633,7 +633,11 @@ def create_app(svc) -> FastAPI:
                       bak_error=db.get_setting("backup_error") or "",
                       restore_pending=backup.has_pending(svc.cfg.home),
                       restored=getattr(svc, "restored", False),
-                      under_systemd=running_as_service())
+                      under_systemd=running_as_service(), oui=_oui_info())
+
+    def _oui_info() -> dict:
+        from .. import oui
+        return oui.info()
 
     # ------------------------------------------------------------ aktualizace
     def _update_ctx() -> dict:
@@ -952,6 +956,23 @@ def create_app(svc) -> FastAPI:
         if not _start_list_job(_run_list_update, (source_id,), "Stahuji seznamy…"):
             return _lists_busy()
         return RedirectResponse("/settings", status_code=303)
+
+    def _run_oui_update():
+        from .. import oui
+        try:
+            list_job["message"] = oui.update(db)
+        except Exception as exc:
+            log.warning("Aktualizace databáze výrobců selhala: %s", exc)
+            list_job["message"] = "Databázi výrobců se nepodařilo stáhnout – podrobnosti v hlidac.log."
+        finally:
+            list_job["running"] = False
+            list_lock.release()
+
+    @app.post("/settings/oui/update")
+    def oui_update():
+        if not _start_list_job(_run_oui_update, (), "Stahuji databázi výrobců…"):
+            return _lists_busy()
+        return RedirectResponse("/settings#oui", status_code=303)
 
     @app.post("/settings/lists/{source_id}/toggle")
     def lists_toggle(source_id: int):
