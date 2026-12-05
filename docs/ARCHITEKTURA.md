@@ -75,8 +75,8 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
    nic nového do povinných balíků `install.sh`, příjem čidel padá izolovaně (DNS běží dál), čidla jen číst,
    nikdy neovládat.
    - **Riziko – Hlídač na herním PC:** Linux Mint PC je zároveň herní sestava. Když je vypnuté nebo se
-     restartuje, domácnost nemá DNS. Rozhodnout: záložní DNS v DHCP routeru (část dotazů pak Hlídač neuvidí),
-     nebo později malý úsporný box jen pro Hlídač.
+     restartuje, domácnost nemá DNS. Rozhodnuto (5. 12. 2026): zatím záložní DNS = router v DHCP MR600
+     (část dotazů Hlídač neuvidí), později malý úsporný box jen pro Hlídač (mini PC / Raspberry Pi 5).
    - **5a – obecný HTTP příjem čidel** (`hlidac/sensors.py`, odvozený od `ecowitt.py`: `_Server`, strop spojení,
      `is_lan`, schvalování neznámého zařízení, token pro každé zařízení jen v DB, strop frekvence a zápisů).
      JSON `{sensor, metrics, battery_v, rssi}`. Tabulky `sensors` a `sensor_readings` jen přidané
