@@ -17,7 +17,8 @@
 #     nekoliduje se systemd-resolved (127.0.0.53:53) a internet tohoto PC zůstane beze změny,
 #   - systemd-resolved dostane záložní DNS = router (/etc/systemd/resolved.conf.d/hlidac.conf),
 #     aby PC mělo internet, i když Hlídač zrovna neběží,
-#   - je-li nainstalovaný firewall ufw, povolí porty 53 (DNS) a 8080 (web) jen z místní sítě.
+#   - je-li nainstalovaný firewall ufw, povolí porty 53 (DNS), 8080 (web), 8091 (meteostanice Ecowitt)
+#     a 8092 (vlastní čidla) jen z místní sítě. Příjem 8091/8092 běží, jen když ho uživatel zapne.
 # Odinstalace: sudo bash /opt/hlidac/uninstall.sh   (data ponechá; --purge smaže i data)
 set -euo pipefail
 umask 022
@@ -433,8 +434,15 @@ if command -v ufw >/dev/null; then
             port=${rule%%/*}; rest=${rule#*/}; proto=${rest%%:*}; comment=${rest#*:}
             ufw allow from "$LAN_NET" to any port "$port" proto "$proto" comment "$comment" >/dev/null
         done
+        # meteostanice a čidla: bez nich by data na Linuxu se zapnutým ufw nedošla. Nepovinné -
+        # chyba tady nesmí zastavit instalaci ani aktualizaci (DNS a web jsou už povolené výše).
+        for rule in "8091/tcp:Hlidac Ecowitt" "8092/tcp:Hlidac cidla"; do
+            port=${rule%%/*}; rest=${rule#*/}; proto=${rest%%:*}; comment=${rest#*:}
+            ufw allow from "$LAN_NET" to any port "$port" proto "$proto" comment "$comment" >/dev/null \
+                || warn "Pravidlo firewallu pro port $port se nepodařilo přidat"
+        done
         if LC_ALL=C ufw status | grep -q "Status: active"; then
-            ok "ufw je zapnutý: povoleno DNS ($DNS_PORT) a web ($WEB_PORT) jen z $LAN_NET"
+            ok "ufw je zapnutý: povoleno DNS ($DNS_PORT), web ($WEB_PORT), meteostanice (8091) a čidla (8092) jen z $LAN_NET"
         else
             ok "ufw je vypnutý; pravidla (jen z $LAN_NET) jsou připravena pro případ, že ho zapneš"
         fi

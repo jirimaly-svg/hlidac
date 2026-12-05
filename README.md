@@ -121,7 +121,9 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
   LAN Settings → Primary DNS zpět na `0.0.0.0`, ulož a zařízení znovu připoj k Wi-Fi.
   Pak v terminálu spusť `sudo bash /opt/hlidac/uninstall.sh`. Data v `/var/lib/hlidac` zůstanou,
   takže nová instalace naváže tam, kde jsi skončil. Úplné smazání včetně dat:
-  `sudo bash /opt/hlidac/uninstall.sh --purge`.
+  `sudo bash /opt/hlidac/uninstall.sh --purge`. Odinstalace smaže i pravidla firewallu ufw s komentářem
+  „Hlidac …“. Výjimka: po návratu na verzi starší než prosinec 2026 zůstanou pravidla pro porty 8091 a 8092
+  (jen z místní sítě) – najdeš je v `sudo ufw status numbered` a smažeš `sudo ufw delete <číslo>`.
 
 ### Přenos z notebooku (Windows)
 
@@ -149,7 +151,7 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 | Data: databáze, `hlidac.toml`, log | `/var/lib/hlidac` (jen pro uživatele `hlidac`, obsahuje i heslo k routeru) |
 | Služba | `/etc/systemd/system/hlidac.service`, běží pod systémovým uživatelem `hlidac`, ne pod rootem |
 | Záložní DNS tohoto PC = router | `/etc/systemd/resolved.conf.d/hlidac.conf` |
-| Firewall (jen když je nainstalovaný `ufw`) | povoleno 53/udp, 53/tcp a 8080/tcp jen z místní sítě |
+| Firewall (jen když je nainstalovaný `ufw`) | povoleno 53/udp, 53/tcp, 8080/tcp, 8091/tcp (meteostanice) a 8092/tcp (čidla) jen z místní sítě |
 | Příkaz pro import a zástupce | `/usr/local/bin/hlidac-import`, `/usr/share/applications/hlidac.desktop` |
 
 **Port 53 a systemd-resolved:** Mint má vlastní DNS mezipaměť (systemd-resolved), která drží adresu
@@ -294,7 +296,7 @@ WS View Plus / Ecowitt → Weather Services → **Customized**) nastav: Enable, 
 adresa počítače s Hlídačem, Path `/data/report/`, Port 8091, interval 60 s. Při prvním odeslání se stanice
 ukáže s tlačítkem **Přijmout** – dokud ji nepřijmeš, nic se neukládá. Příjem bere data jen z místní sítě.
 
-Na Linuxu se zapnutým ufw povol port: `sudo ufw allow from 192.168.1.0/24 to any port 8091 proto tcp`.
+Na Linuxu instalace povolí výchozí port 8091 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
 
 Přídavná čidla brány (teplota a vlhkost v místnostech WN31, sondy WN34, půda WH51, únik vody WH55, prach WH41/43,
 CO₂ WH45, blesky WH57) a stav baterií se po přijetí stanice sama objeví na stránce **Čidla** – s grafem a
@@ -328,7 +330,7 @@ U každého čidla nastavíš upozornění: nehlásí déle než N minut, slabá
 (u včelí váhy propad o kilogramy = možný roj). Tlačítko **Údržba 1/3/6 h** ztlumí upozornění na hodnoty, třeba
 při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlídač čidla jen čte, nic neovládá.
 
-Na Linuxu se zapnutým ufw povol port: `sudo ufw allow from 192.168.1.0/24 to any port 8092 proto tcp`.
+Na Linuxu instalace povolí výchozí port 8092 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
 
 ## Zálohy databáze
 

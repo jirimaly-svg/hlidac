@@ -196,7 +196,7 @@
     <span class="mono">{{ e.port }}</span>, Upload Interval 60 s. Data jdou přímo sem, ne přes cloud.
     Hlídač přijímá jen z místní sítě a jen od stanice, kterou přijmeš.
     {% if e.enabled and not e.running %}<strong>Příjem teď neběží</strong> (viz chyba výše, případně restartuj Hlídač).{% endif %}
-    Na Linuxu se zapnutým firewallem ufw povol port: <span class="mono">sudo ufw allow from {{ my_net }} to any port {{ e.port }} proto tcp</span>.
+    Na Linuxu instalace Hlídače povolí ve firewallu ufw výchozí port 8091; {% if e.port != 8091 %}pro port {{ e.port }} spusť: <span class="mono">sudo ufw allow from {{ my_net }} to any port {{ e.port }} proto tcp</span>{% else %}nic dalšího není potřeba{% endif %}.
     Stanici doporučuji v routeru rezervovat pevnou IP – data se přijímají jen ze schválené adresy.
     Na Windows potvrď dotaz firewallu, pokud se objeví.</p>
   <p class="small muted">Co stanice přinese: přesné srážky a vítr přímo u domu (mají přednost před Open-Meteo při vyhodnocení LTE),
