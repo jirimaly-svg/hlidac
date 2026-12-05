@@ -113,3 +113,5 @@ def test_tlacitko_v_nastaveni(svc, monkeypatch):
             break
         time.sleep(0.1)
     assert "Databáze výrobců aktualizována" in page
+    assert page.count("Databáze výrobců aktualizována") == 2      # nahoře i přímo v panelu
+    assert r.headers["location"] == "/settings"

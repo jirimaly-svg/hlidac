@@ -276,6 +276,7 @@
     <h2>Databáze výrobců zařízení</h2>
     <form method="post" action="/settings/oui/update"><button class="btn" {% if job.running %}disabled{% endif %}>Aktualizovat</button></form>
   </div>
+  {% if job.message and ('výrobců' in job.message) %}<div class="info-banner">{{ job.message }}{% if job.running %} (obnov stránku za chvíli){% endif %}</div>{% endif %}
   <p class="small">{% if oui.entries %}Aktualizováno {{ oui.updated|ts }}, {{ oui.entries }} výrobců.{% else %}Zatím přibalená databáze (rok 2024) – novější zařízení se mohou ukazovat jako „neznámý výrobce“.{% endif %}</p>
   <p class="small muted">Podle začátku MAC adresy pozná výrobce zařízení. Stahuje se jen po kliknutí (registr IEEE, případně Wireshark, ~4 MB) a doplní výrobce i u zařízení, kde zatím chybí.</p>
 </div>
