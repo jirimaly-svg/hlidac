@@ -180,11 +180,13 @@ Když notebook vypneš nebo usne, internet přestane fungovat jen tomuto zaříz
 
 1. Notebooku zarezervuj pevnou IP: http://tplinkmodem.net → Advanced → Network → LAN Settings
    (rezervace adres, *Address Reservation*; přesný název se může podle firmwaru lišit).
-2. Ve stejné sekci v DHCP serveru nastav **Primary DNS** = IP notebooku. Secondary DNS nech prázdné,
-   jinak by ho zařízení občas použila a monitoring by měl mezery.
+2. Ve stejné sekci v DHCP serveru nastav **Primary DNS** = IP počítače s Hlídačem.
+   **Secondary DNS:** když Hlídač běží na počítači, který se vypíná (třeba herní PC), nastav sem IP routeru
+   (`192.168.1.1`) – při vypnutém PC pak internet funguje dál. Cena: zařízení se občas zeptají i záložního DNS
+   a ty dotazy Hlídač neuvidí. Na stále zapnutém boxu nech Secondary prázdné, monitoring pak nemá mezery.
 3. Zařízení si nový DNS vezmou po obnovení DHCP: odpoj je a znovu připoj k Wi-Fi, nebo je restartuj.
 
-⚠️ **Dokud notebook neběží, nefunguje internet v celé síti.** Vypni uspávání
+⚠️ **Bez záložního DNS: dokud počítač s Hlídačem neběží, nefunguje internet v celé síti.** Vypni uspávání
 (Nastavení → Napájení → Při napájení ze sítě přejít do režimu spánku: *Nikdy*).
 **Jak to vrátit:** v routeru nastav Primary DNS zpět na `0.0.0.0` (původní hodnota = DNS dělá router sám).
 Tahle varianta dává smysl hlavně na stále zapnutém počítači (viz [Instalace na Linuxu](#instalace-na-linuxu-mint)).

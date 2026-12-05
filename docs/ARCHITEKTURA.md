@@ -67,6 +67,44 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
 ## Další fáze
 
 2. Trendy a agregace, anomálie (noční provoz, skoky), zařízení, která „mlčí“ (možné DoH), export CSV
-3. Linux Mint box, Docker (`network_mode: host`), režim brány s conntrack, objemy dat, volitelné blokování
+3. Linux Mint box (nativní služba systemd s návratem verzí: `install.sh`, `releases.sh`, `hlidac-guard.sh`), režim brány s conntrack, objemy dat, volitelné blokování
 4. Ollama a DeepSeek: AI pracuje nad funkcemi z `queries.py` (vystavené přes API a OpenAPI pro Open WebUI),
    čísla počítá aplikace a model je jen shrnuje
+5. Čidla mimo síť a vzdálený přístup (navazuje na fázi 3: Hlídač běží jako služba na Linux Mint PC).
+   Posouzeno poradcem (PR #57). Zásady: schéma jen přidávat, nové závislosti volitelné a importované líně,
+   nic nového do povinných balíků `install.sh`, příjem čidel padá izolovaně (DNS běží dál), čidla jen číst,
+   nikdy neovládat.
+   - **Riziko – Hlídač na herním PC:** Linux Mint PC je zároveň herní sestava. Když je vypnuté nebo se
+     restartuje, domácnost nemá DNS. Rozhodnuto (5. 12. 2026): zatím záložní DNS = router v DHCP MR600
+     (část dotazů Hlídač neuvidí), později malý úsporný box jen pro Hlídač (mini PC / Raspberry Pi 5).
+   - **5a – obecný HTTP příjem čidel** (`hlidac/sensors.py`, odvozený od `ecowitt.py`: `_Server`, strop spojení,
+     `is_lan`, schvalování neznámého zařízení, token pro každé zařízení jen v DB, strop frekvence a zápisů).
+     JSON `{sensor, metrics, battery_v, rssi}`. Tabulky `sensors` a `sensor_readings` jen přidané
+     (`SCHEMA_VERSION` +1), `weather` a `ecowitt_raw` beze změny. Upozornění s hysterezí a opakováním nejdřív
+     po N hodinách: mimo rozsah, náhlá změna, nehlásí (zvlášť přijímač a vysílač), slabá baterie; nové typy
+     v `notify.wanted()`, `SHORT_TITLES`, `DEFAULTS` a v nastavení. Retence: měření čidel trvale, souhrny
+     v `_maintenance`. Funguje na Linuxu i Windows.
+   - **5e – Ecowitt GW2000:** venkovní stanice jde přes stávající `ecowitt.py`; navíc přídavná čidla
+     (WN31 `temp1f`/`humidity1`, WN34 `tf_ch1`, půda `soilmoisture1`) a baterie do vrstvy 5a. Limity brány:
+     venkovní stanice, srážkoměr a čidlo blesků po 1 kusu; 8× WN30/WN31, 8× WN34, 16 půdních čidel.
+   - **5c – udírna Borniak UWD-NW-70 WiFi (aplikace Borcook):** průzkum bez kódu – režim A ukáže domény
+     v detailu zařízení, dostupnost hlídá `activity.py`, porty jednorázově ručně `nmap`. Lokální rozhraní →
+     napojení přes 5a (jen čtení); jen cloud → ovládání zůstává v Borcooku. Výjimka z budoucího blokování pro
+     udírnu a bránu Ecowitt.
+   - **5d – včelí váha:** 4–6 úlů cca 150 m od domu, přímá viditelnost, bez elektřiny. U úlů ESP32 + LoRa
+     868 MHz (limit vysílací doby 1 % – zpráva 1× za 30–60 min v pořádku), HX711 u každého úlu (digitální
+     linky k ESP32), teplotní čidlo, LiFePO4 s nabíječem s ochranou pod 0 °C, malý solární panel, krabička IP65.
+     U domu LoRa přijímač → HTTP do 5a. Firmware: build v GitHub Actions (PlatformIO) a nahrání z prohlížeče
+     (ESP Web Tools); heslo k Wi-Fi a token jen přes konfigurační portál v zařízení, nikdy v repozitáři ani
+     artefaktech. Alternativa: hotové řešení (rozhodne uživatel). V GUI: kalibrace (tára, známé závaží),
+     režim údržby „jsem u úlů“ (ztlumení), poznámky (vytáčení, krmení, nástavek). Kompenzace teploty z nočních
+     dat. Upozornění: náhlý propad (roj), denní přírůstek do denního souhrnu na Telegram, zimní úbytek zásob,
+     baterie a síla signálu. Začít 1–2 kontrolními úly.
+   - **5b – vzdálený přístup přes Tailscale (nezávislé, kdykoli):** web už na Linuxu poslouchá na `0.0.0.0`.
+     Stačí: jméno z MagicDNS do `allowed_hosts`, pravidlo ufw pro `tailscale0` na port 8080,
+     `tailscale up --accept-dns=false`, box není exit node, Hlídač není DNS tailnetu, nepoužívat
+     `tailscale serve` (obešel by ochranu `/setup`) ani Funnel. Instaluje uživatel podle oficiálního návodu,
+     ne `install.sh`. README doplnit o přiznání, že Tailscale je cizí koordinační služba.
+   - **5f – MQTT (volitelně, později):** jen pokud přibudou zařízení, která jinak neumí (Home Assistant,
+     Zigbee2MQTT, Tasmota). Mosquitto samostatným volitelným skriptem, ne v `PKGS` v `install.sh`.
+   - **Pořadí:** 5a → 5e → 5c → 5d (prototyp 1–2 úly) → zbytek úlů; 5b kdykoli; 5f volitelně.
