@@ -265,6 +265,14 @@ def create_app(svc) -> FastAPI:
     templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
     templates.env.filters["ts"] = fmt_ts
     templates.env.filters["ago"] = ago
+
+    def _fromjson(v):
+        try:
+            d = json.loads(v) if v else {}
+        except ValueError:
+            return {}
+        return d if isinstance(d, dict) else {}
+    templates.env.filters["fromjson"] = _fromjson
     templates.env.filters["label"] = device_label
     templates.env.filters["grade_of"] = lambda v, kind: lte.grade(kind, v)
     templates.env.filters["cell_summary"] = lte.cell_summary
@@ -795,7 +803,8 @@ def create_app(svc) -> FastAPI:
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
                         health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
-                        activity: str = Form(""),
+                        activity: str = Form(""), daily: str = Form(""), daily_hour: int = Form(20),
+                        info_digest: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
@@ -836,6 +845,9 @@ def create_app(svc) -> FastAPI:
             "notify_weekly": "1" if weekly else "0",
             "notify_upload": "1" if upload else "0",
             "notify_activity": "1" if activity else "0",
+            "notify_daily": "1" if daily else "0",
+            "notify_daily_hour": str(max(0, min(daily_hour, 23))),
+            "notify_info_digest": "1" if info_digest else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
@@ -850,6 +862,10 @@ def create_app(svc) -> FastAPI:
             db.set_setting(k, v)
         if channel and not old.channel:
             svc.notifier.mark_current()   # starší upozornění už neposílat
+        if daily and not old.daily and datetime.now().hour >= max(0, min(daily_hour, 23)):
+            # zapnuto po nastavené hodině: dnešní souhrn už nechodí zpětně, první přijde zítra
+            from ..summary import DAILY_SENT_KEY
+            db.set_setting(DAILY_SENT_KEY, datetime.now().strftime("%Y-%m-%d"))
         return _back("Nastavení upozornění uloženo")
 
     @app.post("/settings/notify/test")

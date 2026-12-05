@@ -20,3 +20,12 @@
   obnovovat každých {{ seconds }} s · <span id="refreshed-at"></span>
 </label>
 {%- endmacro %}
+
+{% macro alert_context(type, d) -%}
+{%- if type == 'upload' -%}
+  {%- if d.top %}<div>V té hodině se ptalo hlavně na: {% for t in d.top %}<span class="mono">{{ t.domain }}</span> {{ cat(t.category) }} {{ t.queries }}×{% if not loop.last %}, {% endif %}{% endfor %}</div>
+  {%- elif d.dns is defined and not d.dns %}<div class="muted">Dotazy z té hodiny nejsou – zařízení asi nepoužívá Hlídač jako DNS.</div>{% endif -%}
+{%- elif type == 'night_activity' and d.top -%}
+  <div>Nejvíc: {% for t in d.top %}<span class="mono">{{ t.domain }}</span> {{ t.queries }}×{% if not loop.last %}, {% endif %}{% endfor %}</div>
+{%- endif -%}
+{%- endmacro %}

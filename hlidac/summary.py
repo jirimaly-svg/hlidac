@@ -3,6 +3,9 @@
 Počítá se ze záznamů, které se drží dlouhodobě (stats_hourly, stats_domains_daily,
 device_traffic, lte_traffic, lte_measurements), takže jde ukázat i za starší týdny.
 Jednou týdně (pondělí ráno) se pošle do mobilu, na stránce Týdenní souhrny jsou poslední týdny.
+
+Volitelný denní souhrn (výchozí vypnutý): jednou denně v nastavenou hodinu za dnešek od půlnoci
+do odeslání. Za zmeškané dny se nic zpětně neposílá.
 """
 from __future__ import annotations
 
@@ -140,4 +143,132 @@ def maybe_send(db, send_fn, short: bool, ts: float | None = None) -> bool:
         s = week(conn, *w)
     send_fn(f"Hlídač: týden {s['label']}", text(s, short))
     db.set_setting(SENT_KEY, str(w[0]))
+    return True
+
+
+
+# ---------------------------------------------------------------- denní souhrn
+
+DAILY_SENT_KEY = "daily_summary_sent"      # datum (YYYY-MM-DD), pro které už souhrn odešel
+DAILY_HOUR = 20
+DAILY_TOP_DEVICES = 3
+DAILY_TOP_DOMAINS = 2
+DIGEST_MAX = 5                             # kolik méně důležitých upozornění vypsat jmenovitě
+
+
+def day_bounds(ts: float | None = None) -> tuple[int, int]:
+    """(půlnoc, ts) místního času dne, do kterého ts spadá: souhrn „dnes do teď“."""
+    t = ts or time.time()
+    d = datetime.fromtimestamp(t)
+    return int(d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()), int(t)
+
+
+def day(conn, start: int, end: int, info_digest: bool = False) -> dict:
+    """Údaje pro denní souhrn za [start, end). Jen čte."""
+    from .outbound import download_field
+    data = conn.execute("SELECT COALESCE(SUM(delta_bytes),0) AS t, COALESCE(SUM(own_bytes),0) AS o, COUNT(*) AS n "
+                        "FROM lte_traffic WHERE ts>=? AND ts<?", (start, end)).fetchone()
+    field = download_field(conn)        # směr ověřený testem; bez něj se stažené/odeslané nerozlišuje
+    sums = conn.execute("SELECT COALESCE(SUM(rx_bytes),0) AS rx, COALESCE(SUM(tx_bytes),0) AS tx "
+                        "FROM device_traffic WHERE ts>=? AND ts<?", (start, end)).fetchone()
+    sent = sums["tx" if field == "rx" else "rx"] if field else None
+    top = []
+    for r in conn.execute(
+            "SELECT t.mac, t.device_id, v.name, v.hostname, v.vendor, v.ip, SUM(t.rx_bytes + t.tx_bytes) AS total "
+            "FROM device_traffic t LEFT JOIN devices v ON v.id = t.device_id WHERE t.ts>=? AND t.ts<? "
+            "GROUP BY t.mac ORDER BY total DESC LIMIT ?", (start, end, DAILY_TOP_DEVICES)):
+        domains = []
+        if r["device_id"]:
+            domains = [x[0] for x in conn.execute(
+                "SELECT m.etld1 FROM dns_queries q JOIN domains m ON m.id = q.domain_id "
+                "WHERE q.device_id=? AND q.ts>=? AND q.ts<? GROUP BY m.etld1 ORDER BY COUNT(*) DESC, m.etld1 LIMIT ?",
+                (r["device_id"], start, end, DAILY_TOP_DOMAINS))]
+        top.append({"who": _label(r), "bytes": r["total"], "domains": domains})
+    new = conn.execute("SELECT name, hostname, vendor, ip, mac, known FROM devices "
+                       "WHERE first_seen>=? AND first_seen<? AND is_self=0 ORDER BY first_seen", (start, end)).fetchall()
+    unknown = conn.execute("SELECT COUNT(*) FROM devices WHERE known=0 AND is_self=0").fetchone()[0]
+    outages = [o for o in queries.lte_outages(conn, hours=int((time.time() - start) / 3600) + 2, limit=500)
+               if start <= o["start"] < end]
+    unread = conn.execute("SELECT COUNT(*), COALESCE(SUM(severity='high'),0) FROM alerts "
+                          "WHERE acknowledged=0 AND severity IN ('warn','high')").fetchone()
+    digest = []
+    if info_digest:
+        digest = [r["title"] for r in conn.execute(
+            "SELECT title FROM alerts WHERE ts>=? AND ts<? AND severity='info' AND type!='sms' ORDER BY ts",
+            (start, end))]
+    return {
+        "start": start, "end": end,
+        "label": time.strftime("%d.%m.", time.localtime(start)),
+        "data": max(0, data["t"] - data["o"]) if data["n"] else None,
+        "sent": sent,
+        "top": top,
+        "new_devices": [_label(r) for r in new], "new_unknown": sum(1 for r in new if not r["known"]),
+        "unknown_total": unknown,
+        "outages": len(outages), "outage_minutes": sum(o["minutes"] for o in outages),
+        "unread": unread[0], "unread_high": unread[1],
+        "digest": digest,
+    }
+
+
+def day_text(w: dict, short: bool = False) -> str:
+    """Denní zpráva do mobilu, česky a stručně. short = bez jmen zařízení a domén."""
+    lines = []
+    if w["data"] is not None:
+        s = f"Data z LTE dnes: {_gb(w['data'])}"
+        if w["sent"] is not None:
+            s += f" (odesláno {_gb(w['sent'])})"
+        lines.append(s)
+    if w["top"]:
+        if short:
+            lines.append(f"Nejvíc dat: {len(w['top'])} zařízení, největší {_gb(w['top'][0]['bytes'])}")
+        else:
+            lines.append("Kdo co stahoval:")
+            for t in w["top"]:
+                lines.append(f"• {t['who']} {_gb(t['bytes'])}" + (f" – {', '.join(t['domains'])}" if t["domains"] else ""))
+    if w["new_devices"]:
+        s = f"Nová zařízení: {len(w['new_devices'])}"
+        if w["new_unknown"]:
+            s += f" (neznámá: {w['new_unknown']})"
+        if not short:
+            s += " – " + ", ".join(w["new_devices"][:5])
+        lines.append(s)
+    elif w["unknown_total"]:
+        lines.append(f"Neschválená zařízení v síti: {w['unknown_total']}")
+    lines.append("Internet: " + (f"{_plural(w['outages'], 'výpadek', 'výpadky', 'výpadků')} ({w['outage_minutes']} min)"
+                                 if w["outages"] else "bez výpadků"))
+    lines.append(f"Nepřečtená důležitá upozornění: {w['unread']}"
+                 + (f" (vážná: {w['unread_high']})" if w["unread_high"] else ""))
+    if w["digest"]:
+        if short:
+            lines.append(f"Méně důležitých upozornění: {len(w['digest'])}")
+        else:
+            lines.append("Méně důležité:")
+            lines += [f"• {t}" for t in w["digest"][:DIGEST_MAX]]
+            if len(w["digest"]) > DIGEST_MAX:
+                lines.append(f"… a dalších {len(w['digest']) - DIGEST_MAX}")
+    return "\n".join(lines)
+
+
+def daily_due(db, ts: float | None = None, hour: int = DAILY_HOUR) -> tuple[int, int] | None:
+    """Dnešní den (půlnoc, ts), pokud už je nastavená hodina a dnešní souhrn ještě nešel. Jinak None.
+    Za dřívější dny, kdy Hlídač neběžel, se nic neposílá."""
+    t = ts or time.time()
+    if datetime.fromtimestamp(t).hour < hour:
+        return None
+    if db.get_setting(DAILY_SENT_KEY) == time.strftime("%Y-%m-%d", time.localtime(t)):
+        return None
+    return day_bounds(t)
+
+
+def maybe_send_daily(db, send_fn, short: bool, hour: int = DAILY_HOUR, info_digest: bool = False,
+                     ts: float | None = None) -> bool:
+    """Pošle denní souhrn, pokud je na řadě. Značka (dnešní datum) se zapíše až po odeslání
+    (chyba sítě = zkusí se příště, ještě tentýž den). Vrací True, když se poslalo."""
+    w = daily_due(db, ts, hour)
+    if not w:
+        return False
+    with db.session() as conn:
+        s = day(conn, *w, info_digest=info_digest)
+    send_fn(f"Hlídač: dnes {s['label']}", day_text(s, short))
+    db.set_setting(DAILY_SENT_KEY, time.strftime("%Y-%m-%d", time.localtime(w[1])))
     return True

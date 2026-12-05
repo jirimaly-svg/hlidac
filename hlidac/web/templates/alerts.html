@@ -22,6 +22,7 @@
       <td>{{ m.sev(a.severity) }}{% if a.device_id %}<a href="/devices/{{ a.device_id }}">{{ a.device }}</a>: {% endif %}{{ a.title }}</td>
       <td class="small">
         {% if a.detail_obj.domain %}<span class="mono">{{ a.detail_obj.domain }}</span> {{ m.cat(a.detail_obj.category) }}{% endif %}
+        {{ m.alert_context(a.type, a.detail_obj) }}
         {% if a.detail_obj.mac %}<span class="mono">{{ a.detail_obj.mac }}</span>{% endif %}
         {% if a.type == 'router_firmware' and (a.detail_obj['stažení'] or '').startswith('https://www.tp-link.com/') %}<a href="{{ a.detail_obj['stažení'] }}" target="_blank" rel="noopener noreferrer">stránka s firmwarem</a>{% endif %}
       </td>
