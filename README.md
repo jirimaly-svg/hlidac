@@ -299,7 +299,7 @@ Na Linuxu se zapnutým ufw povol port: `sudo ufw allow from 192.168.1.0/24 to an
 Data ze stanice mají při vyhodnocení LTE přednost před Open-Meteo (srážky a vítr přímo u domu), z tlaku
 Hlídač ukazuje trend za 3 hodiny (rychlý pokles = blíží se zhoršení) a po 2 týdnech z nich počítá opravu předpovědi.
 
-Panel **Hlubší rozbor** (za poslední rok, počítá se v hodinové údržbě) zkoumá:
+Panel **Hlubší rozbor** (za poslední rok, počítá se jednou denně v noci, tlačítkem i hned) zkoumá:
 - **zpoždění po dešti** – je signál slabší ještě 1, 2, 3, 4–6 nebo 7–24 hodin po dešti (mokré stromy, voda na anténě)?
 - **námrazu** – kolem nuly při vysoké vlhkosti proti suchému mrazu,
 - **sezónu** – vliv deště s listím (květen–říjen) a bez listí, plus přehled po měsících,

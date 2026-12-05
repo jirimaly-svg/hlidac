@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import statistics
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -305,10 +306,11 @@ def hourly_update(db, now: float | None = None) -> int | None:
     if not enabled(db) or now - float(db.get_setting("weather_fetched") or 0) < FETCH_EVERY:
         return None
     n = fetch(db, now)
-    try:      # rozbor za rok trvá i pár sekund - spočítat tady v údržbě, stránka pak bere hotový
-        deep_cached(db, now, force=True)
-    except Exception:
-        log.exception("Hlubší rozbor počasí selhal")
+    if deep_due(db, now):
+        try:      # rozbor za rok trvá i pár sekund - spočítat tady v údržbě, stránka pak bere hotový
+            deep_cached(db, now, force=True)
+        except Exception:
+            log.exception("Hlubší rozbor počasí selhal")
     return n
 
 
@@ -359,12 +361,11 @@ SETTLE_GAP = 20 * 60        # mezera v měření delší než tohle = Hlídač (
 SETTLE_SECONDS = 15 * 60    # po startu měření nebo po výpadku internetu se 15 min nepočítá do vlivu počasí
 
 
-def settled(rows, since: int) -> list:
+def iter_settled(rows, since: int):
     """Měření, která do vlivu počasí patří: bez „BEZ SÍTĚ“ a bez úvodní řady problémových
     měření po výpadku internetu nebo po startu měření (nejvýš SETTLE_SECONDS). Router po výpadku
     nebo po probuzení notebooku chvíli hledá síť a měření pak vypadají špatně bez ohledu na počasí
     (špičky 1. a 4. 12. 2026). První měření v pořádku okno ukončí - dobrá data se nezahazují."""
-    out = []
     prev = None
     settle_until = 0
     for m in rows:
@@ -380,8 +381,30 @@ def settled(rows, since: int) -> list:
                 continue
             settle_until = 0
         if ts >= since:
-            out.append(m)
-    return out
+            yield m
+
+
+def settled(rows, since: int) -> list:
+    return list(iter_settled(rows, since))
+
+
+class _M:
+    """Jedno měření LTE pro rozbor. Třída se __slots__ místo dict: za rok je měření přes půl milionu
+    a dict na každé by stál stovky MB paměti (posudek 5. 12. 2026). Čte se jako dict (m["snr"])."""
+    __slots__ = ("ts", "verdict", "rsrp", "snr", "latency_ms", "h", "month", "day", "bad", "hour", "w", "path")
+
+    def __init__(self, r, hour, w, path, day):
+        # verdikt je jeden z pár řetězců - sdílet ho místo kopie na každé měření
+        self.ts, self.verdict, self.rsrp, self.snr, self.latency_ms = r[0], sys.intern(r[1]), r[2], r[3], r[4]
+        self.h, self.month, self.day = r[5], r[6], day
+        self.bad = self.verdict != "OK"
+        self.hour, self.w, self.path = hour, w, path
+
+    def __getitem__(self, key):
+        return getattr(self, key)
+
+    def get(self, key, default=None):
+        return getattr(self, key, default)
 
 
 class _Data:
@@ -404,21 +427,19 @@ class _Data:
             "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, "
             "CAST(strftime('%m', ts, 'unixepoch', 'localtime') AS INTEGER) AS month, "
             "date(ts, 'unixepoch', 'localtime') AS day FROM lte_measurements "
-            "WHERE ts>=? ORDER BY ts", (since - SETTLE_GAP,)).fetchall()
-        rows = settled(rows, since)
-        self.total = len(rows)
+            "WHERE ts>=? ORDER BY ts", (since - SETTLE_GAP,))
+        # průběžně po řádcích (ne fetchall): v paměti zůstanou jen malé objekty _M
+        self.total = 0
         self.meas = []       # jen měření, ke kterým je počasí
-        for m in rows:
-            hour = hour_of(m["ts"])
+        days: dict[str, str] = {}       # stejný řetězec dne sdílí všechna měření toho dne
+        for r in iter_settled(rows, since):
+            self.total += 1
+            hour = hour_of(r["ts"])
             w = self.weather.get(hour)
             if not w:
                 continue
-            m = dict(m)
-            m["bad"] = m["verdict"] != "OK"
-            m["hour"] = hour
-            m["w"] = w
-            m["path"] = self.paths.get(hour)
-            self.meas.append(m)
+            day = days.setdefault(r["day"], r["day"])
+            self.meas.append(_M(r, hour, w, self.paths.get(hour), day))
         self.calm = [m for m in self.meas if is_calm(m["w"], m["path"])]
         self.base_rate = sum(m["bad"] for m in self.calm) / len(self.calm) if self.calm else None
         self._by_hour: dict[int, tuple] = {}      # hodina dne -> (problémových, celkem) za klidu
@@ -968,7 +989,25 @@ def _switches(conn, d: _Data, now: int) -> dict:
 DEEP_VERDICTS = VERDICTS | {"casteji": "přepíná častěji než za klidu", "srovnani": "srovnání"}
 
 
-DEEP_CACHE = 2 * 3600       # údržba ho přepočítá každou hodinu; stránka počítá jen když chybí
+# Rozbor za rok se za hodinu skoro nezmění, a přitom stojí sekundy CPU ve stejném procesu jako DNS
+# (posudek 5. 12. 2026): údržba ho přepočítá jednou denně v noci, stránka počítá jen když chybí.
+DEEP_CACHE = 30 * 3600      # stránka bere výsledek, dokud není starší než tohle
+DEEP_NIGHT = (2, 5)         # místní hodiny, kdy ho přepočítá údržba
+DEEP_MIN_AGE = 12 * 3600    # v noci jen když je starší než tohle (jednou za noc)
+DEEP_MAX_AGE = 26 * 3600    # starší přepočítat i mimo noc (PC v noci neběží)
+
+
+def deep_due(db, now: float | None = None) -> bool:
+    now = int(now or time.time())
+    try:
+        c = json.loads(db.get_setting("weather_deep") or "null")
+        age = now - int(c.get("computed") or 0) if isinstance(c, dict) else None
+    except (ValueError, TypeError):
+        age = None
+    if age is None or age < 0 or age >= DEEP_MAX_AGE:
+        return True
+    hour = time.localtime(now).tm_hour
+    return DEEP_NIGHT[0] <= hour < DEEP_NIGHT[1] and age >= DEEP_MIN_AGE
 
 
 def deep_cached(db, now: float | None = None, force: bool = False) -> dict:
