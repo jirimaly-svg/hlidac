@@ -162,3 +162,13 @@ def test_radar_map_panel(svc, net):
     js = c.get("/static/app.js").text
     assert "api.rainviewer.com/public/weather-maps.json" in js and "maxNativeZoom: 7" in js
     assert c.get("/static/leaflet.js").status_code == 200 and c.get("/static/leaflet.css").status_code == 200
+
+
+def test_radar_setri_limit_rainvieweru():
+    """RainViewer od 2026: zoom nejvýš 7, 100 požadavků/min. Snímky se stahují postupně a přehrává se
+    jen stažené; „zobrazovat vždy“ čeká, až je mapa vidět (grafy stránky mají přednost)."""
+    from pathlib import Path
+    js = (Path(__file__).parent.parent / "hlidac" / "web" / "static" / "app.js").read_text(encoding="utf-8")
+    radar = js[js.index("function initRadarMap"):]
+    assert "maxNativeZoom: 7" in radar and "/256/" in radar
+    assert "preload" in radar and "nextReady" in radar and "IntersectionObserver" in radar
