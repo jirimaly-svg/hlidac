@@ -63,7 +63,7 @@ if command -v ufw >/dev/null; then
         rule=${line#ufw }
         # shellcheck disable=SC2086  # pravidlo se má rozdělit na slova (bez komentáře, ten ufw delete nepotřebuje)
         ufw delete ${rule%% comment *} >/dev/null && n=$((n + 1))
-    done < <(LC_ALL=C ufw show added 2>/dev/null | grep -E "^ufw allow .*comment 'Hlidac (DNS|web)'" || true)
+    done < <(LC_ALL=C ufw show added 2>/dev/null | grep -E "^ufw allow .*comment 'Hlidac (DNS|web|Ecowitt|cidla)'" || true)
     echo "  Firewall: odebraná pravidla Hlídače: $n."
 fi
 

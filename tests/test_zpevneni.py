@@ -169,3 +169,26 @@ def test_install_d_follows_symlink_which_is_why_we_check(tmp_path):
     (tmp_path / "aktualizace").symlink_to(target)
     subprocess.run(["install", "-d", "-m", "0700", str(tmp_path / "aktualizace")], check=True)
     assert (tmp_path / "aktualizace").is_symlink() and oct(target.stat().st_mode)[-3:] == "700"
+
+
+def test_firewall_povoli_meteostanici_a_cidla_a_odinstalace_je_ukliti():
+    """Bez pravidel ufw by data ze stanice (8091) a čidel (8092) na Linuxu nedošla. Jen z místní
+    sítě, chyba nesmí zastavit instalaci a odinstalace musí pravidla zase smazat."""
+    inst = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    uninst = (ROOT / "scripts/linux/uninstall.sh").read_text(encoding="utf-8")
+    assert '"8091/tcp:Hlidac Ecowitt" "8092/tcp:Hlidac cidla"' in inst
+    assert '|| warn "Pravidlo firewallu pro port $port se nepodařilo přidat"' in inst
+    assert inst.count('ufw allow from "$LAN_NET" to any port') == 2          # nikdy ne z celého světa
+    assert "comment 'Hlidac (DNS|web|Ecowitt|cidla)'" in uninst
+
+
+def test_workflow_instalace_nepouziva_negaci_ktera_pod_bash_e_nic_nekontroluje():
+    wf = (ROOT / ".github/workflows/linux-instalace.yml").read_text(encoding="utf-8")
+    assert not [ln for ln in wf.splitlines() if ln.strip().startswith("! ")]
+    assert wf.count('bash "$RUNNER_TEMP/ufw_check.sh"') >= 2                # i po opakované instalaci
+    inst = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    uninst = (ROOT / "scripts/linux/uninstall.sh").read_text(encoding="utf-8")
+    import re
+    comments = set(re.findall(r":Hlidac (\w+)\"", inst))
+    allowed = re.search(r"comment 'Hlidac \(([^)]*)\)'", uninst).group(1).split("|")
+    assert comments and comments <= set(allowed)                             # odinstalace smaže vše, co instalace přidá

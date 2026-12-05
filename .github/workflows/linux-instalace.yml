@@ -31,6 +31,19 @@ jobs:
           ip -4 addr; ip -4 route
           getent hosts github.com
 
+      - name: Firewall ufw na runneru (jen nainstalovat, nezapínat)
+        run: |
+          command -v ufw || sudo apt-get install -y ufw
+          cat > "$RUNNER_TEMP/ufw_check.sh" <<'SH'
+          # pravidla Hlídače: DNS (udp+tcp), web, meteostanice, čidla - všechna jen z místní sítě, bez duplicit
+          set -eu
+          sudo ufw show added | tee "$RUNNER_TEMP/ufw.txt"
+          [ "$(grep -c "comment 'Hlidac " "$RUNNER_TEMP/ufw.txt")" -eq 5 ]
+          grep -q "port 8091 proto tcp comment 'Hlidac Ecowitt'" "$RUNNER_TEMP/ufw.txt"
+          grep -q "port 8092 proto tcp comment 'Hlidac cidla'" "$RUNNER_TEMP/ufw.txt"
+          if grep "comment 'Hlidac " "$RUNNER_TEMP/ufw.txt" | grep -v "allow from "; then exit 1; fi
+          SH
+
       - name: Instalace (install.sh)
         run: sudo bash scripts/linux/install.sh
 
@@ -55,6 +68,7 @@ jobs:
           getent hosts github.com
           cat /etc/systemd/resolved.conf.d/hlidac.conf
           ls -l /opt/hlidac/venv
+          RUNNER_TEMP="$RUNNER_TEMP" bash "$RUNNER_TEMP/ufw_check.sh"
 
       - name: Aktualizace 1 - druhé spuštění install.sh (stejný zdroj)
         run: |
@@ -69,6 +83,7 @@ jobs:
           dig +time=5 +tries=1 @"$LAN_IP" -p 53 github.com A | grep "status: "
           curl -fsS -o /dev/null http://127.0.0.1:8080/login
           getent hosts github.com
+          RUNNER_TEMP="$RUNNER_TEMP" bash "$RUNNER_TEMP/ufw_check.sh"     # opakovaná instalace = žádné duplicity
 
       - name: Aktualizace přes update.sh (jen kontrola, co jde bez GitHubu)
         run: |
@@ -134,12 +149,14 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8080/login
           getent hosts github.com
           sudo test ! -e /var/lib/hlidac-update/ceka
+          RUNNER_TEMP="$RUNNER_TEMP" bash "$RUNNER_TEMP/ufw_check.sh"     # opakovaná instalace = žádné duplicity
 
       - name: Odinstalace (uninstall.sh)
         run: |
           set -x
           sudo bash /opt/hlidac/uninstall.sh --yes
-          ! systemctl is-active --quiet hlidac
+          if systemctl is-active --quiet hlidac; then exit 1; fi     # „! příkaz“ by pod bash -e nic nekontroloval
+          if sudo ufw show added | grep "comment 'Hlidac "; then exit 1; fi
           test ! -e /opt/hlidac
           test ! -e /etc/systemd/resolved.conf.d/hlidac.conf
           sudo ss -lunp 'sport = :53'
