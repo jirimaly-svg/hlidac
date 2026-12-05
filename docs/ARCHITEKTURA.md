@@ -70,3 +70,21 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
 3. Linux Mint box, Docker (`network_mode: host`), režim brány s conntrack, objemy dat, volitelné blokování
 4. Ollama a DeepSeek: AI pracuje nad funkcemi z `queries.py` (vystavené přes API a OpenAPI pro Open WebUI),
    čísla počítá aplikace a model je jen shrnuje
+5. Čidla mimo síť a vzdálený přístup (navazuje na fázi 3, běží na Linux Mint boxu):
+   - **5a – společná vrstva čidel:** obecná tabulka měření (zařízení, veličina, hodnota, čas), příjem přes
+     MQTT (Mosquitto na Linux boxu, jen z LAN), obecná upozornění: hodnota mimo rozsah, náhlá změna,
+     čidlo nehlásí, slabá baterie. `ecowitt.py` zůstává beze změny (HTTP příjem už hotový).
+   - **5b – vzdálený přístup:** Tailscale na Linux boxu a v telefonu; GUI poslouchá i na adrese Tailscale,
+     jméno z MagicDNS v `allowed_hosts`. Nic se nevystavuje do internetu (LTE je za CGNAT).
+     Upozornění dál přes Telegram, web slouží k prohlížení grafů.
+   - **5c – udírna Borniak (Wi-Fi, aplikace Borcook):** nejdřív průzkum – Hlídač zaznamená, kam udírna
+     komunikuje (DNS, režim B) a jaké porty má otevřené. Lokální rozhraní → napojení do vrstvy čidel;
+     jen cloud → Hlídač hlídá jen dostupnost a kam posílá data, ovládání zůstává v Borcooku.
+   - **5d – včelí váha:** 4–6 úlů cca 150 m od domu, bez elektřiny. Jedna krabička u úlů (ESP32 + LoRa
+     868 MHz, HX711 a tenzometry pro každý úl, teplotní čidlo pro kompenzaci driftu), baterie LiFePO4
+     s malým solárním panelem, měření 1× za 30–60 min v hlubokém spánku. U domu LoRa přijímač → MQTT.
+     Začít 1–2 kontrolními úly, krabička rovnou na 6 vstupů. Upozornění: denní přírůstek (snůška),
+     náhlý propad o kilogramy (roj), zimní úbytek zásob s odhadem, výpadek čidla nebo baterie.
+   - **5e – vlastní stanice Ecowitt (GW2000):** po koupi jen nasměrovat bránu na `ecowitt.py`.
+     Limity brány GW2000: venkovní stanice, srážkoměr a čidlo blesků po 1 kusu; 8 čidel teploty
+     a vlhkosti (WN30/WN31), 8 teplotních sond WN34, 16 půdních čidel.
