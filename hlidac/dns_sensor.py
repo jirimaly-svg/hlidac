@@ -352,6 +352,18 @@ class GuardedHandler(DNSHandler):
         self.request.sendall(struct.pack("!H", len(rdata)) + rdata)
 
 
+def address_present(ip: str | None) -> bool:
+    """Je adresa pořád přiřazená některému rozhraní tohoto počítače? Když to nejde zjistit,
+    raději ano (běžící DNS se kvůli chybě zjišťování nevypne)."""
+    if not ip:
+        return False
+    try:
+        import psutil
+        return any(a.address.split("%")[0] == ip for addrs in psutil.net_if_addrs().values() for a in addrs)
+    except Exception:
+        return True
+
+
 class DNSSensor:
     """Spouští UDP+TCP server. ``listen = "auto"`` znamená IP adresu tohoto počítače v místní
     síti (rozhraní s výchozí cestou). Na Linuxu tak Hlídač nekoliduje se systemd-resolved,
@@ -414,6 +426,9 @@ class DNSSensor:
                 return
             addr = self.wanted_address()
             if addr is None:
+                if self.servers and self.running and address_present(self.address):
+                    # zjištění IP krátce selhalo, ale adresa na počítači pořád je - běžící DNS nerušit
+                    return
                 self._close()
                 self.error = "Čekám na připojení k síti (počítač zatím nemá IP adresu v místní síti)."
                 return

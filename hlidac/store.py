@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import sqlite3
 import threading
 import time
 from dataclasses import dataclass
@@ -193,6 +194,8 @@ class Recorder:
         self._own_mac = netutil.own_mac()
         self._alert_budget: dict[tuple[int, int], int] = {}  # (device, hodina) -> počet
         self.processed = 0
+        self.failed = 0
+        self._fail_logged = -1e9
         self.dropped = 0
         self.discard = False   # nouzový režim (databáze nejde otevřít): nic nehromadit v paměti
 
@@ -235,7 +238,8 @@ class Recorder:
                 try:
                     self.process(batch)
                 except Exception:
-                    log.exception("Zápis dávky DNS dotazů selhal")
+                    self.failed += len(batch)
+                    self._log_failure("Zápis dávky DNS dotazů selhal (databáze?)")
 
     def _mac_for(self, ip: str) -> str | None:
         mac = self._arp.get(ip)
@@ -245,16 +249,42 @@ class Recorder:
         return mac
 
     def process(self, batch: list[QueryEvent]) -> None:
+        """Zápis dávky. Každá událost má vlastní savepoint: vadná událost (chyba kategorizace,
+        zápisu upozornění…) se přeskočí a zbytek dávky se uloží - dřív jedna chyba zahodila
+        až 5000 dotazů."""
         with self.db.session() as conn:
+            conn.execute("BEGIN")        # jedna transakce na dávku, savepointy jsou vnořené
             dev_cache: dict[str, int] = {}
             for ev in batch:
-                is_self = ev.client_ip in SELF_IPS or ev.client_ip == self._own_ip
-                if ev.client_ip not in dev_cache:
-                    mac = self._own_mac if is_self else self._mac_for(ev.client_ip)
-                    ip = self._own_ip if is_self else ev.client_ip
-                    dev_cache[ev.client_ip] = upsert_device(conn, ip, mac, ev.ts, is_self=is_self)
-                self._record(conn, dev_cache[ev.client_ip], ev)
-                self.processed += 1
+                conn.execute("SAVEPOINT ev")
+                try:
+                    is_self = ev.client_ip in SELF_IPS or ev.client_ip == self._own_ip
+                    new_dev = ev.client_ip not in dev_cache
+                    if new_dev:
+                        mac = self._own_mac if is_self else self._mac_for(ev.client_ip)
+                        ip = self._own_ip if is_self else ev.client_ip
+                        dev_cache[ev.client_ip] = upsert_device(conn, ip, mac, ev.ts, is_self=is_self)
+                    self._record(conn, dev_cache[ev.client_ip], ev)
+                except sqlite3.OperationalError:
+                    conn.execute("ROLLBACK TO ev")
+                    raise                # zamčená / plná / vadná databáze: ukončit dávku, ne čekat u každé události
+                except Exception:
+                    conn.execute("ROLLBACK TO ev")
+                    if new_dev:
+                        dev_cache.pop(ev.client_ip, None)   # zařízení se se savepointem vrátilo
+                    self.failed += 1
+                    self._log_failure("Zápis DNS dotazu %s selhal, přeskakuji ho" % ev.qname[:80])
+                else:
+                    self.processed += 1
+                finally:
+                    conn.execute("RELEASE ev")
+
+    def _log_failure(self, msg: str) -> None:
+        """Traceback nejvýš jednou za 5 minut - při trvalé chybě by jinak zaplavil log."""
+        now = time.monotonic()
+        if now - self._fail_logged >= 300:
+            self._fail_logged = now
+            log.exception("%s (další stejné chyby 5 minut jen počítám: celkem %d)", msg, self.failed)
 
     def _record(self, conn, device_id: int, ev: QueryEvent) -> None:
         name = normalize(ev.qname)
