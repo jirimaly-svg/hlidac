@@ -60,7 +60,10 @@ def query_upstream(packet: bytes, host: str, port: int, *, tcp: bool, timeout: f
                 if len(data) >= 2:
                     length = struct.unpack("!H", data[:2])[0]
                     if len(data) - 2 >= length:
-                        return data[2:2 + length]
+                        ans = data[2:2 + length]
+                        if len(ans) < 12 or ans[:2] != packet[:2]:
+                            raise ConnectionError(f"upstream {host}:{port} poslal odpověď s jiným ID")
+                        return ans
                 sock.settimeout(left())
                 chunk = sock.recv(UDP_BUFFER)
                 if not chunk:
@@ -104,14 +107,31 @@ class ForwardingResolver(BaseResolver):
         tcp = handler.protocol == "tcp"
         t0 = time.perf_counter()
         reply = None
-        packet = request.pack()
+        # upstream dostane dotaz klienta přesně v původních bajtech (GuardedHandler.get_reply)
+        packet = getattr(handler, "query_raw", None) or request.pack()
+        handler.upstream_tried = True
+        raw = None
         for host, port in self.upstreams:
             try:
                 raw = query_upstream(packet, host, port, tcp=tcp, timeout=self.timeout)
-                reply = DNSRecord.parse(raw)
-                break
             except Exception as exc:  # timeout, síť
                 log.debug("Upstream %s:%s selhal: %s", host, port, exc)
+                continue
+            try:
+                reply = DNSRecord.parse(raw)
+                break
+            except Exception:
+                if plausible_answer(raw, packet):
+                    # platná odpověď, které dnslib nerozumí (např. 8bitový název) - předá se beze změny
+                    reply = request.reply()
+                    reply.header.rcode = raw[3] & 0x0F
+                    break
+                log.debug("Upstream %s:%s poslal nesmyslnou odpověď", host, port)
+                raw = None
+        if reply is not None:
+            # Odpověď routeru se klientovi předá přesně tak, jak přišla (GuardedHandler.get_reply);
+            # rozparsovaná slouží jen pro záznam dotazu.
+            handler.upstream_raw = raw
         if reply is None:
             self.errors += 1
             reply = request.reply()
@@ -202,8 +222,88 @@ class _Limits:
                 del self.by_client[kind][ip]
 
 
+def question_end(packet: bytes) -> int | None:
+    """Konec první otázky v DNS zprávě (za QTYPE a QCLASS), nebo None."""
+    i = 12
+    while i < len(packet):
+        n = packet[i]
+        if n == 0:
+            return i + 5 if i + 5 <= len(packet) else None
+        if n & 0xC0:
+            return None                      # komprese v dotazu nebývá
+        i += n + 1
+    return None
+
+
+def plausible_answer(raw: bytes, packet: bytes) -> bool:
+    """Odpověď, které dnslib nerozumí, se předá klientovi jen když vypadá jako odpověď
+    právě na tenhle dotaz: příznak odpovědi, stejné ID a stejná otázka."""
+    if len(raw) < 12 or len(packet) < 12 or raw[:2] != packet[:2] or not raw[2] & 0x80:
+        return False
+    end = question_end(packet)
+    if end is None:
+        return True                          # dotaz bez čitelné otázky: stačí ID a příznak odpovědi
+    return len(raw) >= end and raw[4:6] == packet[4:6] and raw[12:end] == packet[12:end]
+
+
+def is_response(data: bytes) -> bool:
+    return len(data) >= 3 and bool(data[2] & 0x80)
+
+
+def servfail_for(data: bytes) -> bytes | None:
+    """Minimální SERVFAIL ke zprávě, které dnslib nerozumí: stejné ID, příznak odpovědi,
+    bez otázek. Kratší než hlavička = nedá se odpovědět."""
+    if len(data) < 12:
+        return None
+    flags = (data[2] & 0x79) | 0x80                 # QR=1, opcode a RD zachovat
+    return data[:2] + bytes([flags, 0x80 | 2]) + b"\x00" * 8     # RA=1, RCODE=SERVFAIL
+
+
 class GuardedHandler(DNSHandler):
-    """DNSHandler z dnslib s termínem pro TCP a stropem souběhu (viz _Limits)."""
+    """DNSHandler z dnslib s termínem pro TCP a stropem souběhu (viz _Limits).
+
+    ``get_reply``: klient má vždy dostat odpověď routeru beze změny. dnslib se používá jen na
+    čtení (záznam dotazu); když dotazu nebo odpovědi nerozumí nebo ji neumí znovu sbalit,
+    pošle se odpověď routeru tak, jak přišla, případně se dotaz přepošle jako surová data."""
+
+    upstream_raw: bytes | None = None
+    upstream_tried = False
+    query_raw: bytes | None = None
+
+    def get_reply(self, data):
+        self.upstream_raw = None
+        self.upstream_tried = False
+        self.query_raw = bytes(data)
+        try:
+            rdata = super().get_reply(data)
+        except Exception as exc:
+            if self.upstream_raw is not None:
+                return self.upstream_raw
+            fail = servfail_for(self.query_raw)
+            if self.upstream_tried and fail is not None:
+                return fail                  # upstreamy už se zkoušely - neptat se jich podruhé
+            log.debug("DNS: dotazu nerozumím (%s), přeposílám beze změny", exc)
+            return self._forward_raw(self.query_raw)
+        if self.upstream_raw is not None:
+            return self.upstream_raw
+        return rdata
+
+    def _forward_raw(self, data: bytes) -> bytes:
+        res = self.server.resolver
+        tcp = self.protocol == "tcp"
+        for host, port in getattr(res, "upstreams", []):
+            try:
+                raw = query_upstream(data, host, port, tcp=tcp, timeout=res.timeout)
+            except Exception as exc:
+                log.debug("Upstream %s:%s selhal (surový dotaz): %s", host, port, exc)
+                continue
+            if plausible_answer(raw, data):
+                return raw
+            log.debug("Upstream %s:%s poslal nesmyslnou odpověď (surový dotaz)", host, port)
+        fail = servfail_for(data)
+        if fail is None:
+            raise DNSError("Dotaz kratší než hlavička DNS")
+        return fail
 
     def handle(self):
         limits: _Limits = self.server.limits
@@ -214,8 +314,8 @@ class GuardedHandler(DNSHandler):
         try:
             if kind == "tcp":
                 self._handle_tcp(limits)
-            else:
-                super().handle()
+            elif not is_response(self.request[0]):
+                super().handle()                        # odpověď místo dotazu se zahodí (žádný ping-pong)
         except (OSError, socket.timeout, DNSError):
             pass                                        # nečinné / přerušené spojení, vadný paket
         finally:
@@ -244,6 +344,8 @@ class GuardedHandler(DNSHandler):
             if not chunk:
                 return
             data += chunk
+        if is_response(data[2:2 + length]):
+            return                                      # odpověď místo dotazu - neodpovídat
         # termín platí jen pro čtení dotazu - dotaz na upstream má vlastní timeout
         rdata = self.get_reply(data[2:2 + length])
         self.request.settimeout(limits.TCP_IDLE)
