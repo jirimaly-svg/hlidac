@@ -12,3 +12,5 @@ start-hlidac.bat
 .venv-zkusebni/
 zkusebni-data/
 /lte_log.csv
+.venv-new/
+.venv-old-*/
