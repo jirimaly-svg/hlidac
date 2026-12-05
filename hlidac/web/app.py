@@ -986,7 +986,7 @@ def create_app(svc) -> FastAPI:
     def oui_update():
         if not _start_list_job(_run_oui_update, (), "Stahuji databázi výrobců…"):
             return _lists_busy()
-        return RedirectResponse("/settings#oui", status_code=303)
+        return RedirectResponse("/settings", status_code=303)   # nahoru: tam je zpráva o průběhu
 
     @app.post("/settings/lists/{source_id}/toggle")
     def lists_toggle(source_id: int):
