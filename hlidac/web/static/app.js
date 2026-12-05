@@ -335,7 +335,7 @@ function initRadarMap(lat, lon, place, tower, points) {
       });
     }
 
-    let frames = [], host = "", layers = {}, pos = 0, timer = null;
+    let frames = [], host = "", layers = {}, ready = {}, pos = 0, timer = null, failed = 0;
     const status = (t) => { el("radar-status").textContent = t; };
     try {
       const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
@@ -350,14 +350,32 @@ function initRadarMap(lat, lon, place, tower, points) {
     if (!frames.length || !host) { status("Radar nevrátil žádné snímky."); return; }
     map.attributionControl.addAttribution('Weather data by <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>');
 
+    // RainViewer od 1. 1. 2026: nejvýš zoom 7 a 100 požadavků za minutu z jedné IP. Snímky se stahují
+    // postupně, jeden po druhém, a přehrávání jde jen po stažených - dřív se každý snímek začal
+    // stahovat až při zobrazení a na pomalém LTE animace ukazovala prázdnou mapu. Stažený snímek
+    // se z mapy zase sundá (zůstane v mezipaměti prohlížeče): posun mapy pak stahuje jen ten zobrazený.
     const layer = (f) => {
       if (!layers[f.path]) {
         // barevné schéma 2 (Universal Blue), vyhlazení 1, sníh zvlášť 1; cesta přesně z API (ne skládat z času)
-        layers[f.path] = L.tileLayer(host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", {
-          opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 10,
+        const l = L.tileLayer(host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", {
+          opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 10, updateWhenIdle: true, keepBuffer: 0,
         });
+        l.on("load", () => { ready[f.path] = true; progress(); });
+        l.on("tileerror", () => { failed += 1; });
+        layers[f.path] = l;
       }
       return layers[f.path];
+    };
+    const loadedCount = () => frames.filter((f) => ready[f.path]).length;
+    const progress = () => {
+      const n = loadedCount();
+      if (failed >= 4) status("Radar omezil stahování (nejvýš 100 dlaždic za minutu) – zkus to za chvíli.");
+      else status(n < frames.length ? `staženo ${n}/${frames.length} snímků` : `${frames.length} snímků`);
+      el("radar-play").disabled = n < 2;
+    };
+    const hide = (f) => {                      // snímek pryč z mapy, jen když se zrovna neukazuje
+      const l = layers[f.path];
+      if (l && f !== frames[pos] && map.hasLayer(l)) map.removeLayer(l);
     };
     const show = (i) => {
       const prev = frames[pos];
@@ -366,28 +384,62 @@ function initRadarMap(lat, lon, place, tower, points) {
       const l = layer(f);
       if (!map.hasLayer(l)) l.addTo(map);
       l.setOpacity(0.7);
-      if (prev && prev !== f && layers[prev.path]) layers[prev.path].setOpacity(0);
+      if (prev && prev !== f && layers[prev.path]) {
+        layers[prev.path].setOpacity(0);
+        setTimeout(() => hide(prev), 400);
+      }
       const d = new Date(f.time * 1000);
       const ago = Math.round((Date.now() / 1000 - f.time) / 60);
       el("radar-time").textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")} (před ${ago} min)`
         + ` · snímek ${pos + 1}/${frames.length}`;
     };
+    // další stažený snímek (přeskočí nestažené, ať animace neukazuje prázdnou mapu)
+    const nextReady = (from, step) => {
+      for (let k = 1; k <= frames.length; k++) {
+        const j = (from + step * k + frames.length * k) % frames.length;
+        if (ready[frames[j].path]) return j;
+      }
+      return from;
+    };
+    // stahovat snímky postupně od nejnovějšího, vždy až po dokončení předchozího
+    const queue = frames.map((f, i) => i).reverse();
+    const preload = () => {
+      if (failed >= 4) return;
+      const i = queue.find((j) => !ready[frames[j].path] && !map.hasLayer(layer(frames[j])));
+      if (i === undefined) return;
+      const f = frames[i];
+      const l = layer(f);
+      // sundat až po doznění prolnutí dlaždic (Leaflet je dokončuje ještě po události load)
+      l.once("load", () => setTimeout(() => { hide(f); preload(); }, 400));
+      l.addTo(map);
+    };
     const stop = () => { clearInterval(timer); timer = null; el("radar-play").textContent = "▶ Přehrát"; };
-    el("radar-prev").onclick = () => { stop(); show(pos - 1); };
-    el("radar-next").onclick = () => { stop(); show(pos + 1); };
+    el("radar-prev").onclick = () => { stop(); show(nextReady(pos, -1)); };
+    el("radar-next").onclick = () => { stop(); show(nextReady(pos, 1)); };
     el("radar-play").onclick = () => {
       if (timer) return stop();
       el("radar-play").textContent = "⏸ Zastavit";
-      timer = setInterval(() => show(pos + 1), 800);
+      timer = setInterval(() => show(nextReady(pos, 1)), 800);
     };
     pos = frames.length - 1;
-    show(pos);       // nejnovější snímek; ostatní se stáhnou až při přehrávání
-    status(`${frames.length} snímků`);
+    show(pos);                       // nejnovější snímek hned
+    layer(frames[pos]).once("load", () => setTimeout(preload, 300));   // ostatní až po něm
+    progress();
   }
 
   el("radar-load").onclick = () => { if (el("radar-remember").checked) remember(true); start(); };
   el("radar-forget").onclick = (e) => { e.preventDefault(); remember(false); e.target.textContent = "Dobře, příště až po kliknutí"; };
-  if (remembered()) start();
+  // „zobrazovat vždy“: mapu stáhnout až když je vidět a stránka je načtená (grafy mají přednost)
+  if (remembered()) {
+    const box = el("radar-off");
+    const go = () => {
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } });
+        io.observe(box);
+      } else start();
+    };
+    if (document.readyState === "complete") go(); else window.addEventListener("load", go, { once: true });
+  }
 }
 
 // Vlastní čidla: graf posledních 7 dní pro každou veličinu (data vložená do stránky)
