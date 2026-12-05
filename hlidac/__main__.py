@@ -38,6 +38,8 @@ class Services:
 
     def __init__(self, home: str | None = None, early_dns: bool = False):
         self.cfg = load_config(home)
+        from . import oui
+        oui.set_home(self.cfg.home)
         self.restored = False
         self.storage_error: str | None = None
         self.categorizer = Categorizer()

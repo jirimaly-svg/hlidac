@@ -271,4 +271,12 @@
   </table>
   <p class="small muted">Vedle seznamů používá Hlídač vlastní přibalená pravidla (Smart TV, Google, Apple, Microsoft…), ta fungují i bez stahování.</p>
 </div>
+<div class="panel" id="oui" style="margin-top:16px">
+  <div class="row" style="justify-content:space-between">
+    <h2>Databáze výrobců zařízení</h2>
+    <form method="post" action="/settings/oui/update"><button class="btn" {% if job.running %}disabled{% endif %}>Aktualizovat</button></form>
+  </div>
+  <p class="small">{% if oui.entries %}Aktualizováno {{ oui.updated|ts }}, {{ oui.entries }} výrobců.{% else %}Zatím přibalená databáze (rok 2024) – novější zařízení se mohou ukazovat jako „neznámý výrobce“.{% endif %}</p>
+  <p class="small muted">Podle začátku MAC adresy pozná výrobce zařízení. Stahuje se jen po kliknutí (registr IEEE, případně Wireshark, ~4 MB) a doplní výrobce i u zařízení, kde zatím chybí.</p>
+</div>
 {% endblock %}

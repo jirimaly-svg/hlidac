@@ -5,7 +5,7 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 
 - **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi.
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
-  se chování sítě nemění). Seznamy domén stahuje jen tehdy, když na to klikneš v Nastavení.
+  se chování sítě nemění). Seznamy domén a databázi výrobců zařízení stahuje jen tehdy, když na to klikneš v Nastavení.
   Měření kvality připojení (pingy, test rychlosti) běží jen tehdy, když ho zapneš na stránce Připojení.
   Kontrola nového firmwaru routeru (1× denně stránka podpory TP-Link) běží jen tehdy, když ji zapneš
   v Nastavení → Zabezpečení routeru. Firmware Hlídač nikdy sám neinstaluje.
