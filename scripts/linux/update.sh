@@ -34,8 +34,15 @@ PY
 }
 
 FINISHED=0
-# zabitá aktualizace (timeout systemd, vypnutí PC) nesmí v GUI viset jako „běží…“ navždy
-trap '[ "$FINISHED" = 1 ] || state failed "Aktualizace byla přerušena. Hlídač běží dál (nová verze se buď nepřepnula, nebo se vrátí předchozí)."' EXIT
+TMP=""
+# Jediný trap EXIT (druhý by ten první přepsal): zabitá aktualizace (timeout systemd, vypnutí PC)
+# nesmí v GUI viset jako „běží…“ navždy a dočasná složka se smaže při jakémkoli konci.
+on_exit() {
+    [ "$FINISHED" = 1 ] || state failed "Aktualizace byla přerušena. Hlídač běží dál (nová verze se buď nepřepnula, nebo se vrátí předchozí)."
+    if [ -n "$TMP" ]; then rm -rf "$TMP"; fi
+}
+trap on_exit EXIT
+trap 'exit 143' TERM INT HUP      # signál = řádný konec, tedy se provede on_exit (jako v install.sh)
 done_state() { FINISHED=1; state "$@"; }
 state running "Aktualizace běží…"
 echo "Aktualizace Hlídače $(date '+%d.%m.%Y %H:%M:%S')"
@@ -83,8 +90,7 @@ REF=${SHA:-main}
 if [ -n "$SHA" ]; then echo "Instaluji verzi ${SHA:0:7} (ta, kterou ukázalo Nastavení)"
 else echo "Instaluji nejnovější verzi z main"; fi
 
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+TMP=$(mktemp -d) || { TMP=""; done_state failed "Nejde vytvořit dočasnou složku (je plný disk?). Hlídač běží dál."; exit 1; }
 # token jen přes stdin (curl -K -), ne na příkazové řádce - tu vidí každý uživatel PC v `ps`
 CURLCFG="header = \"Accept: application/vnd.github+json\""
 [ -n "$TOKEN" ] && CURLCFG="$CURLCFG
