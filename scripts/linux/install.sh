@@ -42,6 +42,7 @@ die()  { printf '\n%sCHYBA: %s%s\n' "$R$B" "$*" "$N" >&2; exit 1; }
 
 TMP=$(mktemp -d)
 SWITCHED=0     # 1 = symlink už ukazuje na novou verzi
+EVER_SWITCHED=0  # 1 = nová verze už někdy běžela (i po návratu) - její složku pak nemazat
 COMMITTED=0    # 1 = nová verze prošla kontrolou (nebo není kam se vracet)
 on_exit() {
     # Skript skončil po přepnutí, ale před úspěšnou kontrolou (chyba příkazu, Ctrl+C, SIGTERM
@@ -50,6 +51,12 @@ on_exit() {
         rollback_now || true
     elif [ "$COMMITTED" = 0 ] && declare -F restore_managed >/dev/null; then
         restore_managed || true   # skončilo před přepnutím: stará verze běží - i se starými skripty
+    fi
+    # nová verze se nikdy nepřepnula (chyba venv, konfigurace, kontroly): její složku uklidit.
+    # Po přepnutí a návratu ji nechat - mohl z ní ještě běžet proces; uklidí ji cleanup_releases.
+    if [ "$EVER_SWITCHED" = 0 ] && [ "$COMMITTED" = 0 ] && [ -n "${NEW:-}" ] && [ -d "$NEW" ] \
+            && [ "$(readlink -f "$VENV" 2>/dev/null)" != "$(readlink -f "$NEW/venv")" ]; then
+        rm -rf "$NEW"
     fi
     rm -rf "$TMP"
 }
@@ -139,9 +146,11 @@ migrate_legacy_venv "$VENV" "$RELEASES"
 PREV=$(current_release "$VENV")
 SHA_TAG=${HLIDAC_SHA:-}
 SHA_TAG=${SHA_TAG//[^0-9a-f]/}
-NEW=$RELEASES/$(date +%Y%m%d-%H%M%S)-${SHA_TAG:0:12}
-NEW=${NEW%-}
-rm -rf "$NEW"
+CAND=$RELEASES/$(date +%Y%m%d-%H%M%S)-${SHA_TAG:0:12}
+CAND=${CAND%-}
+# existující složku nikdy nepřepisovat ani nemazat (on_exit maže jen $NEW, proto se nastaví až po kontrole)
+[ -e "$CAND" ] && die "Složka nové verze $CAND už existuje (posunuté hodiny?) – zkus instalaci za minutu znovu."
+NEW=$CAND
 python3 -m venv "$NEW/venv" || die "Nejde vytvořit Python venv (chybí python3-venv?)"
 NEWPY=$NEW/venv/bin/python
 # build v dočasné kopii, ať v adresáři se staženým repem nevznikají soubory roota
@@ -441,7 +450,11 @@ step "Spuštění"
 if command -v ss >/dev/null && [ -n "$LAN_IP" ]; then
     BUSY=$(ss -H -lnu "sport = :$DNS_PORT" 2>/dev/null | awk '{print $4}' \
         | grep -Ev '^(127\.0\.0\.53|127\.0\.0\.54)%?[^:]*:' | grep -E "^(0\.0\.0\.0|\*|\[::\]|$LAN_IP)[:%]" || true)
-    [ -n "$BUSY" ] && warn "Port $DNS_PORT už drží jiný program ($BUSY) – DNS senzor se nespustí. Zjistíš: sudo ss -lunp 'sport = :$DNS_PORT'"
+    # při aktualizaci drží port běžící Hlídač - to není cizí program
+    HPID=$(systemctl show -p MainPID --value hlidac 2>/dev/null || echo 0)
+    if [ -n "$BUSY" ] && { [ "${HPID:-0}" = 0 ] || ! ss -H -lnup "sport = :$DNS_PORT" 2>/dev/null | grep -q "pid=$HPID,"; }; then
+        warn "Port $DNS_PORT už drží jiný program ($BUSY) – DNS senzor se nespustí. Zjistíš: sudo ss -lunp 'sport = :$DNS_PORT'"
+    fi
 fi
 SVC_OK=0
 MARK=/var/lib/hlidac-update/ceka
@@ -478,7 +491,7 @@ if [ -n "$PREV" ]; then
     printf '%s\n%s\n' "$PREV" "$$" > "$MARK"     # pojistka pro výpadek proudu (hlidac-guard.sh)
 fi
 switch_to "$VENV" "$NEW/venv" || die "Přepnutí na novou verzi selhalo"
-SWITCHED=1
+SWITCHED=1; EVER_SWITCHED=1
 ok "Přepnuto na novou verzi, kontroluji ji"
 set +e          # od teď každá chyba vede na návrat zpět, ne na konec skriptu
 if [ "$HAVE_SYSTEMD" = 1 ]; then
