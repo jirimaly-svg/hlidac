@@ -39,7 +39,7 @@
     {% for d in fc_days %}
     <tr><td>{{ d.day[8:10]|int }}.{{ d.day[5:7]|int }}.{% if d.hours < 20 %} <span class="small muted">(zbytek dne)</span>{% endif %}</td>
       <td>{{ d.desc }}</td>
-      <td class="num">{{ d.tmin|num(0) }} až {{ d.tmax|num(0) }} °C</td>
+      <td class="num">{{ d.tmin|num(0) }} až {{ d.tmax|num(0) }} °C{% if d.corrected %}<div class="small muted" title="Opraveno podle toho, jak se předpověď u tebe pletla proti vlastní stanici">u tebe {{ d.tmin_adj|num(0) }} až {{ d.tmax_adj|num(0) }} °C</div>{% endif %}</td>
       <td class="num">{{ d.precip|num(1) }} mm{% if d.snow %} · {{ d.snow|num(1) }} cm sněhu{% endif %}</td>
       <td class="num">{% if d.prob is not none %}{{ d.prob|num(0) }} %{% else %}—{% endif %}</td>
       <td class="num">{{ d.gust|num(0) }} km/h</td></tr>
@@ -106,6 +106,101 @@
   <p class="small muted">Horní graf: srážky (sloupce), teplota a nárazy větru. Dolní: SNR a podíl problémových měření LTE ve stejných hodinách –
     když se při dešti nebo větru propadá SNR, je to vidět pod sebou.</p>
   {% else %}<div class="empty">Zatím žádná data o počasí.</div>{% endif %}
+</div>
+
+
+<div class="panel" id="vyhled" style="margin-top:16px">
+  <h2>Výhled internetu <span class="muted small">příštích 48 h · podle předpovědi a toho, co se Hlídač naučil</span></h2>
+  {% if ptrend %}<p class="small"><span class="status-dot {{ 'status-bad' if ptrend.tone == 'bad' else ('status-warn' if ptrend.tone == 'warn' else 'status-ok') }}"></span>
+    <strong>Tlak {{ ptrend.now|num(1) }} hPa, za {{ ptrend.hours }} h {{ '%+.1f'|format(ptrend.change) }} hPa</strong> – {{ ptrend.text }}.</p>{% endif %}
+  {% if outlook.ready %}
+  {% if outlook.best %}<p>Nejlepší čas na velké stahování v příštích 24 h: <strong>{{ outlook.best.label }}</strong>
+    <span class="small muted">(čekaný podíl problémových měření {{ outlook.best.pct|num(0) }} %, obvykle {{ outlook.usual_pct|num(0) }} %)</span></p>{% endif %}
+  <table>
+    <tr><th>Kdy</th><th class="num">Čekané problémy</th><th>Proč</th></tr>
+    {% for b in outlook.blocks %}
+    <tr><td><span class="status-dot {{ 'status-bad' if b.tone == 'bad' else ('status-warn' if b.tone == 'warn' else 'status-ok') }}"></span>{{ b.label }}</td>
+      <td class="num">{{ b.pct|num(0) }} %</td>
+      <td class="small">{% if b.worse %}{{ b.worse|join(', ') }} – u tebe víc problémů{% endif %}{% if b.worse and b.weaker %}; {% endif %}{% if b.weaker %}{{ b.weaker|join(', ') }} – slabší signál{% endif %}{% if not b.worse and not b.weaker %}{{ 'obvyklé vytížení buňky v tuhle dobu' if b.tone != 'ok' else 'nic zvláštního' }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Základ je obvyklá problémovost LTE ve stejných hodinách dne za klidného počasí (večerní přetížení buňky).
+    {% if outlook.weather_known %}Počasí, které u tebe prokazatelně škodí: {{ outlook.weather_known|join(', ') }}.{% else %}Zatím se neprokázalo, že by u tebe nějaké počasí škodilo – výhled proto ukazuje hlavně vytížení buňky.{% endif %}
+    {% if fmodel and fmodel.ready %} Předpověď je opravená podle vlastní stanice.{% endif %}</p>
+  {% else %}
+  <div class="empty">Zatím málo měření LTE za klidného počasí (potřeba aspoň 30 měření ve 3 dnech) nebo chybí předpověď. Výhled se ukáže sám.</div>
+  {% endif %}
+</div>
+
+<div class="panel" id="presnost" style="margin-top:16px">
+  <h2>Přesnost předpovědi <span class="muted small">za posledních {{ acc.days }} dní · proti {{ 'vlastní stanici' if acc.source == 'ecowitt' else 'zpětným údajům Open-Meteo' }}</span></h2>
+  {% if acc.pairs %}
+  <table>
+    <tr><th>Předstih</th><th class="num">Hodin</th><th class="num">Teplota: průměrná chyba</th><th class="num">odchylka</th>
+      <th class="num">Nárazy: chyba</th><th class="num">odchylka</th><th class="num">Srážky: trefa</th></tr>
+    {% for l in acc.leads %}{% if l.n %}
+    <tr><td>{{ l.lead }} h</td><td class="num">{{ l.n }}</td>
+      <td class="num">{% if l.temp_mae is not none %}± {{ l.temp_mae|num(1) }} °C{% else %}—{% endif %}</td>
+      <td class="num">{% if l.temp_bias is not none %}{{ '%+.1f'|format(l.temp_bias) }} °C{% else %}—{% endif %}</td>
+      <td class="num">{% if l.gust_mae is not none %}± {{ l.gust_mae|num(0) }} km/h{% else %}—{% endif %}</td>
+      <td class="num">{% if l.gust_bias is not none %}{{ '%+.0f'|format(l.gust_bias) }} km/h{% else %}—{% endif %}</td>
+      <td class="num">{% if l.rain_score is not none %}{{ l.rain_score }} %{% else %}<span class="muted">málo srážek</span>{% endif %}</td></tr>
+    {% endif %}{% endfor %}
+  </table>
+  <p class="small muted">Odchylka: + = předpověď byla vyšší než skutečnost (u teploty tedy u tebe bývá chladněji). Trefa srážek = kolik
+    hodin s deštěm předpověď zachytila, bez planých poplachů.
+    {% if acc.source != 'ecowitt' %}<strong>Bez vlastní stanice</strong> se předpověď srovnává se zpětnými údaji téhož modelu – ukazuje to,
+    jak se předpověď mění s blížícím se časem, ne skutečnou chybu u domu. Opravu předpovědi Hlídač spočítá až z vlastní stanice
+    (po {{ 14 }} dnech dat).{% elif fmodel and fmodel.ready %}Oprava předpovědi je zapnutá (spočteno z {{ fmodel.station_days }} dní dat ze stanice).
+    {% else %}Na opravu předpovědi zatím chybí data (stanice: {{ fmodel.station_days if fmodel else 0 }} dní, potřeba 14 a dost dvojic v každé části dne).{% endif %}</p>
+  {% else %}
+  <div class="empty">Hlídač archivuje předpovědi od {{ acc.since|ts if acc.since else 'příštího stažení počasí' }}{% if acc.archived %} ({{ acc.archived }} hodin){% endif %}.
+    Srovnání se skutečností se ukáže, jakmile uplynou první předpovídané hodiny.</div>
+  {% endif %}
+</div>
+
+<div class="panel" id="stanice" style="margin-top:16px">
+  <h2>Vlastní meteostanice Ecowitt</h2>
+  {% set e = eco %}
+  {% if e.error %}<div class="info-banner" style="border-color:var(--high)">{{ e.error }}</div>{% endif %}
+  {% if e.enabled and e.pending and e.pending.fp %}
+  <div class="info-banner">
+    {% if e.pending.new_ip %}<strong>Schválená stanice se ozvala z nové adresy</strong> {{ e.pending.ip }} (dosud {{ e.approved_ip }}, {{ e.pending.ts|ago }}).
+    Pokud jsi stanici nepřepojoval, nepřijímej – může to být jiné zařízení. Aby se adresa neměnila, rezervuj stanici v routeru pevnou IP.
+    {% else %}<strong>{{ 'Ozvala se jiná stanice' if e.approved else 'Ozvala se stanice' }}</strong>{% if e.pending.model %} {{ e.pending.model }}{% endif %} z adresy {{ e.pending.ip }} ({{ e.pending.ts|ago }}).
+    Data se uloží, až ji přijmeš{% if e.approved %} – nahradí dosavadní stanici{% endif %}.{% endif %}
+    <form class="inline" method="post" action="/pocasi/ecowitt"><input type="hidden" name="action" value="approve"><input type="hidden" name="fp" value="{{ e.pending.fp }}"><button class="btn small primary">Přijmout</button></form>
+  </div>
+  {% endif %}
+  {% if e.last %}
+  <p><span class="status-dot {{ 'status-ok' if e.fresh else 'status-bad' }}"></span>
+    {% if e.fresh %}Stanice posílá data{% else %}Stanice se odmlčela{% endif %} · poslední {{ e.last.ts|ago }}
+    {% if e.station_ip %}· {{ e.station_ip }}{% endif %}</p>
+  <div class="grid g4" style="margin-bottom:12px">
+    <div class="panel stat"><div class="v">{{ e.last.temp_c|num(1) }}<span class="unit"> °C</span></div><div class="l">teplota</div></div>
+    <div class="panel stat"><div class="v">{{ e.last.humidity|num(0) }}<span class="unit"> %</span></div><div class="l">vlhkost</div></div>
+    <div class="panel stat"><div class="v">{{ e.last.pressure_hpa|num(1) }}<span class="unit"> hPa</span></div><div class="l">tlak</div></div>
+    <div class="panel stat"><div class="v">{{ e.last.gust_kmh|num(0) }}<span class="unit"> km/h</span></div><div class="l">nárazy · srážky {{ e.last.rain_rate_mm|num(1) }} mm/h</div></div>
+  </div>
+  {% endif %}
+  <form method="post" action="/pocasi/ecowitt" class="row" style="gap:12px;flex-wrap:wrap">
+    <input type="hidden" name="action" value="save">
+    <label><input type="checkbox" name="enabled" value="1" {% if e.enabled %}checked{% endif %}> přijímat data ze stanice</label>
+    <label>port <input name="port" value="{{ e.port }}" size="6" inputmode="numeric"></label>
+    <button class="btn">Uložit</button>
+    {% if e.approved %}</form><form class="inline" method="post" action="/pocasi/ecowitt"><input type="hidden" name="action" value="forget"><button class="btn small">Odebrat stanici</button>{% endif %}
+  </form>
+  <p class="small muted" style="margin-top:10px">Nastavení ve stanici (aplikace <strong>WS View Plus</strong> nebo <strong>Ecowitt</strong> →
+    Weather Services → <strong>Customized</strong>): Enable, protokol <strong>Ecowitt</strong>, Server IP
+    <span class="mono">{{ my_ip or 'adresa tohoto počítače' }}</span>, Path <span class="mono">{{ e.path }}</span>, Port
+    <span class="mono">{{ e.port }}</span>, Upload Interval 60 s. Data jdou přímo sem, ne přes cloud.
+    Hlídač přijímá jen z místní sítě a jen od stanice, kterou přijmeš.
+    {% if e.enabled and not e.running %}<strong>Příjem teď neběží</strong> (viz chyba výše, případně restartuj Hlídač).{% endif %}
+    Na Linuxu se zapnutým firewallem ufw povol port: <span class="mono">sudo ufw allow from {{ my_net }} to any port {{ e.port }} proto tcp</span>.
+    Stanici doporučuji v routeru rezervovat pevnou IP – data se přijímají jen ze schválené adresy.
+    Na Windows potvrď dotaz firewallu, pokud se objeví.</p>
+  <p class="small muted">Co stanice přinese: přesné srážky a vítr přímo u domu (mají přednost před Open-Meteo při vyhodnocení LTE),
+    trend tlaku pro krátkodobý odhad a po 2 týdnech opravu předpovědi podle toho, jak se u tebe plete.</p>
 </div>
 
 {% set back = "pocasi" %}{% include "_pocasi_lte.html" %}

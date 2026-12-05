@@ -110,7 +110,7 @@ form.inline { display: inline; }
 .login { max-width: 360px; margin: 12vh auto; }
 .login input { width: 100%; margin-bottom: 10px; }
 .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.status-ok { background: var(--ok); } .status-bad { background: var(--high); }
+.status-ok { background: var(--ok); } .status-bad { background: var(--high); } .status-warn { background: var(--warn); }
 .empty { color: var(--muted); padding: 12px 0; }
 .refresh-ctl { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; cursor: pointer; }
 .refresh-ctl input { padding: 0; margin: 0; }

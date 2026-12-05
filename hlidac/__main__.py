@@ -46,7 +46,7 @@ class Services:
         self.db = Database(self.cfg.db_path)
         self.recorder = Recorder(self.db, self.cfg, self.categorizer)
         self.dns = DNSSensor(self.cfg, self.recorder)
-        self.discovery = self.lte = self.health = self.notifier = None
+        self.discovery = self.lte = self.health = self.notifier = self.ecowitt = None
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
         self._prev_excepthook = None
@@ -96,6 +96,9 @@ class Services:
         self.health = HealthMonitor(self.db, self.dns, trial=self.cfg.trial)
         from .notify import Notifier
         self.notifier = Notifier(self.db)
+        from .ecowitt import Receiver
+        # zkušební verze: příjem jen z tohoto počítače, jinak z místní sítě (kontroluje i handler)
+        self.ecowitt = Receiver(self.db, host="127.0.0.1" if self.cfg.trial else "0.0.0.0")
 
     def _thread_crashed(self, args) -> None:
         """Poslední záchrana: vlákno spadlo na nezachycené výjimce. Dřív to šlo jen na stderr
@@ -139,6 +142,10 @@ class Services:
         self.discovery.start()
         self.lte.start()
         self.notifier.start()
+        try:
+            self.ecowitt.apply()
+        except Exception:
+            log.exception("Příjem ze stanice Ecowitt se nespustil")
         threading.Thread(target=self._maintenance, name="maintenance", daemon=True).start()
 
     def stop(self) -> None:
@@ -150,7 +157,7 @@ class Services:
         if self.health:
             self.health.stop(clean=True)
         self.dns.stop()
-        for s in (self.discovery, self.lte, self.notifier):
+        for s in (self.ecowitt, self.discovery, self.lte, self.notifier):
             if s:
                 s.stop()
         self.recorder.stop()
@@ -186,6 +193,14 @@ class Services:
                     weather_update(self.db)
                 except Exception:
                     log.exception("Stažení počasí selhalo")
+                try:
+                    from . import ecowitt, forecast
+                    if ecowitt.enabled(self.db):
+                        ecowitt.aggregate(self.db)
+                    ecowitt.clean(self.db)
+                    forecast.learn(self.db)
+                except Exception:
+                    log.exception("Souhrny ze stanice nebo učení předpovědi selhaly")
 
     def backup_if_due(self, force: bool = False):
         """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""
