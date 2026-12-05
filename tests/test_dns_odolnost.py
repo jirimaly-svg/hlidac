@@ -423,8 +423,8 @@ def test_upstream_sending_garbage_gives_servfail_udp(sensors):
 #
 # Zásada Hlídače: při jakékoli chybě přeposlat beze změny. Senzor ale pakety nejdřív rozparsuje
 # přes dnslib a znovu sbalí; co dnslib neumí, se zahodí nebo skončí SERVFAILem, i když by router
-# odpověděl normálně. Testy níže jsou xfail(strict) - popisují známé nedostatky, opravu udělá
-# hlavní relace (viz report v PR). Až se oprava provede, strict xfail test shodí a upozorní.
+# odpověděl normálně. Testy níže hlídají, že se takové pakety předají beze změny (oprava
+# v GuardedHandler.get_reply a ForwardingResolver._resolve).
 
 class RawUpstream:
     """Upstream na úrovni bajtů (UDP i TCP na jednom portu): `make_reply(dotaz) -> odpověď`
@@ -442,8 +442,13 @@ class RawUpstream:
         threading.Thread(target=self._udp, daemon=True).start()
         threading.Thread(target=self._tcp, daemon=True).start()
 
+    last: bytes | None = None
+    keep_id = True
+
     def _reply(self, data: bytes) -> bytes:
-        return data[:2] + self.make_reply(data)[2:]
+        self.last = data
+        out = self.make_reply(data)
+        return data[:2] + out[2:] if self.keep_id else out
 
     def _udp(self):
         while True:
@@ -514,23 +519,18 @@ def _plain_answer(data: bytes) -> bytes:
 
 
 @PROTOS
-@pytest.mark.xfail(strict=True, reason="dns_sensor.py: dotaz s osmibitovým (ne-UTF-8) štítkem dnslib odmítne "
-                   "(DNSError v DNSHandler.get_reply, tiše spolknuto v GuardedHandler.handle ř. 219) - klient "
-                   "nedostane žádnou odpověď místo přeposlání beze změny")
 def test_query_dnslib_cannot_parse_is_still_forwarded(sensors, tcp):
     up = RawUpstream(_plain_answer)
     try:
         s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
-        raw = raw_ask(s.cfg.dns_port, _query_with_label(b"\xe9"), tcp)   # např. Latin-1 název zařízení
-        assert raw is not None and _header(raw)[0] == RCODE.NOERROR
+        q = _query_with_label(b"\xe9")                                   # např. Latin-1 název zařízení
+        raw = raw_ask(s.cfg.dns_port, q, tcp)
+        assert raw == _plain_answer(q) and up.last == q
     finally:
         up.close()
 
 
 @PROTOS
-@pytest.mark.xfail(strict=True, reason="dns_sensor.py ř. 111: odpověď upstreamu, kterou dnslib neumí rozparsovat "
-                   "(8bitový štítek v rdata CNAME/PTR), skončí SERVFAILem, i když upstream odpověděl správně; "
-                   "odpověď by se měla předat surová")
 def test_valid_upstream_answer_dnslib_cannot_parse_is_forwarded(sensors, tcp):
     def answer(data: bytes) -> bytes:
         rdata = b"\xe9\x03com\x00"
@@ -564,15 +564,162 @@ def test_unpackable_reply_fixture_really_breaks_dnslib():
 
 
 @PROTOS
-@pytest.mark.xfail(strict=True, reason="dns_sensor.py: reply.pack() se volá až v dnslib DNSHandler.get_reply, mimo "
-                   "try v ForwardingResolver.resolve (ř. 90-98); IndexError nikdo nezachytí (GuardedHandler.handle "
-                   "ř. 219 chytá jen OSError/DNSError), klient nedostane nic - ani SERVFAIL")
 def test_reply_that_cannot_be_repacked_still_gets_an_answer(sensors, tcp):
     up = RawUpstream(lambda data: _UNPACKABLE_REPLY)
     try:
         s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
-        raw = raw_ask(s.cfg.dns_port, DNSRecord.question("www.example.com").pack(), tcp)
-        assert raw is not None                         # cokoli (surová odpověď nebo SERVFAIL), jen ne ticho
+        q = DNSRecord.question("www.example.com").pack()
+        raw = raw_ask(s.cfg.dns_port, q, tcp)
+        assert raw == q[:2] + _UNPACKABLE_REPLY[2:]     # odpověď routeru beze změny
         assert wait_for(lambda: s.limits.active == {"tcp": 0, "udp": 0})
     finally:
         up.close()
+
+
+# ------------------------------------------------------------------ odpověď beze změny
+def test_plausible_answer_checks_id_flag_and_question():
+    from hlidac.dns_sensor import plausible_answer, question_end
+    q = DNSRecord.question("www.example.com").pack()
+    assert question_end(q) == len(q)
+    ok = q[:2] + b"\x81\x80" + q[4:]
+    assert plausible_answer(ok, q)
+    assert not plausible_answer(b"\x00\x00" + ok[2:], q)                 # jiné ID
+    assert not plausible_answer(q, q)                                     # není odpověď (QR=0)
+    assert not plausible_answer(q[:2] + b"\x81\x80" + b"\xff" * 30, q)    # jiná otázka
+
+
+def test_servfail_for_unparsable_query_keeps_id():
+    from hlidac.dns_sensor import servfail_for
+    q = _query_with_label(b"\xe9")
+    r = servfail_for(q)
+    assert r[:2] == q[:2] and r[2] & 0x80 and (r[3] & 0x0F) == RCODE.SERVFAIL and r[2] & 0x01
+    assert servfail_for(b"\x01\x02") is None
+
+
+@PROTOS
+def test_answer_is_forwarded_byte_for_byte(sensors, tcp):
+    """Odpověď routeru dojde klientovi přesně v té podobě, v jaké ji router poslal."""
+    def answer(data: bytes) -> bytes:
+        rr = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 77, 4) + bytes([10, 1, 2, 3])
+        return data[:2] + b"\x85\x80" + struct.pack("!HHHH", 1, 1, 0, 0) + data[12:] + rr
+    up = RawUpstream(answer)
+    try:
+        s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
+        q = DNSRecord.question("www.example.com").pack()
+        raw = raw_ask(s.cfg.dns_port, q, tcp)
+        assert raw == answer(q)
+    finally:
+        up.close()
+
+
+@PROTOS
+def test_unparsable_query_with_dead_upstream_gets_servfail(sensors, tcp):
+    s = sensors(RaisingRecorder.__new__(RaisingRecorder), ["127.0.0.1:9"], timeout=0.5)
+    q = _query_with_label(b"\xe9")
+    raw = raw_ask(s.cfg.dns_port, q, tcp)
+    assert raw is not None and raw[:2] == q[:2] and (raw[3] & 0x0F) == RCODE.SERVFAIL
+
+
+
+def _edns_query() -> bytes:
+    """Dotaz s příznaky AD+CD a volbou EDNS cookie (10) - po přebalení dnslib by se mohl změnit."""
+    q = DNSRecord.question("www.example.com").pack()
+    head = q[:2] + bytes([0x01, 0x30]) + struct.pack("!HHHH", 1, 0, 0, 1)
+    opt = b"\x00" + struct.pack("!HHIH", 41, 1232, 0, 12) + struct.pack("!HH", 10, 8) + b"\x11" * 8
+    return head + q[12:] + opt
+
+
+@PROTOS
+def test_query_goes_upstream_in_original_bytes(sensors, tcp):
+    up = RawUpstream(_plain_answer)
+    try:
+        s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
+        q = _edns_query()
+        raw = raw_ask(s.cfg.dns_port, q, tcp)
+        assert up.last == q and raw == _plain_answer(q)
+    finally:
+        up.close()
+
+
+@PROTOS
+def test_query_that_cannot_be_repacked_still_forwarded(sensors, tcp, monkeypatch):
+    up = RawUpstream(_plain_answer)
+    try:
+        s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
+
+        def boom(self, *a, **k):
+            raise IndexError("pack")
+        monkeypatch.setattr(DNSRecord, "pack", boom)
+        q = DNSRecord.question("www.example.com")
+        monkeypatch.undo()
+        packet = q.pack()
+        monkeypatch.setattr(DNSRecord, "pack", boom)
+        raw = raw_ask(s.cfg.dns_port, packet, tcp)
+        assert raw == _plain_answer(packet)
+    finally:
+        monkeypatch.undo()
+        up.close()
+
+
+def test_tcp_answer_with_wrong_id_is_rejected():
+    from hlidac.dns_sensor import query_upstream
+    up = RawUpstream(lambda d: b"\xbe\xef" + _plain_answer(d)[2:])
+    up.keep_id = False
+    try:
+        q = DNSRecord.question("www.example.com").pack()
+        with pytest.raises(ConnectionError):
+            query_upstream(q, "127.0.0.1", up.port, tcp=True, timeout=1.0)
+    finally:
+        up.close()
+
+
+@PROTOS
+def test_unparsable_query_with_implausible_upstream_gets_servfail(sensors, tcp):
+    up = RawUpstream(lambda d: d[:2] + b"\x81\x80" + b"\x00\x01\x00\x00\x00\x00\x00\x00" + b"\x03xyz\x00\x00\x01\x00\x01")
+    try:
+        s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
+        q = _query_with_label(b"\xe9")
+        raw = raw_ask(s.cfg.dns_port, q, tcp)
+        assert raw is not None and raw[:2] == q[:2] and (raw[3] & 0x0F) == RCODE.SERVFAIL
+    finally:
+        up.close()
+
+
+def test_truncated_udp_answer_passes_unchanged(sensors):
+    up = RawUpstream(lambda d: d[:2] + b"\x83\x80" + d[4:])        # TC=1
+    try:
+        s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
+        q = DNSRecord.question("www.example.com").pack()
+        raw = raw_ask(s.cfg.dns_port, q, False)
+        assert raw == q[:2] + b"\x83\x80" + q[4:]
+    finally:
+        up.close()
+
+
+@PROTOS
+def test_incoming_response_gets_no_answer(sensors, tcp):
+    up = RawUpstream(_plain_answer)
+    try:
+        s = sensors(RaisingRecorder.__new__(RaisingRecorder), [f"127.0.0.1:{up.port}"], timeout=1.0)
+        q = DNSRecord.question("www.example.com").pack()
+        assert raw_ask(s.cfg.dns_port, _plain_answer(q), tcp, timeout=0.7) is None
+        assert up.last is None
+        assert wait_for(lambda: s.limits.active == {"tcp": 0, "udp": 0})
+    finally:
+        up.close()
+
+
+def test_dead_upstreams_and_failing_pack_do_not_wait_twice(sensors, monkeypatch):
+    s = sensors(RaisingRecorder.__new__(RaisingRecorder), ["127.0.0.1:9", "127.0.0.1:7"], timeout=0.5)
+    q = DNSRecord.question("www.example.com").pack()
+    orig = DNSRecord.pack
+
+    def pack(self, *a, **k):
+        if self.header.rcode == RCODE.SERVFAIL:
+            raise IndexError("pack")
+        return orig(self, *a, **k)
+    monkeypatch.setattr(DNSRecord, "pack", pack)
+    t0 = time.monotonic()
+    raw = raw_ask(s.cfg.dns_port, q, False, timeout=3)
+    assert raw is not None and (raw[3] & 0x0F) == RCODE.SERVFAIL
+    assert time.monotonic() - t0 < 2 * 0.5 + 0.6
