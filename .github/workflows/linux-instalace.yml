@@ -1,0 +1,138 @@
+name: linux-instalace
+# Ověří celý linuxový postup (install.sh, opakovaná instalace = aktualizace, rozbitá verze,
+# uninstall.sh) na čistém Ubuntu 24.04, na kterém stojí Linux Mint 22.
+# Běží v jobu s právy sudo - nic z toho se nikdy nespouští mimo GitHub Actions.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: linux-instalace-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  instalace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stav runneru před instalací
+        run: |
+          set -x
+          . /etc/os-release; echo "$PRETTY_NAME"
+          systemctl is-system-running || true
+          systemctl is-active systemd-resolved
+          cat /etc/resolv.conf
+          resolvectl status | head -30
+          sudo ss -lunp 'sport = :53'
+          ip -4 addr; ip -4 route
+          getent hosts github.com
+
+      - name: Instalace (install.sh)
+        run: sudo bash scripts/linux/install.sh
+
+      - name: Ověření služby, DNS, webu a DNS runneru
+        run: |
+          set -x
+          systemctl is-active hlidac
+          systemctl is-enabled hlidac
+          LAN_IP=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
+          echo "LAN_IP=$LAN_IP" | tee "$RUNNER_TEMP/lan_ip.env"
+          # DNS senzor poslouchá na IP v síti (listen = "auto"), ne na 127.0.0.1
+          sudo ss -lunp 'sport = :53'
+          dig +time=5 +tries=1 @"$LAN_IP" -p 53 github.com A | tee "$RUNNER_TEMP/dig.txt"
+          grep -q "status: " "$RUNNER_TEMP/dig.txt"
+          # jen informativně: 127.0.0.1:53 podle návrhu neodpovídá (tam je systemd-resolved)
+          dig +time=2 +tries=1 @127.0.0.1 -p 53 github.com A | grep -E "status:|timed out|refused" || true
+          curl -fsS -D - -o /dev/null "http://127.0.0.1:8080/login" | tee "$RUNNER_TEMP/hdr.txt"
+          grep -qi '^x-hlidac: 1' "$RUNNER_TEMP/hdr.txt"
+          curl -fsS -o /dev/null "http://$LAN_IP:8080/login"
+          # DNS samotného runneru dál funguje
+          resolvectl query github.com
+          getent hosts github.com
+          cat /etc/systemd/resolved.conf.d/hlidac.conf
+          ls -l /opt/hlidac/venv
+
+      - name: Aktualizace 1 - druhé spuštění install.sh (stejný zdroj)
+        run: |
+          set -x
+          BEFORE=$(readlink -f /opt/hlidac/venv)
+          sudo bash scripts/linux/install.sh
+          AFTER=$(readlink -f /opt/hlidac/venv)
+          echo "před: $BEFORE"; echo "po:   $AFTER"
+          [ "$BEFORE" != "$AFTER" ]
+          systemctl is-active hlidac
+          source "$RUNNER_TEMP/lan_ip.env"
+          dig +time=5 +tries=1 @"$LAN_IP" -p 53 github.com A | grep "status: "
+          curl -fsS -o /dev/null http://127.0.0.1:8080/login
+          getent hosts github.com
+
+      - name: Aktualizace přes update.sh (jen kontrola, co jde bez GitHubu)
+        run: |
+          # update.sh stahuje tarball z api.github.com (pevný repozitář, větev main) a bere ho
+          # jako jediný zdroj; z lokální kopie ho spustit nejde. Ověříme aspoň, že je nainstalovaný,
+          # má platnou syntaxi a že systemd má jednotky pro aktualizaci z webu.
+          set -x
+          bash -n /opt/hlidac/update.sh
+          systemctl is-active hlidac-update.path
+          systemctl cat hlidac-update.service
+          sudo test -d /var/lib/hlidac/aktualizace
+
+      - name: Rozbitá nová verze (syntaktická chyba v hlidac/__init__.py)
+        run: |
+          set -x
+          BEFORE=$(readlink -f /opt/hlidac/venv)
+          source "$RUNNER_TEMP/lan_ip.env"
+          rm -rf "$RUNNER_TEMP/rozbita"
+          mkdir "$RUNNER_TEMP/rozbita"
+          cp -a pyproject.toml README.md hlidac scripts "$RUNNER_TEMP/rozbita/"
+          printf '\ndef (:\n' >> "$RUNNER_TEMP/rozbita/hlidac/__init__.py"
+          set +e
+          sudo bash "$RUNNER_TEMP/rozbita/scripts/linux/install.sh"
+          rc=$?
+          set -e
+          echo "install.sh skončil s kódem $rc (očekáváno nenulový)"
+          [ "$rc" -ne 0 ]
+          AFTER=$(readlink -f /opt/hlidac/venv)
+          echo "před: $BEFORE"; echo "po:   $AFTER"
+          [ "$BEFORE" = "$AFTER" ]
+          systemctl is-active hlidac
+          dig +time=5 +tries=1 @"$LAN_IP" -p 53 github.com A | grep "status: "
+          curl -fsS -o /dev/null http://127.0.0.1:8080/login
+          getent hosts github.com
+          sudo python3 - <<'PY'
+          import glob
+          for d in glob.glob("/opt/hlidac/releases/*"):
+              print(d)
+          PY
+
+      - name: Odinstalace (uninstall.sh)
+        run: |
+          set -x
+          sudo bash /opt/hlidac/uninstall.sh --yes
+          ! systemctl is-active --quiet hlidac
+          test ! -e /opt/hlidac
+          test ! -e /etc/systemd/resolved.conf.d/hlidac.conf
+          sudo ss -lunp 'sport = :53'
+          systemctl is-active systemd-resolved
+          resolvectl query github.com
+          getent hosts github.com
+          cat /etc/resolv.conf
+
+      - name: Při selhání - diagnostika
+        if: failure()
+        run: |
+          echo "===== journalctl -u hlidac ====="
+          sudo journalctl -u hlidac --no-pager | tail -200 || true
+          echo "===== /etc/resolv.conf ====="
+          cat /etc/resolv.conf || true
+          echo "===== resolvectl status ====="
+          resolvectl status || true
+          echo "===== ss ====="
+          sudo ss -lunpt 'sport = :53 or sport = :8080' || true
+          echo "===== hlidac-update.service ====="
+          sudo journalctl -u hlidac-update --no-pager | tail -50 || true
+          ls -l /opt/hlidac /opt/hlidac/releases 2>&1 || true
