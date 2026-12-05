@@ -168,6 +168,29 @@ def build(conn, svc, now: int | None = None) -> dict:
                                "videa, zkontroluj, co to zařízení dělá.",
                        "actions": actions})
 
+    # --- neobvyklá aktivita: provoz v noci, ztichlé zařízení (nepotvrzené za poslední den)
+    act = conn.execute(
+        "SELECT a.*, COALESCE(v.name, v.hostname, v.vendor, v.ip, v.mac) AS who FROM alerts a "
+        "LEFT JOIN devices v ON v.id = a.device_id WHERE a.type IN ('night_activity', 'device_silent') "
+        "AND a.acknowledged=0 AND a.ts>=? ORDER BY a.ts DESC", (now - 86400,)).fetchall()
+    for kind, title, hint in (
+            ("night_activity", "Neobvyklá aktivita v noci",
+             "Pokud nevíš o noční aktualizaci nebo záloze, podívej se, kam zařízení v noci komunikovalo."),
+            ("device_silent", "Zařízení přestalo komunikovat",
+             "Je zapnuté a v síti? U kamery nebo čidla to může znamenat výpadek.")):
+        rows = [r for r in act if r["type"] == kind]
+        if not rows:
+            continue
+        r = rows[0]
+        actions = [{"label": "Podrobnosti zařízení", "href": f"/devices/{r['device_id']}", "primary": True}] \
+            if r["device_id"] else []
+        actions.append({"label": "Upozornění", "href": "/alerts"})
+        issues.append({"key": kind, "level": "warn", "icon": "device",
+                       "title": title + (f" ({len(rows)}×)" if len(rows) > 1 else ""),
+                       "badge": _fmt_time(r["ts"]),
+                       "text": f"{r['who'] or 'Zařízení'}: {r['title']}. {hint}",
+                       "actions": actions})
+
     # --- router odmítl heslo
     if svc.lte.router_auth_paused:
         issues.append({"key": "router", "level": "warn", "icon": "lock", "title": "Router odmítl heslo",

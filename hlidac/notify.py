@@ -41,6 +41,7 @@ DEFAULTS = {
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
     "notify_weekly": "1",              # týdenní souhrn v pondělí ráno
     "notify_upload": "1",              # neobvykle mnoho odeslaných dat (neznámé zařízení chodí vždy)
+    "notify_activity": "1",            # neobvyklá aktivita v noci, zařízení přestalo komunikovat
 }
 MAX_PER_HOUR = 20
 BATCH_SUMMARY = 5                       # víc upozornění najednou -> jedna souhrnná zpráva
@@ -65,6 +66,7 @@ class NotifySettings:
     data_daily_mb: int
     weekly: bool = True
     upload: bool = True
+    activity: bool = True
 
     @property
     def ready(self) -> bool:
@@ -95,6 +97,7 @@ def load_settings(db: Database) -> NotifySettings:
         outage_min=num("notify_outage_min"), data_daily_mb=num("notify_data_daily_mb"),
         weekly=g("notify_weekly") == "1",
         upload=g("notify_upload") == "1",
+        activity=g("notify_activity") == "1",
     )
 
 
@@ -127,6 +130,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.health or alert["severity"] == "high"
     if t == "upload":
         return st.upload or alert["severity"] == "high"
+    if t in ("night_activity", "device_silent"):
+        return st.activity
     return alert["severity"] == "high"
 
 
@@ -142,6 +147,8 @@ SHORT_TITLES = {
     "router_firmware": "Nový firmware pro router",
     "weather_warning": "Počasí",
     "upload": "Neobvyklé odesílání dat",
+    "night_activity": "Aktivita v noci",
+    "device_silent": "Zařízení přestalo komunikovat",
 }
 
 
@@ -171,6 +178,8 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += f"\nVýrobce: {d['vendor']}"
     if d.get("category"):
         body += f"\nKategorie: {d['category']}"
+    if a["type"] == "night_activity" and d.get("top"):
+        body += "\nNejvíc: " + ", ".join(f"{t['domain']} ({t['queries']})" for t in d["top"][:3])
     if a["type"] in ("health", "router_firmware", "weather_warning"):
         body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
@@ -282,6 +291,12 @@ class Notifier:
                     outbound.check(conn)
             except Exception:
                 log.exception("Kontrola odesílání dat selhala")
+            try:
+                from . import activity
+                with self.db.session() as conn:
+                    activity.check(conn)
+            except Exception:
+                log.exception("Kontrola aktivity zařízení selhala")
             try:
                 self.process()
             except Exception:

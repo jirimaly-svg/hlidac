@@ -777,6 +777,7 @@ def create_app(svc) -> FastAPI:
                         new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
                         health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
+                        activity: str = Form(""),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
@@ -816,6 +817,7 @@ def create_app(svc) -> FastAPI:
             "notify_health": "1" if health else "0",
             "notify_weekly": "1" if weekly else "0",
             "notify_upload": "1" if upload else "0",
+            "notify_activity": "1" if activity else "0",
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
