@@ -251,8 +251,81 @@ def test_install_rollback_safety_net():
 
 def test_update_reports_interrupted_and_checks_pinned_commit():
     text = (ROOT / "scripts/linux/update.sh").read_text(encoding="utf-8")
-    assert "trap '[ \"$FINISHED\" = 1 ] || state failed" in text
+    assert 'FINISHED" = 1 ] || state failed' in text
     assert "compare/$CUR...$SHA" in text and '"$CUR"*) done_state ok' in text
+
+
+def test_update_has_single_exit_trap_doing_both():
+    """Druhý `trap ... EXIT` přepíše první: dřív smazání TMP zrušilo zápis stavu „přerušeno“."""
+    import re
+    text = (ROOT / "scripts/linux/update.sh").read_text(encoding="utf-8")
+    traps = re.findall(r"^\s*trap\s+(.+?)\s+EXIT\s*$", text, re.M)
+    assert traps == ["on_exit"]
+    body = text[text.index("on_exit() {"):text.index("trap on_exit EXIT")]
+    assert "state failed" in body and 'rm -rf "$TMP"' in body
+
+
+def _update_sandbox(tmp_path, curl_script):
+    """update.sh v bashi bez roota a systemd: cesty přesměrované do tmp_path, podvržené
+    `runuser` a `curl` v PATH. Vrací (cesta ke kopii skriptu, env, složka stavu)."""
+    state, data = tmp_path / "stav", tmp_path / "data"
+    (data / "aktualizace").mkdir(parents=True)
+    venv = fake_venv(tmp_path / "venv")
+    script = (ROOT / "scripts/linux/update.sh").read_text(encoding="utf-8")
+    for old, new in (("STATE_DIR=/var/lib/hlidac-update", f"STATE_DIR={state}"),
+                     ("DATA_DIR=/var/lib/hlidac", f"DATA_DIR={data}"),
+                     ("VENV=/opt/hlidac/venv", f"VENV={venv}")):
+        assert old in script
+        script = script.replace(old, new)
+    copy = tmp_path / "update.sh"
+    copy.write_text(script, encoding="utf-8")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "runuser").write_text('#!/bin/sh\nshift 3\nexec "$@"\n')   # runuser -u hlidac -- cmd…
+    (bin_ / "curl").write_text(curl_script)
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    tmpdir = tmp_path / "tmp"
+    tmpdir.mkdir()
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", TMPDIR=str(tmpdir))
+    return copy, env, state, tmpdir
+
+
+def test_update_interrupted_writes_state_and_removes_tmp(tmp_path):
+    """Zabití aktualizace během stahování (jako timeout systemd: SIGTERM celé skupině):
+    v GUI nesmí zůstat „běží…“ a dočasná složka se smaže."""
+    import json
+    import signal
+    marker = tmp_path / "curl-bezi"
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, f'#!/bin/sh\ntouch "{tmp_path}/curl-bezi"\nexec sleep 60\n')
+    p = subprocess.Popen(["bash", str(copy)], env=env, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            if marker.exists():
+                break
+            time.sleep(0.1)
+        assert marker.exists(), "skript se nedostal ke stahování"
+        assert json.loads((state / "stav.json").read_text())["state"] == "running"
+        assert list(tmpdir.iterdir())
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=20)
+    finally:
+        if p.poll() is None:
+            os.killpg(p.pid, signal.SIGKILL)
+    st = json.loads((state / "stav.json").read_text())
+    assert st["state"] == "failed" and "přerušena" in st["message"]
+    assert not list(tmpdir.iterdir())
+
+
+def test_update_download_failure_keeps_its_message_and_removes_tmp(tmp_path):
+    import json
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, "#!/bin/sh\nexit 22\n")
+    r = subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    st = json.loads((state / "stav.json").read_text())
+    assert st["state"] == "failed" and "Stažení z GitHubu selhalo" in st["message"]   # ne „přerušena“
+    assert not list(tmpdir.iterdir())
 
 
 def test_check_query_is_not_recorded(tmp_path):
