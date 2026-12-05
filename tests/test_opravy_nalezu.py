@@ -165,7 +165,7 @@ def test_davka_je_jedna_transakce(tmp_path, monkeypatch):
 def test_update_stav_i_s_rozbitym_pythonem(tmp_path):
     import json
     import subprocess
-    from tests.test_aktualizace import _update_sandbox
+    from test_aktualizace import _update_sandbox     # pytest má složku tests v sys.path
     copy, env, state, tmpdir = _update_sandbox(tmp_path, "#!/bin/sh\nexit 22\n")
     py = tmp_path / "venv" / "bin" / "python"
     py.unlink()
