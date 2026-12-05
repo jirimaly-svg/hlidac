@@ -26,11 +26,19 @@ chmod 0640 "$LOG"; chgrp hlidac "$LOG" 2>/dev/null || true   # log čte web Hlí
 exec > >(tee -a "$LOG") 2>&1
 
 state() {  # state <stav> <zpráva>  -> stav.json (čte ho web Hlídače)
-    "$VENV/bin/python" - "$1" "$2" > "$STATE_DIR/stav.json.tmp" <<'PY'
+    # přepsat jen platným souborem: když Python zrovna nejde spustit (přepínání venv), starý stav zůstane
+    if "$VENV/bin/python" - "$1" "$2" > "$STATE_DIR/stav.json.tmp" <<'PY'
 import json, sys, time
 print(json.dumps({"state": sys.argv[1], "message": sys.argv[2], "ts": int(time.time())}, ensure_ascii=False))
 PY
-    mv -f "$STATE_DIR/stav.json.tmp" "$STATE_DIR/stav.json"
+    then
+        mv -f "$STATE_DIR/stav.json.tmp" "$STATE_DIR/stav.json"
+    else
+        # Python nejde spustit (rozbitý venv): záložní zápis, ať v GUI nezůstane „běží…“ navždy.
+        # Zprávy jsou pevné texty bez uvozovek a zpětných lomítek - escapování netřeba.
+        printf '{"state": "%s", "message": "%s", "ts": %s}\n' "$1" "$2" "$(date +%s)" > "$STATE_DIR/stav.json.tmp" \
+            && mv -f "$STATE_DIR/stav.json.tmp" "$STATE_DIR/stav.json"
+    fi
 }
 
 FINISHED=0
@@ -111,11 +119,22 @@ HLIDAC_UPDATE=1 HLIDAC_SHA=${SHA:0:12} bash "$TMP/src/scripts/linux/install.sh" 
 if [ "$rc" = 0 ]; then
     V=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())' 2>/dev/null || echo "?")
     done_state ok "Aktualizováno na verzi $V"
-elif [ "$rc" = 3 ]; then
-    done_state failed "Nová verze nefungovala – Hlídač běží dál v předchozí verzi (nic se nezměnilo nebo se sám vrátil). Podrobnosti v logu níže."
-    exit 1
 else
-    done_state failed "Instalace nové verze selhala – podrobnosti v logu níže."
-    systemctl start hlidac 2>/dev/null || true
+    # Hlášku podle skutečnosti: běží služba (a tedy DNS) po neúspěchu, nebo ne?
+    [ "$rc" = 3 ] || systemctl start hlidac 2>/dev/null || true
+    ACTIVE=0
+    for _ in $(seq 20); do          # služba může být zrovna v restartu (RestartSec=5)
+        if systemctl is-active --quiet hlidac; then ACTIVE=1; break; fi
+        sleep 1
+    done
+    if [ "$ACTIVE" = 1 ]; then
+        if [ "$rc" = 3 ]; then
+            done_state failed "Nová verze nefungovala – Hlídač běží dál v předchozí verzi. Podrobnosti v logu níže."
+        else
+            done_state failed "Instalace nové verze selhala (nebo právě běží jiná instalace) – Hlídač běží dál. Podrobnosti v logu níže."
+        fi
+    else
+        done_state failed "Aktualizace selhala a Hlídač NEBĚŽÍ – domácnost může být bez DNS. Spusť: sudo systemctl restart hlidac (podrobnosti v logu níže)."
+    fi
     exit 1
 fi
