@@ -40,6 +40,9 @@ DEFAULTS = {
     "notify_outage_min": "3",          # výpadek internetu delší než N minut (0 = vypnuto)
     "notify_data_daily_mb": "0",       # denní spotřeba nad X MB (0 = vypnuto)
     "notify_weekly": "1",              # týdenní souhrn v pondělí ráno
+    "notify_daily": "0",               # denní souhrn (výchozí vypnuto)
+    "notify_daily_hour": "20",         # v kolik hodin místního času
+    "notify_info_digest": "0",         # méně důležitá (info) jen v denním souhrnu, ne jednotlivě
     "notify_upload": "1",              # neobvykle mnoho odeslaných dat (neznámé zařízení chodí vždy)
     "notify_activity": "1",            # neobvyklá aktivita v noci, zařízení přestalo komunikovat
 }
@@ -67,6 +70,9 @@ class NotifySettings:
     weekly: bool = True
     upload: bool = True
     activity: bool = True
+    daily: bool = False
+    daily_hour: int = 20
+    info_digest: bool = False       # info upozornění jen v denním souhrnu (platí, jen když je souhrn zapnutý)
 
     @property
     def ready(self) -> bool:
@@ -98,6 +104,9 @@ def load_settings(db: Database) -> NotifySettings:
         weekly=g("notify_weekly") == "1",
         upload=g("notify_upload") == "1",
         activity=g("notify_activity") == "1",
+        daily=g("notify_daily") == "1",
+        daily_hour=min(23, num("notify_daily_hour")),
+        info_digest=g("notify_info_digest") == "1",
     )
 
 
@@ -108,6 +117,8 @@ def new_ntfy_url() -> str:
 
 def wanted(alert: dict, st: NotifySettings) -> bool:
     t = alert["type"]
+    if st.daily and st.info_digest and alert["severity"] == "info" and t != "sms":
+        return False    # méně důležité jen v denním souhrnu (SMS jdou vždy)
     if t == "new_device":
         return st.new_device and alert["severity"] != "info"   # síť pro hosty jen v seznamu
     if t == "new_domain":
@@ -180,9 +191,24 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += f"\nKategorie: {d['category']}"
     if a["type"] == "night_activity" and d.get("top"):
         body += "\nNejvíc: " + ", ".join(f"{t['domain']} ({t['queries']})" for t in d["top"][:3])
+    if a["type"] == "upload":
+        body += upload_context_text(d)
     if a["type"] in ("health", "router_firmware", "weather_warning"):
         body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
+
+
+def upload_context_text(d: dict) -> str:
+    """Řádek(y) k upozornění na odesílání: na které domény se zařízení v té hodině ptalo nejvíc.
+    Starší upozornění bez kontextu nedostanou nic."""
+    from .categorize import CATEGORIES
+    if d.get("top"):
+        return "\nV té hodině se ptalo hlavně na: " + ", ".join(
+            f"{t['domain']} ({CATEGORIES.get(t.get('category'), t.get('category') or '?')}, {t['queries']}×)"
+            for t in d["top"][:3])
+    if d.get("dns") is False:
+        return "\nDotazy z té hodiny nejsou: zařízení asi nepoužívá Hlídač jako DNS."
+    return ""
 
 
 # ---------------------------------------------------------------- odeslání
@@ -259,6 +285,7 @@ class Notifier:
     def __init__(self, db: Database):
         self.db = db
         self._weekly_retry = 0.0
+        self._daily_retry = 0.0
         self._stop = threading.Event()
         self._sent: list[float] = []
         self._retry_after = 0.0
@@ -305,6 +332,10 @@ class Notifier:
                 self.weekly()
             except Exception:
                 log.exception("Týdenní souhrn selhal")
+            try:
+                self.daily()
+            except Exception:
+                log.exception("Denní souhrn selhal")
 
     def weekly(self, ts: float | None = None) -> bool:
         """Týdenní souhrn (pondělí od 8:00). Chyba sítě = další pokus za 30 min, nic se neztratí."""
@@ -320,6 +351,23 @@ class Notifier:
         except Exception as exc:
             self._weekly_retry = time.time() + 1800
             log.warning("Týdenní souhrn nejde odeslat: %s", describe_error(exc, st.channel))
+            return False
+
+    def daily(self, ts: float | None = None) -> bool:
+        """Denní souhrn (v nastavenou hodinu, výchozí vypnutý). Chyba sítě = další pokus za 30 min."""
+        if time.time() < self._daily_retry:
+            return False
+        st = load_settings(self.db)
+        if not (st.ready and st.daily):
+            return False
+        from . import summary
+        try:
+            return summary.maybe_send_daily(self.db, lambda t, m: self._send(st, t, m, "info"),
+                                            short=st.detail == "short", hour=st.daily_hour,
+                                            info_digest=st.info_digest, ts=ts)
+        except Exception as exc:
+            self._daily_retry = time.time() + 1800
+            log.warning("Denní souhrn nejde odeslat: %s", describe_error(exc, st.channel))
             return False
 
     def process(self) -> int:

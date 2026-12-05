@@ -15,6 +15,7 @@ Vyhodnocení jednou za hodinu (za poslední celou hodinu):
     za hodinu v posledních BASELINE_DAYS dnech a zároveň aspoň UPLOAD_MIN_BYTES,
   - neznámé (neschválené) zařízení: odesláno aspoň UNKNOWN_MIN_BYTES - cizí zařízení v síti,
     které posílá data ven, je přesně to, co má Hlídač hlásit hned.
+K upozornění se přidá, na které domény se zařízení v té hodině ptalo nejvíc (hour_context).
 Jedno upozornění na zařízení za DEDUP_HOURS hodin.
 """
 from __future__ import annotations
@@ -43,6 +44,7 @@ UPLOAD_FACTOR = 3
 UPLOAD_MIN_BYTES = 300_000_000      # 300 MB za hodinu - pod tím nemá smysl budit
 UNKNOWN_MIN_BYTES = 100_000_000     # neznámé zařízení: 100 MB za hodinu ven
 DEDUP_HOURS = 20
+TOP_DOMAINS = 3                     # kolik domén z té hodiny přidat k upozornění
 MAX_SPAN = 2 * 3600                 # přírůstek za delší dobu (Hlídač neběžel) se do hodin nepočítá
 
 
@@ -113,6 +115,26 @@ def _hourly_upload(conn, col: str, device_id: int, start: int, end: int) -> dict
         "WHERE device_id=? AND ts>? AND ts<=? AND span<=? GROUP BY h", (device_id, start, end, MAX_SPAN))}
 
 
+def hour_context(conn, device_id: int, hour: int, limit: int = TOP_DOMAINS) -> dict:
+    """Na které domény (eTLD+1 a kategorie) se zařízení ptalo v hodině [hour, hour+3600) nejvíc.
+    Jen čte z dns_queries. `dns` je False, když z té hodiny nejsou žádné dotazy zařízení
+    (nepoužívá Hlídač jako DNS, má vlastní DNS / VPN, nebo už jsou dotazy smazané)."""
+    rows = conn.execute(
+        "SELECT m.etld1, m.category, COUNT(*) AS n FROM dns_queries q JOIN domains m ON m.id = q.domain_id "
+        "WHERE q.device_id=? AND q.ts>=? AND q.ts<? GROUP BY m.etld1, m.category",
+        (device_id, hour, hour + 3600)).fetchall()
+    total = sum(r["n"] for r in rows)
+    best: dict[str, dict] = {}
+    for r in rows:              # jedna doména může mít víc kategorií (ads.x.com / x.com) - vyhraje ta častější
+        cur = best.setdefault(r["etld1"], {"domain": r["etld1"], "category": r["category"], "queries": 0, "_max": 0})
+        cur["queries"] += r["n"]
+        if r["n"] > cur["_max"]:
+            cur["_max"], cur["category"] = r["n"], r["category"]
+    top = sorted(best.values(), key=lambda t: (-t["queries"], t["domain"]))[:limit]
+    return {"dns": total > 0, "dns_queries": total,
+            "top": [{k: v for k, v in t.items() if k != "_max"} for t in top]}
+
+
 def check(conn, ts: int | None = None) -> int:
     """Vyhodnotí poslední celou hodinu (jen jednou). Vrací počet vytvořených upozornění."""
     from .store import add_alert, device_label
@@ -141,7 +163,7 @@ def check(conn, ts: int | None = None) -> int:
                         (dev["id"], ts - DEDUP_HOURS * 3600)).fetchone():
             continue
         span = f"{time.strftime('%H:%M', time.localtime(hour))}–{time.strftime('%H:%M', time.localtime(hour + 3600))}"
-        detail = {"bytes": up, "hour": hour}
+        detail = {"bytes": up, "hour": hour} | hour_context(conn, dev["id"], hour)
         if not dev["known"]:
             add_alert(conn, "upload", "high",
                       f"Neznámé zařízení odeslalo ven {fmt_bytes(up)} ({span})",

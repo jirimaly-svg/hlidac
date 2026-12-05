@@ -81,7 +81,7 @@
   <div class="panel">
     <h2>Upozornění</h2>
     {% if a.alerts %}
-    <table>{% for x in a.alerts[:10] %}<tr><td>{{ m.sev(x.severity) }}{{ x.title }}</td><td class="muted small num">{{ x.ts|ago }}</td></tr>{% endfor %}</table>
+    <table>{% for x in a.alerts[:10] %}<tr><td>{{ m.sev(x.severity) }}{{ x.title }}<div class="small">{{ m.alert_context(x.type, x.detail|fromjson) }}</div></td><td class="muted small num">{{ x.ts|ago }}</td></tr>{% endfor %}</table>
     {% else %}<div class="empty">Žádná upozornění.</div>{% endif %}
   </div>
 </div>

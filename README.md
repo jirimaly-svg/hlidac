@@ -196,6 +196,10 @@ Tahle varianta dává smysl hlavně na stále zapnutém počítači (viz [Instal
   Během prvních 3 dnů od objevení zařízení se jeho domény jen „učí“ a neupozorňuje se na ně.
   Domény ze seznamů reklamy, sledování a telemetrie se ve výchozím stavu nehlásí (bylo by jich moc),
   ve statistikách ale jsou. Škodlivé domény (malware) se hlásí vždy.
+- **Neobvyklé odesílání dat** (zařízení pošle ven mnohem víc než dřív, neznámé zařízení hned): upozornění
+  říká i to, na které domény (a jakého druhu) se zařízení v té hodině ptalo nejvíc, v mobilu i na stránce
+  Upozornění a v detailu zařízení. Když z té hodiny žádné dotazy nejsou, zařízení asi nepoužívá Hlídač
+  jako DNS, a upozornění to řekne. Stručný režim domény neposílá.
 - Upozornění se zobrazují v GUI. Tlačítkem *Zapnout notifikace* povolíš i systémové notifikace
   prohlížeče (fungují na `http://localhost`).
 
@@ -327,6 +331,20 @@ Posílá se: nové zařízení v síti, škodlivá doména, výpadek internetu d
 spojení) a denní spotřeba dat nad hranicí; ostatní nové domény volitelně. Starší upozornění se po zapnutí
 neposílají, víc upozornění najednou přijde jako jedna zpráva, nejvýš 20 zpráv za hodinu. Stručný režim
 neposílá jména zařízení ani domény. Bez nastaveného kanálu Hlídač nic neodesílá.
+
+### Denní souhrn (volitelný)
+
+V **Nastavení → Upozornění do mobilu** jde zapnout **denní souhrn** (výchozí je vypnutý) a zvolit hodinu
+(výchozí 20:00 místního času). Jednou denně přijde krátká zpráva za dnešek: kolik dat šlo přes LTE (a kolik
+se odeslalo, když Hlídač ověřil směr provozu), tři zařízení s nejvíc daty a jejich hlavní domény („kdo co
+stahuje“), nová zařízení (a kolik je neschválených), výpadky internetu a počet nepřečtených důležitých
+upozornění. Stejně jako týdenní souhrn přijde nejvýš jednou za den, po restartu se neopakuje a za dny,
+kdy Hlídač neběžel, se nic zpětně neposílá. Když souhrn zapneš po nastavené hodině, první přijde zítra.
+Stručný režim vynechá jména zařízení a domény.
+
+K tomu volba **méně důležitá upozornění jen v denním souhrnu**: upozornění úrovně „informace“ (například
+zařízení přestalo komunikovat, nová doména) se pak neposílají jednotlivě, ale jen vypsaná v denním souhrnu.
+Důležitá upozornění (a SMS z routeru) chodí dál hned. Volba platí jen se zapnutým denním souhrnem.
 
 ### Hlídač hlídá sám sebe
 
