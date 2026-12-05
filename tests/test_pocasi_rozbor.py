@@ -130,3 +130,38 @@ def test_maintenance_precomputes(svc, net):
     weather.hourly_update(svc.db, T0)
     import json
     assert json.loads(svc.db.get_setting("weather_deep"))["computed"] == T0
+
+
+def _local(hour):
+    """Unixový čas v místní hodině ``hour`` (údržba rozhoduje podle místního času)."""
+    import time
+    lt = time.localtime(T0)
+    return int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, 0, 0, 0, 0, -1)))
+
+
+def test_rozbor_jen_jednou_denne_v_noci(svc, net):
+    """Rozbor za rok stojí sekundy CPU ve stejném procesu jako DNS - ne každou hodinu."""
+    import json
+    _set_place(svc)
+    svc.db.set_setting("weather_enabled", "1")
+    t = _local(14)
+    assert weather.deep_due(svc.db, t)                                  # chybí -> hned
+    weather.deep_cached(svc.db, now=t, force=True)
+    assert not weather.deep_due(svc.db, t + 3600)                       # odpoledne znovu ne
+    assert not weather.deep_due(svc.db, t + 10 * 3600)                  # 0:00 - ještě není noc
+    assert weather.deep_due(svc.db, t + 13 * 3600)                      # 3:00 další den
+    assert not weather.deep_due(svc.db, t + 13 * 3600 - 3 * 3600)       # 0:00 ne
+    weather.deep_cached(svc.db, now=t + 13 * 3600, force=True)
+    assert not weather.deep_due(svc.db, t + 14 * 3600)                  # tutéž noc jen jednou
+    assert weather.deep_due(svc.db, t + 13 * 3600 + weather.DEEP_MAX_AGE)   # PC v noci neběželo
+    # hodinová údržba bez nového rozboru, když není čas
+    weather.hourly_update(svc.db, t + 15 * 3600)
+    assert json.loads(svc.db.get_setting("weather_deep"))["computed"] == t + 13 * 3600
+    # stránka bere výsledek z cache celý den (nepočítá v požadavku)
+    assert weather.deep_cached(svc.db, now=t + 13 * 3600 + 20 * 3600)["computed"] == t + 13 * 3600
+
+
+def test_mereni_v_rozboru_jako_slovnik():
+    m = weather._M((T0, "OK", -95.0, 12.5, 40.0, 7, 12, "2026-05-28"), T0 + H, {"temp_c": 5}, None, "2026-05-28")
+    assert m["snr"] == 12.5 and m["bad"] is False and m.get("path") is None and m["w"]["temp_c"] == 5
+    assert not hasattr(m, "__dict__")                                   # __slots__: žádný dict na měření
