@@ -74,6 +74,24 @@
         <button class="btn small">Zrušit kalibraci</button></form>{% endif %}</p>
   </details>
   {% endif %}
+  <div style="margin-top:12px">
+    <span class="small muted">Poznámka (vysvětlí skok ve váze, jde i do denního souhrnu):</span>
+    {% for q in (quick_notes if 'raw' in r['values'] else ()) %}
+    <form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="note">
+      <input type="hidden" name="sensor_id" value="{{ r.id }}"><input type="hidden" name="note" value="{{ q }}">
+      <button class="btn small">{{ q }}</button></form>
+    {% endfor %}
+    <form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="note">
+      <input type="hidden" name="sensor_id" value="{{ r.id }}">
+      <input name="note" size="24" maxlength="200" placeholder="vlastní poznámka"> <button class="btn small">Přidat</button></form>
+    {% if notes.get(r.id) %}
+    <ul class="small" style="margin:6px 0 0">
+      {% for n in notes[r.id] %}<li>{{ n.ts|ts }} – {{ n.text }}
+        <form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="note_delete">
+          <input type="hidden" name="note_id" value="{{ n.id }}"><button class="btn small" title="Smazat">×</button></form></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
   <details style="margin-top:12px"><summary>Nastavení čidla a upozornění</summary>
     <form method="post" action="/cidla" style="margin-top:8px">
       <input type="hidden" name="action" value="update"><input type="hidden" name="sensor_id" value="{{ r.id }}">

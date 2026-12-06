@@ -82,4 +82,5 @@ K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (ESP We
   limitem 1 % vysílací doby v EU.
 - Hlídač: kalibrace surové hodnoty na kilogramy na stránce Čidla (tára z mediánu posledních měření, známé
   závaží, historie se přepočítá) – hotovo. Pak hranice „náhlá změna“ pro roj (např. `weight_kg - - 1.5`).
-  Další možné kroky: teplotní kompenzace z nočních dat, přírůstek úlů v denním souhrnu, poznámky k úlům.
+  Poznámky k úlům (rychlá tlačítka: prohlídka, vytáčení, krmení, nástavek, léčení) a řádek „Úly za 24 h“
+  v denním souhrnu na Telegram – hotovo. Další možný krok: teplotní kompenzace z nočních dat (až budou data).

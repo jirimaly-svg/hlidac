@@ -304,6 +304,14 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
 CREATE INDEX IF NOT EXISTS ix_sensor_readings ON sensor_readings(sensor_id, metric, ts);
 CREATE INDEX IF NOT EXISTS ix_sensor_readings_ts ON sensor_readings(ts);
 
+CREATE TABLE IF NOT EXISTS sensor_notes (     -- poznámky k čidlu (úl: vytáčení, krmení, nástavek …)
+    id            INTEGER PRIMARY KEY,
+    sensor_id     INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    ts            INTEGER NOT NULL,
+    text          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sensor_notes ON sensor_notes(sensor_id, ts);
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT

@@ -494,3 +494,68 @@ def test_kalibrace_na_strance_a_migrace(svc, tmp_path):
     Database(path).init()
     con = sqlite3.connect(path)
     assert "calibration" in {r[1] for r in con.execute("PRAGMA table_info(sensors)")}
+
+
+# ------------------------------------------------------------------ 5d: poznámky a úly v denním souhrnu
+def _kalibrovany_ul(db, sensor="ul-1", t=T0):
+    sid = accept(db, sensor=sensor, t=t)
+    _raw(db, 0, t + 30, sensor)
+    sensors.calibrate(db, sid, "tare", now=t + 40)
+    _raw(db, 100_000, t + 60, sensor)
+    sensors.calibrate(db, sid, "known", "10", now=t + 70)          # 10 000 na kg
+    return sid
+
+
+def test_poznamky(svc):
+    db = svc.db
+    sid = accept(db)
+    assert not sensors.add_note(db, sid, "   ")
+    assert sensors.add_note(db, sid, "vytáčení  medu\n", now=T0 + 10)
+    assert sensors.add_note(db, sid, "x" * 500, now=T0 + 20)
+    with db.session() as conn:
+        n = sensors.notes(conn, sid)
+    assert len(n[0]["text"]) == 200 and n[1]["text"] == "vytáčení medu"
+    sensors.delete_note(db, n[0]["id"])
+    sensors.forget(db, sid)                                         # s čidlem zmizí i poznámky
+    with db.session() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM sensor_notes").fetchone()[0] == 0
+
+
+def test_ul_v_dennim_souhrnu(svc):
+    from hlidac import summary
+    db = svc.db
+    sid = _kalibrovany_ul(db)
+    _raw(db, 400_000, T0 + 3600, "ul-1")                            # 40 kg
+    _raw(db, 412_000, T0 + 25 * 3600, "ul-1")                       # +1,2 kg za den
+    sensors.add_note(db, sid, "krmení", now=T0 + 20 * 3600)
+    sensors.add_note(db, sid, "stará poznámka", now=T0 - 3600)
+    with db.session() as conn:
+        h = sensors.hives_day(conn, T0 + 25 * 3600)
+        w = summary.day(conn, T0 + 24 * 3600, T0 + 25 * 3600)
+    assert h == [{"name": "Úl 1", "kg": 41.2, "delta": 1.2, "notes": ["krmení"]}]
+    full, short = summary.day_text(w), summary.day_text(w, short=True)
+    assert "• Úl 1 41,2 kg (+1,2 kg) – krmení" in full
+    assert "Úly za 24 h: +1,2 kg" in short and "Úl 1" not in short and "krmení" not in short
+    with db.session() as conn:                                      # stará data = úl se nevypisuje
+        assert sensors.hives_day(conn, T0 + 60 * 3600) == []
+
+
+def test_souhrn_bez_vah_a_s_chybou(svc, monkeypatch):
+    from hlidac import summary
+    with svc.db.session() as conn:
+        w = summary.day(conn, T0, T0 + 3600)
+    assert w["hives"] == [] and "Úly" not in summary.day_text(w)
+    monkeypatch.setattr(sensors, "hives_day", lambda *a: 1 / 0)
+    with svc.db.session() as conn:
+        assert summary.day(conn, T0, T0 + 3600)["hives"] == []      # chyba vah souhrn nezastaví
+
+
+def test_poznamky_na_strance(svc):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    import time as _t
+    sid = accept(svc.db)
+    _raw(svc.db, 0, int(_t.time()) - 60)
+    assert "vytáčení medu" in c.get("/cidla").text                  # rychlá tlačítka u váhy
+    r = c.post("/cidla", data={"action": "note", "sensor_id": sid, "note": "prohlídka, matka v pořádku"})
+    assert "Poznámka uložena" in r.text and "matka v pořádku" in r.text

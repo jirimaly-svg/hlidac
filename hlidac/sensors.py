@@ -322,6 +322,55 @@ def calibrate(db, sensor_id: int, action: str, known_kg: str = "", now: float | 
         return msg
 
 
+# ------------------------------------------------------------------ poznámky a denní přehled úlů
+NOTE_MAX = 200
+QUICK_NOTES = ("prohlídka", "vytáčení medu", "krmení", "nástavek přidán", "nástavek odebrán", "léčení")
+
+
+def add_note(db, sensor_id: int, text: str, now: float | None = None) -> bool:
+    text = " ".join((text or "").split())[:NOTE_MAX]
+    if not text:
+        return False
+    with db.session() as conn:
+        if conn.execute("SELECT 1 FROM sensors WHERE id=? AND status='ok'", (sensor_id,)).fetchone() is None:
+            return False
+        conn.execute("INSERT INTO sensor_notes(sensor_id, ts, text) VALUES(?, ?, ?)",
+                     (sensor_id, int(now or time.time()), text))
+    return True
+
+
+def delete_note(db, note_id: int) -> None:
+    with db.session() as conn:
+        conn.execute("DELETE FROM sensor_notes WHERE id=?", (note_id,))
+
+
+def notes(conn, sensor_id: int, limit: int = 5) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT id, ts, text FROM sensor_notes WHERE sensor_id=? ORDER BY ts DESC, id DESC LIMIT ?", (sensor_id, limit))]
+
+
+def hives_day(conn, end: int, hours: int = 24) -> list[dict]:
+    """Váhy (čidla s weight_kg) za posledních ``hours``: poslední hmotnost, změna proti stavu před
+    ``hours`` hodinami a poznámky z té doby (vytáčení, krmení vysvětlí skok). Jen čte."""
+    start = end - hours * 3600
+    out = []
+    for s in conn.execute("SELECT id, key, name FROM sensors WHERE status='ok' ORDER BY COALESCE(name, key)"):
+        last = conn.execute("SELECT ts, value FROM sensor_readings WHERE sensor_id=? AND metric='weight_kg' "
+                            "AND ts<=? ORDER BY ts DESC LIMIT 1", (s["id"], end)).fetchone()
+        if last is None or last["ts"] < start:
+            continue
+        before = conn.execute("SELECT value FROM sensor_readings WHERE sensor_id=? AND metric='weight_kg' "
+                              "AND ts<=? ORDER BY ts DESC LIMIT 1", (s["id"], start)).fetchone()
+        if before is None:      # váha běží kratší dobu: od prvního měření v okně
+            before = conn.execute("SELECT value FROM sensor_readings WHERE sensor_id=? AND metric='weight_kg' "
+                                  "AND ts>=? ORDER BY ts LIMIT 1", (s["id"], start)).fetchone()
+        n = [r["text"] for r in conn.execute(
+            "SELECT text FROM sensor_notes WHERE sensor_id=? AND ts>? AND ts<=? ORDER BY ts", (s["id"], start, end))]
+        out.append({"name": s["name"] or s["key"], "kg": last["value"],
+                    "delta": round(last["value"] - before["value"], 2), "notes": n})
+    return out
+
+
 # ------------------------------------------------------------------ správa z GUI
 def approve(db, sensor_id: int, name: str = "") -> bool:
     with db.session() as conn:
