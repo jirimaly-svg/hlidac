@@ -3,7 +3,8 @@
 Lokální monitor domácí sítě. Zjistí, na jaké servery se ptají televize, telefony, notebooky
 a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 
-- **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi.
+- **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi. (Výjimka jen když si sám
+  zapneš volitelný vzdálený přístup přes Tailscale, viz níže.)
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
   se chování sítě nemění). Seznamy domén a databázi výrobců zařízení stahuje jen tehdy, když na to klikneš v Nastavení.
   Měření kvality připojení (pingy, test rychlosti) běží jen tehdy, když ho zapneš na stránce Připojení.
@@ -345,6 +346,39 @@ Záloha obsahuje i heslo k routeru a token Telegramu – patří jen na tvůj di
 enabled = true
 keep = 7
 ```
+
+## Přístup z mobilu mimo domov (Tailscale, volitelné)
+
+Hlídač se do internetu nevystavuje (a na LTE za CGNAT to ani nejde). Když ho chceš otevřít z mobilu
+mimo domov, použij **Tailscale**: soukromá šifrovaná síť (WireGuard) mezi tvým PC a telefonem.
+**Upozornění:** Tailscale je cizí služba. Data Hlídače přes ni neputují (spojení je přímé a šifrované
+mezi tvými zařízeními), ale přihlášení a propojení zařízení zajišťují servery Tailscale – je to tedy
+výjimka z „žádný cloud“. Zdarma pro osobní použití. Upozornění do mobilu (Telegram, ntfy) fungují i bez něj.
+
+1. Na Linux Mintu nainstaluj Tailscale podle oficiálního návodu (tailscale.com → Download → Linux).
+   Instalace Hlídače ho neinstaluje sama.
+2. Připoj PC příkazem **`sudo tailscale up --accept-dns=false`** a přihlas se. `--accept-dns=false` je
+   důležité: Tailscale pak nesahá do DNS tohoto PC, na kterém běží DNS celé domácnosti.
+3. Do telefonu nainstaluj aplikaci Tailscale a přihlas se stejným účtem.
+4. V mobilu otevři **`http://<IP Tailscale>:8080`** – IP adresu PC (100.x.y.z) ukáže `tailscale ip -4`
+   nebo aplikace. Přihlásíš se heslem do Hlídače jako doma.
+5. Je-li na PC zapnutý firewall ufw a stránka se neotevře, povol web i přes Tailscale:
+   `sudo ufw allow in on tailscale0 to any port 8080 proto tcp comment 'Tailscale Hlidac web'`
+   (odinstalace Hlídače tohle pravidlo nemaže: `sudo ufw status numbered` a `sudo ufw delete <číslo>`).
+
+Chceš-li místo IP jméno (MagicDNS, např. `pc.tailnet-1234.ts.net`), přidej ho do
+`/var/lib/hlidac/hlidac.toml`: `[web]` → `allowed_hosts = ["pc.tailnet-1234.ts.net"]` a restartuj
+Hlídač (`sudo systemctl restart hlidac`). Jiná jména Hlídač odmítne (ochrana proti DNS rebindingu).
+
+**Nedělej:**
+- PC jako **exit node** a ani ho exit node nenech používat (`--advertise-exit-node`, „Use exit node“) –
+  změnilo by to cestu internetu PC, na kterém běží DNS domácnosti.
+- Hlídač jako **DNS celé Tailscale sítě** (administrace Tailscale → DNS) – telefon by pak mimo domov
+  závisel na domácím LTE.
+- **`tailscale serve`** ani **Funnel**: `serve` by posílal požadavky jako z tohoto PC (127.0.0.1)
+  a obešel ochranu, podle které jde první heslo nastavit jen přímo na PC; Funnel vystaví Hlídač do internetu.
+
+První heslo do Hlídače jde nastavit jen na PC, kde Hlídač běží – z mobilu přes Tailscale ne.
 
 ## Upozornění do mobilu
 
