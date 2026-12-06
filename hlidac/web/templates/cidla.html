@@ -31,7 +31,7 @@
     {% if r.rssi is not none %} · signál {{ r.rssi|num(0) }} dBm{% endif %}
     {% if r.muted %} · <strong>údržba do {{ r.muted_until|ts }}</strong>{% endif %}</p>
   <div class="grid g4" style="margin-bottom:12px">
-    {% for k, v in r['values'].items() if k != 'battery_low' %}
+    {% for k, v in r['values'].items() if k != 'battery_low' and not (k == 'raw' and 'weight_kg' in r['values']) %}
     <div class="panel stat"><div class="v">{{ v|num(2) }}<span class="unit"> {{ r.labels[k][1] }}</span></div><div class="l">{{ r.labels[k][0] }}</div></div>
     {% endfor %}
   </div>
@@ -50,6 +50,30 @@
       <input type="hidden" name="sensor_id" value="{{ r.id }}"><input type="hidden" name="hours" value="0">
       <button class="btn small">Zrušit</button></form>{% endif %}
   </div>
+  {% if 'raw' in r['values'] %}
+  <details style="margin-top:12px" {% if not r.calibration.get('scale') %}open{% endif %}><summary>Kalibrace váhy
+    {% if r.calibration.get('scale') %}<span class="small muted">(kalibrováno závažím {{ r.calibration.known_kg|num(1) }} kg)</span>
+    {% else %}<span class="small muted">(zatím jen surová hodnota)</span>{% endif %}</summary>
+    <ol class="small" style="margin-top:8px">
+      <li>Prázdná podložka (bez úlu), počkej na další měření (po zapnutí uzlu chodí po 30 s) a klikni
+        <form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="calibrate">
+          <input type="hidden" name="cal" value="tare"><input type="hidden" name="sensor_id" value="{{ r.id }}">
+          <button class="btn small">Tára</button></form>
+        {% if r.calibration.get('offset') is not none %}<span class="muted">– uloženo</span>{% endif %}</li>
+      <li>Polož známé závaží (třeba pytel 25 kg nebo sebe zvážené na osobní váze), počkej na další měření a zadej hmotnost:
+        <form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="calibrate">
+          <input type="hidden" name="cal" value="known"><input type="hidden" name="sensor_id" value="{{ r.id }}">
+          <input name="known_kg" size="5" placeholder="kg" inputmode="decimal"> kg
+          <button class="btn small">Kalibrovat</button></form></li>
+      <li>Postav úl. Upozornění na roj nastavíš níže v „Nastavení čidla“, např. <span class="mono">weight_kg - - 1.5</span>
+        (propad aspoň o 1,5 kg mezi dvěma měřeními).</li>
+    </ol>
+    <p class="small muted">Surová hodnota teď: {{ r['values'].raw|num(0) }}. Historie se po kalibraci přepočítá.
+      {% if r.calibration %}<form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="calibrate">
+        <input type="hidden" name="cal" value="reset"><input type="hidden" name="sensor_id" value="{{ r.id }}">
+        <button class="btn small">Zrušit kalibraci</button></form>{% endif %}</p>
+  </details>
+  {% endif %}
   <details style="margin-top:12px"><summary>Nastavení čidla a upozornění</summary>
     <form method="post" action="/cidla" style="margin-top:8px">
       <input type="hidden" name="action" value="update"><input type="hidden" name="sensor_id" value="{{ r.id }}">

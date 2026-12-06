@@ -80,5 +80,6 @@ K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (ESP We
   zadávají přes konfigurační stránku zařízení (Wi-Fi hotspot při prvním spuštění).
 - LoRa 868 MHz: jedna zpráva má vysílací dobu pod 0,1 s, při 48 zprávách denně je to hluboko pod
   limitem 1 % vysílací doby v EU.
-- Hlídač (další krok): kalibrace surové hodnoty na kilogramy (tára, známé závaží) a poznámky k úlům v GUI.
-  Pak hranice „náhlá změna“ pro roj (např. −1,5 kg mezi měřeními) na stránce Čidla.
+- Hlídač: kalibrace surové hodnoty na kilogramy na stránce Čidla (tára z mediánu posledních měření, známé
+  závaží, historie se přepočítá) – hotovo. Pak hranice „náhlá změna“ pro roj (např. `weight_kg - - 1.5`).
+  Další možné kroky: teplotní kompenzace z nočních dat, přírůstek úlů v denním souhrnu, poznámky k úlům.

@@ -266,7 +266,7 @@ def test_migrace_prida_tabulky_a_nezmeni_pocasi(tmp_path):
     names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"sensors", "sensor_readings", "weather", "ecowitt_raw"} <= names
     assert c.execute("SELECT temp_c FROM weather").fetchone()[0] == 5.0
-    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 8
+    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
 
 
 # ------------------------------------------------------------------ stránka
@@ -410,3 +410,83 @@ def test_vceli_vaha_surova_hodnota_hx711_projde(svc):
     m = sensors.parse(msg({"raw": -8_388_000, "temp_c": -3.5, "snr": 9.5}, sensor="ul-1", battery_v=4.71, rssi=-88), T0)
     assert m["values"] == {"raw": -8388000.0, "temp_c": -3.5, "snr": 9.5} and m["battery_v"] == 4.71
     assert sensors.parse(msg({"raw": 2e9}), T0) is None
+
+
+# ------------------------------------------------------------------ 5d: kalibrace včelí váhy
+def _raw(db, raw, t, sensor="ul-1"):
+    assert sensors.handle(db, msg({"raw": raw, "temp_c": 5.0}, sensor=sensor), IP, received=t) == "ok"
+
+
+def test_kalibrace_tara_a_zavazi(svc):
+    db = svc.db
+    sid = accept(db)
+    assert "nepřišlo žádné měření" in sensors.calibrate(db, sid, "tare", now=T0 + 10)
+    for k, raw in enumerate((100_050, 99_950, 100_000)):           # prázdná podložka (šum)
+        _raw(db, raw, T0 + 30 * (k + 1))
+    assert "Tára uložena" in sensors.calibrate(db, sid, "tare", now=T0 + 100)
+    assert "skoro neliší" in sensors.calibrate(db, sid, "known", "25", now=T0 + 100)
+    for k in range(3):                                              # 25 kg = +500 000
+        _raw(db, 600_000, T0 + 200 + 30 * k)
+    assert "Kalibrace uložena: 25 kg" in sensors.calibrate(db, sid, "known", "25", now=T0 + 300)
+    r = sensors.listing(db, now=T0 + 300)[0]
+    assert r["values"]["weight_kg"] == 25.0 and r["calibration"]["scale"] == 20_000
+    # další měření rovnou v kg, historie přepočtená
+    _raw(db, 1_100_000, T0 + 400)                                   # úl 50 kg
+    assert sensors.listing(db, now=T0 + 400)[0]["values"]["weight_kg"] == 50.0
+    with db.session() as conn:
+        kg = [v for _, v in sensors.history(conn, sid, "weight_kg", now=T0 + 500)]
+    assert abs(kg[0]) < 0.01 and kg[-1] == 50.0 and len(kg) == 7
+
+
+def test_kalibrace_spatne_vstupy_a_zruseni(svc):
+    db = svc.db
+    sid = accept(db)
+    _raw(db, 100_000, T0 + 30)
+    assert "Nejdřív ulož táru" in sensors.calibrate(db, sid, "known", "10", now=T0 + 40)
+    sensors.calibrate(db, sid, "tare", now=T0 + 40)
+    _raw(db, 300_000, T0 + 60)
+    assert "v kg" in sensors.calibrate(db, sid, "known", "deset", now=T0 + 70)
+    assert "0,5–500" in sensors.calibrate(db, sid, "known", "0", now=T0 + 70)
+    assert "uložena: 10 kg" in sensors.calibrate(db, sid, "known", "10,0", now=T0 + 70)
+    assert "zrušena" in sensors.calibrate(db, sid, "reset", now=T0 + 80)
+    _raw(db, 300_000, T0 + 120)
+    assert "weight_kg" not in sensors.listing(db, now=T0 + 120)[0]["values"]
+    with db.session() as conn:
+        assert sensors.history(conn, sid, "weight_kg", now=T0 + 200) == []
+    assert "starší" not in sensors.calibrate(db, sid, "tare", now=T0 + 3600)   # stará data = nové měření chybí
+    assert "nepřišlo" in sensors.calibrate(db, sid, "tare", now=T0 + 3600)
+
+
+def test_kalibrovana_vaha_hlasi_roj(svc):
+    db = svc.db
+    sid = accept(db)
+    _raw(db, 0, T0 + 30)
+    sensors.calibrate(db, sid, "tare", now=T0 + 40)
+    _raw(db, 200_000, T0 + 60)
+    sensors.calibrate(db, sid, "known", "10", now=T0 + 70)          # 20 000 na kg
+    sensors.update(db, sid, "Úl 1", "weight_kg - - 1.5", 0, "")
+    _raw(db, 1_000_000, T0 + 1800)                                  # 50 kg
+    _raw(db, 940_000, T0 + 3600)                                    # 47 kg: roj
+    assert sensors.check(db, now=T0 + 3600) == 1
+    assert "-3 kg" in alerts(db, "sensor_step")[0]["title"]
+
+
+def test_kalibrace_na_strance_a_migrace(svc, tmp_path):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    sid = accept(svc.db)
+    _raw(svc.db, 0, int(__import__("time").time()) - 60)
+    page = c.get("/cidla").text
+    assert "Kalibrace váhy" in page and "zatím jen surová hodnota" in page
+    r = c.post("/cidla", data={"action": "calibrate", "sensor_id": sid, "cal": "tare"})
+    assert "Tára uložena" in r.text
+    # starší databáze (verze 8) dostane sloupec kalibrace
+    path = tmp_path / "v8.db"
+    Database(path).init()
+    con = sqlite3.connect(path)
+    con.execute("ALTER TABLE sensors DROP COLUMN calibration")
+    con.execute("PRAGMA user_version=8")
+    con.commit(); con.close()
+    Database(path).init()
+    con = sqlite3.connect(path)
+    assert "calibration" in {r[1] for r in con.execute("PRAGMA table_info(sensors)")}

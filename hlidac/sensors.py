@@ -180,7 +180,20 @@ def handle(db, data, client_ip: str, received: float | None = None, state: State
     return "ok"
 
 
+def weight(raw: float, cal: dict | None) -> float | None:
+    """Kilogramy ze surové hodnoty převodníku: (raw - offset) / scale. None = nekalibrováno."""
+    if not cal or not cal.get("scale") or cal.get("offset") is None:
+        return None
+    return round((raw - cal["offset"]) / cal["scale"], 3)
+
+
 def store(db, sensor_id: int, m: dict, client_ip: str, now: int) -> None:
+    if "raw" in m["values"]:                     # včelí váha: přepočet na kg podle kalibrace čidla
+        with db.session() as conn:
+            row = conn.execute("SELECT calibration FROM sensors WHERE id=?", (sensor_id,)).fetchone()
+        kg = weight(m["values"]["raw"], _js(row["calibration"] if row else None, {}))
+        if kg is not None:
+            m = dict(m, values={"weight_kg": kg, **m["values"]})
     vals = dict(m["values"])
     for extra in ("battery_v", "rssi"):
         if m.get(extra) is not None:
@@ -229,6 +242,84 @@ def ingest_internal(db, key: str, name: str, values: dict, battery_v: float | No
         with db.session() as conn:
             conn.execute("UPDATE sensors SET ip=?, last_seen=?, last_values=?, battery_v=COALESCE(?, battery_v) "
                          "WHERE id=?", (ip, now, json.dumps(values), battery_v, sid))
+
+
+# ------------------------------------------------------------------ kalibrace (včelí váha)
+CAL_SAMPLES = 3          # tára a závaží z mediánu posledních měření (instalační režim posílá po 30 s)
+CAL_MAX_AGE = 15 * 60    # starší měření se pro kalibraci nepoužijí (podložka se mezitím mohla změnit)
+
+
+def _recent_raw(conn, sensor_id: int, now: int) -> float | None:
+    rows = [r[0] for r in conn.execute(
+        "SELECT value FROM sensor_readings WHERE sensor_id=? AND metric='raw' AND ts>=? ORDER BY ts DESC LIMIT ?",
+        (sensor_id, now - CAL_MAX_AGE, CAL_SAMPLES))]
+    if not rows:
+        return None
+    rows.sort()
+    return rows[len(rows) // 2]
+
+
+def _recompute(conn, sensor_id: int, cal: dict | None) -> int:
+    """Historie weight_kg znovu ze surových hodnot (po změně kalibrace)."""
+    conn.execute("DELETE FROM sensor_readings WHERE sensor_id=? AND metric='weight_kg'", (sensor_id,))
+    if not cal:
+        return 0
+    rows = conn.execute("SELECT ts, value FROM sensor_readings WHERE sensor_id=? AND metric='raw'",
+                        (sensor_id,)).fetchall()
+    conn.executemany("INSERT INTO sensor_readings(sensor_id, ts, metric, value) VALUES(?, ?, 'weight_kg', ?)",
+                     [(sensor_id, r["ts"], weight(r["value"], cal)) for r in rows])
+    return len(rows)
+
+
+def calibrate(db, sensor_id: int, action: str, known_kg: str = "", now: float | None = None) -> str:
+    """Tára (prázdná podložka), známé závaží (kg na podložce), nebo zrušení. Vrací zprávu pro uživatele."""
+    now = int(now or time.time())
+    with db.session() as conn:
+        row = conn.execute("SELECT calibration, last_values FROM sensors WHERE id=? AND status='ok'",
+                           (sensor_id,)).fetchone()
+        if row is None:
+            return "Čidlo nenalezeno."
+        cal = _js(row["calibration"], {})
+        if action == "reset":
+            conn.execute("UPDATE sensors SET calibration=NULL WHERE id=?", (sensor_id,))
+            _recompute(conn, sensor_id, None)
+            return "Kalibrace zrušena, ukazuje se jen surová hodnota."
+        raw = _recent_raw(conn, sensor_id, now)
+        if raw is None:
+            return "Za posledních 15 minut nepřišlo žádné měření – počkej na další (po zapnutí uzlu chodí po 30 s)."
+        if action == "tare":
+            cal = {"offset": raw, "scale": cal.get("scale"), "tared": now}
+            msg = "Tára uložena (prázdná podložka = 0 kg)."
+            if not cal["scale"]:
+                msg += " Teď polož známé závaží, počkej na další měření a zadej jeho hmotnost."
+        elif action == "known":
+            try:
+                kg = float(known_kg.replace(",", "."))
+            except ValueError:
+                return "Zadej hmotnost závaží v kg, např. 10 nebo 12,5."
+            if cal.get("offset") is None:
+                return "Nejdřív ulož táru (prázdná podložka)."
+            if not 0.5 <= kg <= 500:
+                return "Hmotnost závaží musí být 0,5–500 kg."
+            diff = raw - cal["offset"]
+            if abs(diff) < 100:
+                return "Hodnota se od táry skoro neliší – leží závaží opravdu na podložce a přišlo už nové měření?"
+            cal = {"offset": cal["offset"], "scale": diff / kg, "tared": cal.get("tared"), "known_kg": kg,
+                   "calibrated": now}
+            msg = f"Kalibrace uložena: {kg:g} kg. Váha teď ukazuje kilogramy."
+        else:
+            return "Neznámá akce."
+        conn.execute("UPDATE sensors SET calibration=? WHERE id=?", (json.dumps(cal), sensor_id))
+        if cal.get("scale"):
+            n = _recompute(conn, sensor_id, cal)
+            if action == "tare" and n:
+                msg += f" Přepočteno {n} měření."
+            # poslední hodnoty na stránce hned v kg
+            values = _js(row["last_values"], {})
+            if "raw" in values:
+                values = {"weight_kg": weight(values["raw"], cal), **{k: v for k, v in values.items() if k != "weight_kg"}}
+                conn.execute("UPDATE sensors SET last_values=? WHERE id=?", (json.dumps(values), sensor_id))
+        return msg
 
 
 # ------------------------------------------------------------------ správa z GUI
@@ -308,6 +399,7 @@ def listing(db, now: float | None = None) -> list[dict]:
     for r in rows:
         r.pop("token_hash", None)
         r["values"] = _js(r.pop("last_values"), {})
+        r["calibration"] = _js(r.get("calibration"), {})
         r["limits"] = _js(r["limits"], {})
         r["limits_text"] = limits_text(r["limits"])
         r["fresh"] = bool(r["silent_min"] == 0 or now - r["last_seen"] <= r["silent_min"] * 60)

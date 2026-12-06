@@ -1214,8 +1214,9 @@ def create_app(svc) -> FastAPI:
         with db.session() as conn:
             for r in rows:
                 if r["status"] == "ok":
-                    charts[r["id"]] = {m: sensors.history(conn, r["id"], m, 24 * 7)
-                                       for m in r["values"]}
+                    metrics = [m for m in r["values"]
+                                    if not (m == "raw" and "weight_kg" in r["values"])]   # kg místo surové hodnoty
+                    charts[r["id"]] = {m: sensors.history(conn, r["id"], m, 24 * 7) for m in metrics}
         my_ip = netutil.local_ip()
         my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
         return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts,
@@ -1224,7 +1225,8 @@ def create_app(svc) -> FastAPI:
     @app.post("/cidla")
     def sensors_action(action: str = Form("save"), enabled: str = Form(""), port: str = Form(""),
                        sensor_id: int = Form(0), name: str = Form(""), limits: str = Form(""),
-                       silent_min: int = Form(120), battery_min: str = Form(""), hours: float = Form(0)):
+                       silent_min: int = Form(120), battery_min: str = Form(""), hours: float = Form(0),
+                       cal: str = Form(""), known_kg: str = Form("")):
         from .. import ecowitt, sensors
         if action == "approve":
             msg = "Čidlo přijato – data se ukládají od dalšího odeslání." if sensors.approve(db, sensor_id, name) \
@@ -1238,6 +1240,8 @@ def create_app(svc) -> FastAPI:
         elif action == "update":
             sensors.update(db, sensor_id, name, limits, silent_min, battery_min)
             msg = "Nastavení čidla uloženo."
+        elif action == "calibrate":
+            msg = sensors.calibrate(db, sensor_id, cal, known_kg)
         else:
             try:
                 p = int(port or sensors.DEFAULT_PORT)
