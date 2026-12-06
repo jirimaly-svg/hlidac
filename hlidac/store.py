@@ -178,6 +178,16 @@ class QueryEvent:
     latency_ms: int | None
 
 
+def _is_busy(exc: BaseException) -> bool:
+    """Zámek (SQLITE_BUSY/LOCKED) - chvilková překážka, má smysl zkusit znovu. Plný disk, I/O
+    chyba nebo chybějící sloupec ne."""
+    code = getattr(exc, "sqlite_errorcode", None)          # Python 3.11+
+    if code is not None:
+        return code & 0xFF in (5, 6)
+    m = str(exc).lower()
+    return "locked" in m or "busy" in m
+
+
 class Recorder:
     """Fronta DNS událostí + zapisovací vlákno (dávkový zápis do SQLite)."""
 
@@ -235,11 +245,26 @@ class Recorder:
             except queue.Empty:
                 pass
             if batch:
-                try:
-                    self.process(batch)
-                except Exception:
-                    self.failed += len(batch)
-                    self._log_failure("Zápis dávky DNS dotazů selhal (databáze?)")
+                self._write(batch)
+
+    # Zamčená databáze (záloha, údržba, jiný proces) bývá jen chvilková: dávku zkusit znovu,
+    # než se zahodí. Čeká jen zapisovací vlákno - DNS odpovídá dál, nové dotazy čekají ve frontě.
+    RETRY_DELAYS = (1.0, 3.0, 10.0)
+
+    def _write(self, batch: list[QueryEvent]) -> None:
+        for attempt in range(len(self.RETRY_DELAYS) + 1):
+            try:
+                self.process(batch)
+                return
+            except sqlite3.OperationalError as exc:
+                if (not _is_busy(exc) or attempt == len(self.RETRY_DELAYS)
+                        or self.discard or self._stop.is_set()):
+                    break
+                self._stop.wait(self.RETRY_DELAYS[attempt])
+            except Exception:
+                break
+        self.failed += len(batch)
+        self._log_failure("Zápis dávky DNS dotazů selhal (databáze?)")
 
     def _mac_for(self, ip: str) -> str | None:
         mac = self._arp.get(ip)
@@ -252,8 +277,15 @@ class Recorder:
         """Zápis dávky. Každá událost má vlastní savepoint: vadná událost (chyba kategorizace,
         zápisu upozornění…) se přeskočí a zbytek dávky se uloží - dřív jedna chyba zahodila
         až 5000 dotazů."""
+        ok = bad = 0
+        # MAC nových klientů zjistit před zámkem (čtení ARP může spustit `arp -a` / `ip neigh`)
+        macs = {ip: self._mac_for(ip) for ip in {ev.client_ip for ev in batch}
+                if not (ip in SELF_IPS or ip == self._own_ip)}
         with self.db.session() as conn:
-            conn.execute("BEGIN")        # jedna transakce na dávku, savepointy jsou vnořené
+            # jedna transakce na dávku, savepointy jsou vnořené. IMMEDIATE: zápisový zámek hned
+            # (s čekáním busy timeout); odložené BEGIN po čtení při povýšení na zápis v souběhu
+            # s jiným zapisovatelem končí okamžitým „database is locked“.
+            conn.execute("BEGIN IMMEDIATE")
             dev_cache: dict[str, int] = {}
             for ev in batch:
                 conn.execute("SAVEPOINT ev")
@@ -261,23 +293,24 @@ class Recorder:
                     is_self = ev.client_ip in SELF_IPS or ev.client_ip == self._own_ip
                     new_dev = ev.client_ip not in dev_cache
                     if new_dev:
-                        mac = self._own_mac if is_self else self._mac_for(ev.client_ip)
+                        mac = self._own_mac if is_self else macs.get(ev.client_ip)
                         ip = self._own_ip if is_self else ev.client_ip
                         dev_cache[ev.client_ip] = upsert_device(conn, ip, mac, ev.ts, is_self=is_self)
                     self._record(conn, dev_cache[ev.client_ip], ev)
-                except sqlite3.OperationalError:
+                except Exception as exc:
                     conn.execute("ROLLBACK TO ev")
-                    raise                # zamčená / plná / vadná databáze: ukončit dávku, ne čekat u každé události
-                except Exception:
-                    conn.execute("ROLLBACK TO ev")
+                    if isinstance(exc, sqlite3.OperationalError) and _is_busy(exc):
+                        raise            # zámek: ukončit dávku (_write ji zopakuje), ne čekat u každé události
                     if new_dev:
                         dev_cache.pop(ev.client_ip, None)   # zařízení se se savepointem vrátilo
-                    self.failed += 1
+                    bad += 1
                     self._log_failure("Zápis DNS dotazu %s selhal, přeskakuji ho" % ev.qname[:80])
                 else:
-                    self.processed += 1
+                    ok += 1
                 finally:
                     conn.execute("RELEASE ev")
+        self.processed += ok              # až po commitu: opakovaná dávka se nepočítá dvakrát
+        self.failed += bad
 
     def _log_failure(self, msg: str) -> None:
         """Traceback nejvýš jednou za 5 minut - při trvalé chybě by jinak zaplavil log."""
