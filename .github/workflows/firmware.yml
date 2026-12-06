@@ -1,0 +1,48 @@
+name: firmware
+
+on:
+  push:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+jobs:
+  vceli-vaha:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware/vceli-vaha
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/vceli-vaha/platformio.ini') }}
+      - name: PlatformIO a esptool
+        run: pip install platformio==6.1.18 esptool==4.8.1
+      - name: Testy zprávy a podpisu (PC)
+        run: pio test -e native
+      - name: Sestavení (uzel, přijímač)
+        run: pio run -e uzel -e prijimac
+      - name: Jeden soubor k nahrání z prohlížeče (od adresy 0x0)
+        run: |
+          set -eu
+          boot_app0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          mkdir -p out
+          for env in uzel prijimac; do
+            b=.pio/build/$env
+            esptool.py --chip esp32s3 merge_bin -o out/vceli-vaha-$env.bin \
+              --flash_mode keep --flash_freq keep --flash_size keep \
+              0x0 $b/bootloader.bin 0x8000 $b/partitions.bin 0xe000 "$boot_app0" 0x10000 $b/firmware.bin
+          done
+          (cd out && sha256sum *.bin > SHA256SUMS.txt)
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vceli-vaha-firmware
+          path: firmware/vceli-vaha/out/
+          retention-days: 90

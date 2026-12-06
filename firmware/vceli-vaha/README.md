@@ -1,0 +1,76 @@
+# Včelí váha – firmware
+
+Dva programy pro stejnou desku **Seeed XIAO ESP32S3 & Wio-SX1262 Kit**:
+
+- `uzel` – u úlů na baterie: každých 30 minut zváží úly, pošle podepsanou zprávu LoRa a usne.
+- `prijimac` – doma na USB nabíječce: přijme zprávu, ověří podpis a pošle každý úl do Hlídače
+  jako čidlo (`ul-1` … `ul-6`, stránka **Čidla**). Každých 10 minut navíc hlásí sám sebe jako
+  čidlo `vaha-prijimac` – když nehlásí jen úly, je problém u úlů; když nehlásí i přijímač, je problém doma.
+
+Návrh, díly a nákupní seznam: [docs/VCELI_VAHA.md](../../docs/VCELI_VAHA.md).
+
+## Stažení
+
+GitHub → záložka **Actions** → workflow **firmware** → poslední zelený běh → dole **Artifacts** →
+`vceli-vaha-firmware`. V ZIPu jsou `vceli-vaha-uzel.bin` a `vceli-vaha-prijimac.bin` (každý jeden
+soubor od adresy 0x0) a `SHA256SUMS.txt`.
+
+## Nahrání do desky (z prohlížeče, nic se neinstaluje)
+
+1. Desku připoj USB-C kabelem k počítači. **U uzlu nejdřív odpoj baterie.**
+2. V Chrome nebo Edge otevři oficiální nástroj Espressifu **https://espressif.github.io/esptool-js/**.
+3. Baud rate nech, klikni **Connect** a vyber port desky. Když se deska nenajde: drž tlačítko **B**
+   (BOOT), stiskni a pusť **R** (RESET), pusť **B** a zkus Connect znovu.
+4. Flash Address **0x0**, vyber soubor `.bin`, klikni **Program**. Po dokončení stiskni **R**.
+
+## Nastavení (jednou, z mobilu)
+
+Při prvním zapnutí (nebo když při zapnutí držíš **B**) zařízení vytvoří Wi-Fi hotspot na 15 minut:
+
+| Zařízení | Hotspot | Heslo hotspotu | Stránka |
+|---|---|---|---|
+| uzel | `VceliVaha-uzel` | `vcelivaha` | http://192.168.4.1 |
+| přijímač | `VceliVaha-prijimac` | `vcelivaha` | http://192.168.4.1 |
+
+- **Klíč:** vymysli náhodný řetězec aspoň 16 znaků a zadej **stejný** do uzlu i přijímače. Podepisuje
+  zprávy, aby nikdo v okolí nepodstrčil falešné hmotnosti. Klíč nikam nepiš (ani do GitHubu).
+- **Uzel:** počet úlů (1–6) a interval měření (výchozí 30 min).
+- **Přijímač:** domácí Wi-Fi a adresa Hlídače s portem čidel, např. `192.168.1.50:8092`.
+  Token pro Hlídač si přijímač vygeneruje sám a nikde ho neukazuje.
+
+V Hlídači zapni **Čidla → Příjem dat z čidel** a nová čidla `ul-1` … a `vaha-prijimac` přijmi.
+Hlídač zatím ukazuje **surovou hodnotu** převodníku (`raw`); přepočet na kilogramy (tára a známé
+závaží) přidá další krok fáze 5d.
+
+Po zapnutí uzel 10 minut posílá zprávu každých 30 s (instalace, kontrola dosahu, kalibrace),
+pak už jen podle intervalu.
+
+## Zapojení uzlu
+
+| XIAO | Kam | Poznámka |
+|---|---|---|
+| 5V | + baterie (3× AA lithium v sérii, 4,5–5,4 V) | **ne** na plošky BAT (ty jsou pro Li-ion 4,2 V) |
+| GND | − baterie, GND všech HX711 | |
+| 3V3 | VCC všech HX711 | |
+| D0 (GPIO1) | střed děliče 1 MΩ (z + baterie) / 1 MΩ (na GND) | měření napětí baterie |
+| D1 (GPIO2) | SCK všech HX711 | společné hodiny |
+| D2–D5 (GPIO3–6) | DT (DOUT) HX711 úlů 1–4 | |
+| D6, D7 (GPIO43, 44) | DT HX711 úlů 5–6 přes rezistor 1 kΩ | sdílené s UART, rezistor chrání při startu |
+| D8–D10 a konektor B2B | LoRa modul Wio-SX1262 | nepoužívat |
+
+HX711 dej ke každému úlu (krátké vodiče od tenzometrů), k uzlu vede 4žilový kabel
+(3V3, GND, SCK, DT). Čtyři půlmůstkové tenzometry 50 kg zapoj do plného můstku podle návodu sady
+(E+, E−, A+, A−). Nezapojený úl uzel pozná a přijímač ho neposílá.
+
+## Rádio
+
+LoRa 869,45 MHz (podpásmo 869,4–869,65 MHz, 10 % vysílací doby), SF7, 125 kHz, 14 dBm. Zpráva
+trvá do 0,1 s, při 48 zprávách denně je to zlomek povoleného času. Antény na obou deskách nasaď
+dřív, než zařízení zapneš.
+
+## Vývoj
+
+- `include/zprava.h` – formát zprávy, SHA-256 a HMAC (bez Arduina, testy na PC: `pio test -e native`)
+- `include/lora.h` – piny a nastavení LoRa, `include/portal.h` – konfigurační hotspot
+- `src/uzel.cpp`, `src/prijimac.cpp`
+- Sestavuje `.github/workflows/firmware.yml`.

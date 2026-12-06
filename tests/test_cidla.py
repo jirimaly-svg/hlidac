@@ -403,3 +403,10 @@ def test_ecowitt_cidla_na_strance(svc):
     page = c.get("/cidla").text
     assert "Ecowitt teplota 1" in page and "z meteostanice" in page and "slabá baterie" in page
     assert "Ozvalo se nové čidlo" not in page
+
+
+def test_vceli_vaha_surova_hodnota_hx711_projde(svc):
+    """Přijímač včelí váhy posílá surové hodnoty HX711 (24 bitů, až ±8,4 milionu)."""
+    m = sensors.parse(msg({"raw": -8_388_000, "temp_c": -3.5, "snr": 9.5}, sensor="ul-1", battery_v=4.71, rssi=-88), T0)
+    assert m["values"] == {"raw": -8388000.0, "temp_c": -3.5, "snr": 9.5} and m["battery_v"] == 4.71
+    assert sensors.parse(msg({"raw": 2e9}), T0) is None
