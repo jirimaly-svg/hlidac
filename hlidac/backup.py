@@ -29,7 +29,10 @@ log = logging.getLogger(__name__)
 
 DIR_NAME = "zalohy"
 PENDING_NAME = "obnova-cekajici.db"
-NAME_RE = re.compile(r"^(hlidac|pred-obnovou)-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.db\.gz$")
+NAME_RE = re.compile(r"^(hlidac|pred-obnovou|pred-aktualizaci)-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.db\.gz$")
+# kolik záloh daného druhu nechat (pravidelné podle nastavení `keep`)
+KEEP_BEFORE_RESTORE = 2
+KEEP_BEFORE_UPDATE = 3      # install.sh před každou aktualizací (dřív se nemazaly vůbec - posudek 6. 12. 2026)
 REQUIRED_TABLES = {"devices", "domains", "settings"}
 DAY = 86400
 
@@ -94,20 +97,23 @@ def list_backups(home: Path) -> list[dict]:
     for p in d.iterdir():
         if p.is_file() and NAME_RE.match(p.name):
             st = p.stat()
-            out.append({"name": p.name, "size": st.st_size, "ts": int(st.st_mtime),
-                        "_ns": st.st_mtime_ns, "before_restore": p.name.startswith("pred-obnovou")})
+            kind = p.name.split("-")[0] + ("-" + p.name.split("-")[1] if p.name.startswith("pred-") else "")
+            out.append({"name": p.name, "size": st.st_size, "ts": int(st.st_mtime), "_ns": st.st_mtime_ns,
+                        "kind": kind,                                   # hlidac | pred-obnovou | pred-aktualizaci
+                        "before_restore": kind == "pred-obnovou", "before_update": kind == "pred-aktualizaci"})
     return sorted(out, key=lambda b: b["_ns"], reverse=True)
 
 
 def prune(home: Path, keep: int, protect: str | None = None) -> int:
-    """Nechá `keep` nejnovějších pravidelných záloh; zálohy před obnovou nechá dvě.
+    """Nechá `keep` nejnovějších pravidelných záloh, dvě zálohy před obnovou a tři před aktualizací.
     Zálohu `protect` (právě vytvořenou) nesmaže nikdy."""
     removed = 0
     backups = [b for b in list_backups(home) if b["name"] != protect]
-    for group, limit in ((False, max(1, keep)), (True, 2)):
-        if protect and protect.startswith("pred-obnovou") == group:
+    for kind, limit in (("hlidac", max(1, keep)), ("pred-obnovou", KEEP_BEFORE_RESTORE),
+                        ("pred-aktualizaci", KEEP_BEFORE_UPDATE)):
+        if protect and protect.startswith(kind + "-"):
             limit -= 1
-        for b in [b for b in backups if b["before_restore"] == group][limit:]:
+        for b in [b for b in backups if b["kind"] == kind][max(0, limit):]:
             (Path(home) / DIR_NAME / b["name"]).unlink(missing_ok=True)
             removed += 1
     return removed

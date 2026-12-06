@@ -559,3 +559,21 @@ def test_poznamky_na_strance(svc):
     assert "vytáčení medu" in c.get("/cidla").text                  # rychlá tlačítka u váhy
     r = c.post("/cidla", data={"action": "note", "sensor_id": sid, "note": "prohlídka, matka v pořádku"})
     assert "Poznámka uložena" in r.text and "matka v pořádku" in r.text
+
+
+def test_davka_od_prijimace_vahy_projde(svc):
+    """Přijímač váhy posílá 6 úlů hned po sobě - všechny se musí uložit (dřív 0,2 s mezi zápisy)."""
+    st = sensors.State()
+    ids = [accept(svc.db, sensor=f"ul-{i}") for i in range(1, 7)]
+    for i in range(1, 7):
+        assert sensors.handle(svc.db, msg({"raw": 1000 * i}, sensor=f"ul-{i}"), IP,
+                              received=T0 + 60 + i * 0.02, state=st) == "ok"
+    assert all(readings(svc.db, sid) == 1 for sid in ids)
+    # zaplavení je pořád omezené: další čidla v té samé chvíli nad dávku neprojdou
+    for i in range(7, 7 + sensors.BURST):
+        accept(svc.db, sensor=f"x-{i}")
+    res = [sensors.handle(svc.db, msg(sensor=f"x-{i}"), IP, received=T0 + 61, state=st)
+           for i in range(7, 7 + sensors.BURST)]
+    assert sensors.BURST - 6 <= res.count("ok") <= sensors.BURST - 4 and "rate" in res   # + doplnění za ~0,9 s
+    # po chvíli se dávka zase doplní
+    assert sensors.handle(svc.db, msg(sensor="ul-1"), IP, received=T0 + 120, state=st) == "ok"
