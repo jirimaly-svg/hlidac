@@ -77,7 +77,10 @@ def make_backup(db_path: Path, home: Path, keep: int = 7, prefix: str = "hlidac"
         dst = sqlite3.connect(str(raw))
         try:
             with dst:
-                src.backup(dst, pages=4096, sleep=0.01)   # po kouscích, ať nebrzdí zápis
+                # Najednou (pages=-1), ne po kouscích: každý zápis jiného spojení (DNS dotazy
+                # ~1× za s) vrací zálohu po kouscích na začátek, takže na pomalém úložišti
+                # (SD karta) by nedoběhla nikdy. Ve WAL záloha jen čte - zápis nebrzdí.
+                src.backup(dst, pages=-1)
         finally:
             dst.close()
             src.close()

@@ -167,3 +167,48 @@ def test_zalohy_pred_aktualizaci_jsou_videt_a_mazou_se(svc):
     backup.make_backup(dbp, home, keep=1)
     assert len([b for b in backup.list_backups(home) if b["kind"] == "hlidac"]) == 1
     assert len([b for b in backup.list_backups(home) if b["before_update"]]) == backup.KEEP_BEFORE_UPDATE
+
+
+def test_backup_finishes_while_dns_queries_keep_writing(tmp_path):
+    """Záloha po kouscích se při každém cizím zápisu vracela na začátek a na pomalém úložišti
+    nedoběhla nikdy (6. 12. 2026). Teď se kopíruje najednou a souběžné zápisy nečekají."""
+    import sqlite3
+    import threading
+    import time
+    from hlidac import backup
+    db = tmp_path / "hlidac.db"
+    c = sqlite3.connect(str(db))
+    c.execute("PRAGMA journal_mode=WAL")
+    c.execute("CREATE TABLE t(x)")
+    c.executemany("INSERT INTO t VALUES(?)", [(b"x" * 2000,)] * 20000)    # ~40 MB
+    c.commit()
+    c.close()
+    stop, commits, slowest = threading.Event(), [0], [0.0]
+
+    def writer():
+        w = sqlite3.connect(str(db), timeout=30)
+        while not stop.is_set():
+            t0 = time.monotonic()
+            w.execute("INSERT INTO t VALUES(1)")
+            w.commit()
+            slowest[0] = max(slowest[0], time.monotonic() - t0)
+            commits[0] += 1
+            time.sleep(0.005)
+        w.close()
+    th = threading.Thread(target=writer)
+    th.start()
+    try:
+        time.sleep(0.1)
+        dest = backup.make_backup(db, tmp_path)
+    finally:
+        stop.set()
+        th.join()
+    assert dest.exists() and commits[0] > 5
+    assert slowest[0] < 1.0                     # záloha zápis neblokovala
+    import gzip
+    raw = tmp_path / "obnova.db"
+    raw.write_bytes(gzip.decompress(dest.read_bytes()))
+    r = sqlite3.connect(str(raw))
+    assert r.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert r.execute("SELECT COUNT(*) FROM t").fetchone()[0] >= 20000
+    r.close()
