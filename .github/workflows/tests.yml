@@ -31,6 +31,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.lock
+      - run: pip install -c requirements.lock -e ".[dev]"
       - run: pytest -q

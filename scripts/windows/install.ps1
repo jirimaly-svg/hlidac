@@ -82,7 +82,7 @@ if (Test-Path ".venv-new") { Remove-Item -Recurse -Force ".venv-new" }
 if ($LASTEXITCODE -ne 0) { Stop-Instalace "Nepodařilo se vytvořit prostředí Pythonu." }
 & .\.venv-new\Scripts\python.exe -m pip install --upgrade pip --quiet
 if ($LASTEXITCODE -ne 0) { Write-Host "Aktualizace pipu se nepovedla, pokračuji se stávajícím." -ForegroundColor Yellow }
-& .\.venv-new\Scripts\python.exe -m pip install -e . --quiet
+& .\.venv-new\Scripts\python.exe -m pip install -c requirements.lock -e . --quiet   # otestované verze knihoven
 if ($LASTEXITCODE -ne 0) { Stop-Instalace "Instalace závislostí selhala (je PC připojené k internetu?)." }
 & .\.venv-new\Scripts\python.exe -c "import hlidac.__main__, hlidac.tray, hlidac.web.app"
 if ($LASTEXITCODE -ne 0) { Stop-Instalace "Nová verze Hlídače nejde načíst." }

@@ -214,3 +214,69 @@ def test_heslo_nejde_nastavit_pres_tailscale(svc):
     r = c.post("/setup", data=PW, headers={"Origin": "http://100.101.102.103:8080"}, follow_redirects=False)
     assert not svc.db.get_setting("password_hash")
     assert r.status_code != 303
+
+
+def test_zamek_knihoven_pokryva_zavislosti_a_instalace_ho_pouziva():
+    """Uživatel má dostat verze knihoven, které prošly testy (posudek 6. 12. 2026)."""
+    import tomllib
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    pins = {}
+    for line in (ROOT / "requirements.lock").read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].split(";", 1)[0].strip()
+        if line:
+            name, _, ver = line.partition("==")
+            assert ver, f"v zámku musí být přesná verze: {line}"
+            pins[name.lower().replace("_", "-")] = ver
+    for d in deps:
+        r = Requirement(d)
+        name = r.name.lower().replace("_", "-")
+        assert name in pins, f"{name} chybí v requirements.lock"
+        assert Version(pins[name]) in r.specifier, f"{name}=={pins[name]} neodpovídá {r.specifier}"
+    inst = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    assert 'LOCK=(-c "$SRC/requirements.lock")' in inst and '"${PIP[@]}" install "${LOCK[@]}" "$TMP/build"' in inst
+    assert "-c requirements.lock -e ." in (ROOT / "scripts/windows/install.ps1").read_text(encoding="utf-8")
+    assert "'-c', 'requirements.lock'" in (ROOT / "Vyzkouset.bat").read_text(encoding="utf-8")
+    assert 'pip install -c requirements.lock -e ".[dev]"' in (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+
+
+def test_zamek_je_cisty_a_uplny_pro_tuto_platformu():
+    """Zámek: jen jména a přesné verze (žádné URL, -e, hlidac) a všechny tranzitivní závislosti
+    nainstalovaného Hlídače pro tuhle platformu (na Windows by chytil např. chybějící colorama)."""
+    from importlib.metadata import PackageNotFoundError, distribution
+    from packaging.requirements import Requirement
+    text = (ROOT / "requirements.lock").read_text(encoding="utf-8")
+    pins = set()
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        assert not line.startswith("-") and not any(x in line for x in ("git+", "://", "@")), raw
+        assert "==" in line, raw
+        name = line.split("==", 1)[0].strip().lower().replace("_", "-")
+        assert name != "hlidac", raw
+        pins.add(name)
+    seen, todo = set(), ["hlidac"]
+    while todo:
+        name = todo.pop()
+        try:
+            dist = distribution(name)
+        except PackageNotFoundError:
+            continue
+        for req in dist.requires or []:
+            r = Requirement(req)
+            if r.marker and not r.marker.evaluate({"extra": ""}):
+                continue
+            n = r.name.lower().replace("_", "-")
+            if n not in seen:
+                seen.add(n)
+                todo.append(n)
+    missing = sorted(seen - pins)
+    assert not missing, f"v requirements.lock chybí: {missing}"
+
+
+def test_zkusebni_verze_pozna_zmenu_zamku():
+    bat = (ROOT / "Vyzkouset.bat").read_text(encoding="utf-8")
+    assert 'fc /b "%~dp0requirements.lock" "%VENV%\\hlidac-requirements.lock.txt"' in bat
+    assert 'copy /y "%~dp0requirements.lock" "%VENV%\\hlidac-requirements.lock.txt"' in bat

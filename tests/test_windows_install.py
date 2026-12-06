@@ -13,12 +13,12 @@ def _pos(text: str) -> int:
 
 
 def test_dependencies_installed_before_hlidac_is_stopped():
-    assert _pos("pip install -e .") < _pos("Stop-Process")
+    assert _pos("pip install -c requirements.lock -e .") < _pos("Stop-Process")
     assert _pos("import hlidac.__main__") < _pos("Stop-Process")
 
 
 def test_new_environment_is_separate_and_swapped_after_stop():
-    assert _pos(".venv-new\\Scripts\\python.exe -m pip install -e .") < _pos('Rename-Opakovane ".venv-new" ".venv"')
+    assert _pos(".venv-new\\Scripts\\python.exe -m pip install -c requirements.lock -e .") < _pos('Rename-Opakovane ".venv-new" ".venv"')
     assert _pos("Stop-Process") < _pos('Rename-Opakovane ".venv-new" ".venv"')
 
 
@@ -26,7 +26,7 @@ def test_native_exit_codes_are_checked():
     lines = PS1.splitlines()
     for i, line in enumerate(lines):
         stripped = line.strip()
-        if stripped.startswith("& ") and ("pip install -e ." in stripped or "-m venv" in stripped
+        if stripped.startswith("& ") and ("pip install -c requirements.lock -e ." in stripped or "-m venv" in stripped
                                           or "import hlidac" in stripped):
             assert "$LASTEXITCODE" in lines[i + 1], f"po řádku {i + 1} chybí kontrola $LASTEXITCODE"
 

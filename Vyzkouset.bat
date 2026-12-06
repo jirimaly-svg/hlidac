@@ -33,14 +33,17 @@ if errorlevel 1 goto failvenv
 :deps
 fc /b "%~dp0pyproject.toml" "%VENV%\hlidac-pyproject.txt" >nul 2>&1
 if errorlevel 1 goto install
+fc /b "%~dp0requirements.lock" "%VENV%\hlidac-requirements.lock.txt" >nul 2>&1
+if errorlevel 1 goto install
 "%PY%" -c "import fastapi, uvicorn, dnslib, jinja2, multipart, tldextract, netaddr, psutil" >nul 2>&1
 if not errorlevel 1 goto start
 
 :install
 echo Instaluji knihovny (poprve to trva par minut, je potreba internet) ...
-"%PY%" -c "import tomllib, subprocess, sys; d = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; sys.exit(subprocess.call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', *d]))"
+"%PY%" -c "import tomllib, subprocess, sys; d = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; sys.exit(subprocess.call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', '-c', 'requirements.lock', *d]))"
 if errorlevel 1 goto failpip
 copy /y "%~dp0pyproject.toml" "%VENV%\hlidac-pyproject.txt" >nul
+copy /y "%~dp0requirements.lock" "%VENV%\hlidac-requirements.lock.txt" >nul
 
 :start
 "%PY%" -m hlidac.zkusebni %*
