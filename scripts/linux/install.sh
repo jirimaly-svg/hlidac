@@ -340,6 +340,13 @@ ExecStartPre=+/bin/bash $APP_DIR/hlidac-guard.sh
 ExecStart=$VENV/bin/python -m hlidac --home $DATA_DIR
 Restart=always
 RestartSec=5
+# hlídací pes: Hlídač si ho zapne sám (WATCHDOG_USEC) a posílá WATCHDOG=1 jen když jeho DNS opravdu
+# odpovídá na kontrolní dotaz (hlidac/systemd.py, health.py); zaseknuté DNS = do ~7 minut restart.
+# Záměrně ne WatchdogSec: starší verze po návratu přes hlidac-guard.sh by se restartovala dokola.
+Environment=HLIDAC_WATCHDOG=120
+NotifyAccess=main
+# výpis paměti při pádu by obsahoval heslo k routeru a tokeny
+LimitCORE=0
 # rezerva deskriptorů pro souběžné DNS dotazy (výchozích 1024 jde vyčerpat z LAN)
 LimitNOFILE=8192
 TimeoutStopSec=20

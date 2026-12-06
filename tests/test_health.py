@@ -104,3 +104,172 @@ def test_settings_save_ping_url(svc):
     assert "hc-ping.com" in c.get("/settings").text
     c.post("/settings/notify", data={"health_url": "javascript:alert(1)", "gui_password": "tajneheslo"})
     assert svc.db.get_setting("health_ping_url") == "https://hc-ping.com/abc"
+
+
+# ------------------------------------------------------------------ zaseknuté DNS a hlídací pes systemd
+import os
+import socket
+import types
+
+from hlidac import systemd
+
+
+class ProbeDNS:
+    """DNS 'běží' (vlákna žijí) na skutečném UDP portu, který buď odpovídá, nebo mlčí (zaseknutý)."""
+    def __init__(self, answer: bool):
+        self.running, self.error = True, None
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.address = "127.0.0.1"
+        self.cfg = types.SimpleNamespace(dns_port=self.sock.getsockname()[1], dns_timeout=0.2)
+        self.resolver = types.SimpleNamespace(upstreams=[("192.168.1.1", 53)])
+        self.server = None
+        if answer:
+            from dnslib import RCODE, DNSRecord
+            from dnslib.server import BaseResolver, DNSServer
+            self.sock.close()
+
+            class Fail(BaseResolver):                      # i SERVFAIL (výpadek LTE) = DNS žije
+                def resolve(self, request, handler):
+                    r = request.reply()
+                    r.header.rcode = RCODE.SERVFAIL
+                    return r
+            self.server = DNSServer(Fail(), address="127.0.0.1", port=self.cfg.dns_port)
+            self.server.start_thread()
+
+    def close(self):
+        if self.server:
+            self.server.stop()
+        else:
+            self.sock.close()
+
+
+class Hodiny:
+    """Monotónní hodiny pro hlídacího psa (time.monotonic) - posouvají se ručně."""
+    def __init__(self, monkeypatch):
+        self.t = 50_000.0
+        monkeypatch.setattr(health.time, "monotonic", lambda: self.t)
+
+
+def test_skutecny_dotaz_servfail_je_v_poradku(svc, monkeypatch):
+    hod = Hodiny(monkeypatch)
+    dns = ProbeDNS(answer=True)
+    try:
+        h = health.HealthMonitor(svc.db, dns)
+        assert h.probe_dns()
+        for k in range(5):
+            hod.t += 60
+            h.tick(1000 + 60 * k)
+        assert h.watchdog_ok() and not alerts(svc)
+    finally:
+        dns.close()
+
+
+def test_zaseknute_dns_upozorni_jednou_za_hodinu_a_zastavi_hlidaciho_psa(svc, monkeypatch):
+    hod = Hodiny(monkeypatch)
+    dns = ProbeDNS(answer=False)
+    try:
+        h = health.HealthMonitor(svc.db, dns)
+        for k, t in enumerate((1060, 1120)):
+            hod.t += 60
+            h.tick(t)
+        assert not alerts(svc) and h.watchdog_ok()                   # 1–2 chybějící odpovědi = nic
+        hod.t += 60
+        h.tick(1180)
+        a = alerts(svc)
+        assert len(a) == 1 and a[0]["severity"] == "high" and "DNS neodpovídá" in a[0]["title"]
+        hod.t += health.WATCHDOG_STALE
+        assert not h.watchdog_ok()                                   # -> systemd restart
+        # „restart“: nová instance nad stejnou DB - do hodiny žádné další upozornění
+        h2 = health.HealthMonitor(svc.db, dns)
+        for t in (1600, 1660, 1720, 1780):
+            h2.tick(t)
+        assert len(alerts(svc)) == 1
+        for t in (1180 + 3600, 1240 + 3600, 1300 + 3600):
+            h2.tick(t)
+        assert len(alerts(svc)) == 2
+    finally:
+        dns.close()
+    ok = ProbeDNS(answer=True)                                       # obnovení -> info
+    try:
+        h3 = health.HealthMonitor(svc.db, ok)
+        h3.tick(9000)
+        assert alerts(svc)[-1]["title"] == "DNS zase odpovídá"
+        h3.tick(9060)
+        assert len(alerts(svc)) == 3
+    finally:
+        ok.close()
+
+
+def test_skok_hodin_nebo_uspani_nevyvola_restart(svc, monkeypatch):
+    hod = Hodiny(monkeypatch)
+    h = health.HealthMonitor(svc.db, FakeDNS())
+    h.tick(1000)
+    monkeypatch.setattr(health.time, "time", lambda: 1000 + 10 * 3600)   # NTP skok / probuzení
+    hod.t += 30
+    assert h.watchdog_ok()
+
+
+def test_vsechny_adresy_se_kontroluji_pres_loopback(svc):
+    dns = ProbeDNS(answer=True)
+    try:
+        dns.address = "0.0.0.0"                                      # Windows: listen = "0.0.0.0"
+        assert health.HealthMonitor(svc.db, dns).probe_dns()
+    finally:
+        dns.close()
+
+
+def test_dns_cekajici_na_sit_restart_nevyvola(svc, monkeypatch):
+    hod = Hodiny(monkeypatch)
+    dns = FakeDNS()
+    dns.running = False
+    h = health.HealthMonitor(svc.db, dns)
+    h.tick(1000)
+    hod.t += 600
+    h.tick(1600)
+    assert h.watchdog_ok()                                           # restart by nepomohl
+
+
+def test_chyba_databaze_nevypada_jako_zaseknute_dns(svc, monkeypatch):
+    h = health.HealthMonitor(svc.db, FakeDNS())
+    monkeypatch.setattr(svc.db, "set_setting", lambda *a: (_ for _ in ()).throw(OSError("disk plný")))
+    with pytest.raises(OSError):
+        h.tick(5000)
+    assert h.last_good == 5000                                       # DNS zkontrolováno dřív než DB
+
+
+def test_hlidaci_pes_se_zapina_sam_a_jen_s_promennou(tmp_path):
+    path = str(tmp_path / "notify.sock")
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    srv.bind(path)
+    srv.settimeout(2)
+    try:
+        assert not systemd.Watchdog({"NOTIFY_SOCKET": path}).enabled         # bez HLIDAC_WATCHDOG nic
+        assert not systemd.Watchdog({"HLIDAC_WATCHDOG": "120"}).enabled      # bez systemd nic
+        assert not systemd.Watchdog({"NOTIFY_SOCKET": path, "HLIDAC_WATCHDOG": "5"}).enabled
+        wd = systemd.Watchdog({"NOTIFY_SOCKET": path, "HLIDAC_WATCHDOG": "120"})
+        assert wd.start(lambda: True)
+        assert srv.recv(64) == b"WATCHDOG_USEC=120000000"                    # zapne si ho sám
+        assert srv.recv(64) == b"WATCHDOG=1"                                 # a hned první zpráva
+        wd.gate = lambda: False
+        assert not wd.beat() and wd.sent == 1                                # zaseknuté = nic neposlat
+        wd.gate = lambda: 1 / 0
+        assert not wd.beat()                                                 # chyba kontroly = taky nic
+        wd.stop()
+    finally:
+        srv.close()
+
+
+def test_promenne_systemd_nededi_podprocesy(monkeypatch):
+    monkeypatch.setenv("NOTIFY_SOCKET", "/run/x")
+    monkeypatch.setenv("HLIDAC_WATCHDOG", "120")
+    systemd.forget_env()
+    assert "NOTIFY_SOCKET" not in os.environ and "HLIDAC_WATCHDOG" not in os.environ
+
+
+def test_sluzba_hlidaciho_psa_nezapina_v_unite():
+    """WatchdogSec v unitě by po návratu na starší verzi (hlidac-guard.sh) vedl k restartům dokola."""
+    from pathlib import Path
+    inst = (Path(__file__).resolve().parents[1] / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    assert "WatchdogSec=" not in inst.replace("Záměrně ne WatchdogSec", "")
+    assert "Environment=HLIDAC_WATCHDOG=120" in inst and "NotifyAccess=main" in inst and "LimitCORE=0" in inst
