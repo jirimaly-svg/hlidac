@@ -27,6 +27,10 @@ TICK = 60
 GAP_ALERT = 10 * 60          # mezera v běhu delší než tohle = upozornění při startu
 DNS_DOWN_ALERT = 5 * 60      # DNS senzor neběží déle než tohle = upozornění
 PING_EVERY = 5 * 60
+PROBE_NAME = "hlidac-kontrola.invalid"   # Recorder ho nezaznamenává (stejně jako releases.sh probe)
+PROBE_FAILS = 3              # tolik neodpovězených kontrol po sobě = DNS je zaseknuté
+WATCHDOG_STALE = 5 * 60      # bez úspěšné kontroly déle než tohle -> systemd Hlídač restartuje
+STUCK_ALERT_EVERY = 3600     # upozornění na zaseknuté DNS nejvýš jednou za hodinu (i přes restarty)
 
 
 def fmt_duration(sec: int) -> str:
@@ -77,6 +81,31 @@ class HealthMonitor:
         self._last_ping = 0.0
         self.last_ping_ok: int | None = None
         self.last_ping_error: str | None = None
+        self._probe_fails = 0
+        self.last_good = time.time()       # poslední kontrola, po které je DNS v pořádku (nebo nejde restartem pomoci)
+        self._good_mono = time.monotonic() # totéž v monotónním čase (uspání PC, skok hodin nevadí)
+
+    def _good(self, t: float) -> None:
+        self.last_good, self._good_mono = t, time.monotonic()
+
+    def watchdog_ok(self) -> bool:
+        """Pro hlídacího psa systemd: False = DNS je zaseknuté (nebo se zasekla tahle kontrola)."""
+        return time.monotonic() - self._good_mono < WATCHDOG_STALE
+
+    def probe_dns(self) -> bool:
+        """Skutečný dotaz na vlastní DNS. Jakákoli odpověď (i SERVFAIL při výpadku LTE) = DNS žije."""
+        from dnslib import DNSRecord
+        addr = getattr(self.dns, "address", None)
+        if not addr:
+            return True
+        addr = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(addr, addr)   # na „všech adresách“ se ptát loopbacku
+        upstreams = max(1, len(getattr(self.dns.resolver, "upstreams", []) or [1]))
+        timeout = float(self.dns.cfg.dns_timeout) * upstreams + 2
+        try:
+            DNSRecord.parse(DNSRecord.question(PROBE_NAME).send(addr, self.dns.cfg.dns_port, timeout=timeout))
+            return True
+        except Exception:
+            return False
 
     def start(self) -> None:
         threading.Thread(target=self._run, name="health", daemon=True).start()
@@ -96,20 +125,37 @@ class HealthMonitor:
 
     def tick(self, t: float | None = None) -> None:
         t = t or time.time()
-        self.db.set_setting("alive_ts", str(int(t)))
+        # DNS nejdřív: chyba databáze (plný disk) nesmí vypadat jako zaseknuté DNS a vést k restartům
         healthy = self._check_dns(t)
+        self.db.set_setting("alive_ts", str(int(t)))
         url = (self.db.get_setting("health_ping_url") or "").strip()
         if url and not self.trial and (t - self._last_ping >= PING_EVERY or not healthy):
             self._ping(url, healthy, t)
 
     def _check_dns(self, t: float) -> bool:
         if self.dns.running:
+            if not self.probe_dns():
+                self._probe_fails += 1
+                log.warning("DNS server běží, ale neodpověděl na kontrolní dotaz (%d×)", self._probe_fails)
+                if self._probe_fails >= PROBE_FAILS:
+                    self._stuck_alert(t)
+                    return False
+                return True                      # jedna dvě chybějící odpovědi = ještě nic
+            self._probe_fails = 0
+            self._good(t)
+            if self.db.get_setting("dns_stuck_open") == "1" and not self.trial:
+                self.db.set_setting("dns_stuck_open", "0")
+                with self.db.session() as conn:
+                    add_alert(conn, "health", "info", "DNS zase odpovídá", ts=int(t))
             if self._dns_alerted:
                 with self.db.session() as conn:
                     add_alert(conn, "health", "info", "DNS senzor znovu běží",
                               detail={"neběžel": fmt_duration(int(t - (self._dns_down_since or t)))})
             self._dns_down_since, self._dns_alerted = None, False
             return True
+        # DNS server neběží (čeká na síť, obsazený port): restart by nepomohl, hlídací pes ho nedělá
+        self._good(t)
+        self._probe_fails = 0
         if self._dns_down_since is None:
             self._dns_down_since = t
         if not self._dns_alerted and not self.trial and t - self._dns_down_since >= DNS_DOWN_ALERT:
@@ -118,6 +164,21 @@ class HealthMonitor:
                 add_alert(conn, "health", "high", "DNS senzor neběží – zařízení v síti možná nemají internet",
                           detail={"chyba": self.dns.error or "neznámá"})
         return False
+
+    def _stuck_alert(self, t: float) -> None:
+        """Zaseknuté DNS: upozornění nejvýš jednou za hodinu, i když restarty běží dokola."""
+        if self.trial:
+            return
+        last = int(self.db.get_setting("dns_stuck_alert_ts") or 0)
+        if last and t - last < STUCK_ALERT_EVERY:
+            return
+        from .systemd import watchdog
+        title = ("DNS neodpovídá – pokud se to do pár minut nespraví, Hlídač se restartuje" if watchdog.started
+                 else "DNS neodpovídá – restartuj Hlídač") + " (zařízení v síti možná nemají internet)"
+        self.db.set_setting("dns_stuck_alert_ts", str(int(t)))
+        self.db.set_setting("dns_stuck_open", "1")
+        with self.db.session() as conn:
+            add_alert(conn, "health", "high", title, detail={"kontrol bez odpovědi": str(self._probe_fails)}, ts=int(t))
 
     def _ping(self, url: str, healthy: bool, t: float) -> None:
         if not healthy:

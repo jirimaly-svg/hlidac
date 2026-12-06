@@ -295,6 +295,13 @@ def run(home: str | None = None, on_ready=None) -> None:
     cfg = load_config(home)
     setup_logging(cfg.home)
     log.info("Hlídač %s, data v %s", version_label(), cfg.home)
+    try:                               # při zaseknutí (SIGABRT od hlídacího psa) výpis všech vláken do logu
+        import faulthandler
+        faulthandler.enable()
+    except Exception:                  # pythonw na Windows nemá stderr
+        pass
+    from . import systemd
+    systemd.forget_env()
 
     shutdown = threading.Event()
     try:
@@ -308,6 +315,8 @@ def run(home: str | None = None, on_ready=None) -> None:
     try:
         svc.start()
         web.start()
+        if svc.health:                 # nouzový režim (bez databáze): DNS přeposílá, hlídací pes se nezapíná
+            systemd.watchdog.start(svc.health.watchdog_ok)
         if on_ready:
             on_ready(svc)
         else:
