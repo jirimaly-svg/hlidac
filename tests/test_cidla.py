@@ -484,7 +484,11 @@ def test_kalibrace_na_strance_a_migrace(svc, tmp_path):
     path = tmp_path / "v8.db"
     Database(path).init()
     con = sqlite3.connect(path)
-    con.execute("ALTER TABLE sensors DROP COLUMN calibration")
+    cols = [r[1] for r in con.execute("PRAGMA table_info(sensors)") if r[1] != "calibration"]
+    con.execute(f"CREATE TABLE sensors_v8 AS SELECT {', '.join(cols)} FROM sensors")   # bez DROP COLUMN
+    con.execute("DROP TABLE sensor_readings")
+    con.execute("DROP TABLE sensors")
+    con.execute("ALTER TABLE sensors_v8 RENAME TO sensors")
     con.execute("PRAGMA user_version=8")
     con.commit(); con.close()
     Database(path).init()
