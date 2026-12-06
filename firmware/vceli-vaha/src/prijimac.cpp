@@ -35,21 +35,22 @@ static String novy_token() {
   return t;
 }
 
-static bool posli(const char* cidlo, const String& hodnoty, float baterie_v, float rssi) {
-  if (WiFi.status() != WL_CONNECTED) return false;
+// Vrací HTTP kód (200 = uloženo, 429 = omezení, záporné = chyba spojení).
+static int posli(const char* cidlo, const String& hodnoty, float baterie_v, float rssi) {
+  if (WiFi.status() != WL_CONNECTED) return -1;
   String body = String("{\"sensor\":\"") + cidlo + "\",\"token\":\"" + token + "\",\"values\":{" + hodnoty + "}";
   if (baterie_v > 0) body += ",\"battery_v\":" + String(baterie_v, 2);
   if (rssi != 0) body += ",\"rssi\":" + String(rssi, 0);
   body += "}";
   HTTPClient http;
   http.setTimeout(4000);
-  if (!http.begin("http://" + hlidac + "/cidla")) return false;
+  if (!http.begin("http://" + hlidac + "/cidla")) return -1;
   http.addHeader("Content-Type", "application/json");
   int kod = http.POST(body);
   String odpoved = http.getString();
   http.end();
   Serial.printf("%s -> %d %s\n", cidlo, kod, odpoved.c_str());   // token se do logu nepíše
-  return kod == 200;
+  return kod;
 }
 
 static void zpracuj(const uint8_t* buf, size_t len, float rssi, float snr) {
@@ -72,7 +73,11 @@ static void zpracuj(const uint8_t* buf, size_t len, float rssi, float snr) {
     jmeno_cidla(m.uzel, i + 1, jmeno, sizeof(jmeno));
     String h = "\"raw\":" + String(m.raw[i]) + ",\"temp_c\":" + String(m.teplota_x10 / 10.0f, 1) +
                ",\"snr\":" + String(snr, 1);
-    posli(jmeno, h, bat, rssi);
+    if (posli(jmeno, h, bat, rssi) == 429) {      // Hlídač zrovna omezuje zápisy: jednou zkusit znovu
+      delay(1500);
+      posli(jmeno, h, bat, rssi);
+    }
+    delay(300);                                   // nezahltit příjem (6 úlů = necelé 2 s)
   }
 }
 

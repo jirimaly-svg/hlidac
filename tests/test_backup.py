@@ -150,3 +150,20 @@ def test_running_as_service_needs_hlidac_cgroup(monkeypatch, tmp_path):
     assert not webapp.running_as_service()
     fake_open.cgroup = "0::/system.slice/hlidac.service\n"
     assert webapp.running_as_service()
+
+
+def test_zalohy_pred_aktualizaci_jsou_videt_a_mazou_se(svc):
+    """install.sh dělá před každou aktualizací zálohu s keep=10**6 a prefixem pred-aktualizaci.
+    Dřív je správa záloh neznala: nebyly v GUI a nikdy se nemazaly (posudek 6. 12. 2026)."""
+    home, dbp = svc.cfg.home, svc.cfg.db_path
+    made = [backup.make_backup(dbp, home, keep=10**6, prefix="pred-aktualizaci").name for _ in range(5)]
+    for _ in range(3):
+        backup.make_backup(dbp, home, keep=7)
+    lst = backup.list_backups(home)
+    upd = [b["name"] for b in lst if b["before_update"]]
+    assert len(upd) == backup.KEEP_BEFORE_UPDATE and made[-1] in upd       # nejnovější zůstává
+    assert len([b for b in lst if b["kind"] == "hlidac"]) == 3               # pravidelné nedotčené
+    assert backup.backup_path(home, made[-1]) is not None                    # jde stáhnout / obnovit
+    backup.make_backup(dbp, home, keep=1)
+    assert len([b for b in backup.list_backups(home) if b["kind"] == "hlidac"]) == 1
+    assert len([b for b in backup.list_backups(home) if b["before_update"]]) == backup.KEEP_BEFORE_UPDATE

@@ -42,7 +42,10 @@ MAX_BODY = 4 * 1024
 MAX_METRICS = 16
 MAX_PENDING = 10            # víc čekajících čidel se nezakládá (ochrana proti zaplavení)
 MIN_INTERVAL = 20           # s - častější data od stejného čidla se zahodí
-MIN_WRITE_GAP = 0.2         # s - celkový strop zápisů do databáze z příjmu
+# celkový strop zápisů z příjmu: dávka až BURST zápisů (přijímač váhy posílá 6 úlů naráz), pak
+# WRITES_PER_S. Dřív pevná mezera 0,2 s mezi jakýmikoli dvěma zápisy odmítala úly 2–6 (posudek 6. 12. 2026).
+BURST = 12
+WRITES_PER_S = 2.0
 PENDING_EVERY = 60          # s - čekající čidlo se obnoví nejvýš takhle často
 CLOCK_SKEW = 15 * 60        # čas ze zařízení dál než tohle od hodin Hlídače = použít čas příjmu
 RAW_DAYS = 400              # měření je málo (jednotky za hodinu), drží se přes rok kvůli sezónám
@@ -135,7 +138,18 @@ class State:
         self.lock = threading.Lock()
         self.last: dict[str, float] = {}
         self.pending: dict[str, float] = {}
-        self.last_write = 0.0
+        self.tokens = float(BURST)
+        self.refilled = 0.0
+
+    def take(self, now: float) -> bool:
+        """Jeden zápis z dávky (volat pod zámkem)."""
+        if self.refilled:
+            self.tokens = min(BURST, self.tokens + max(0.0, now - self.refilled) * WRITES_PER_S)
+        self.refilled = now
+        if self.tokens < 1:
+            return False
+        self.tokens -= 1
+        return True
 
 
 def handle(db, data, client_ip: str, received: float | None = None, state: State | None = None) -> str:
@@ -172,10 +186,9 @@ def handle(db, data, client_ip: str, received: float | None = None, state: State
         return "ignored"
     if state is not None:
         with state.lock:
-            if received - state.last.get(m["key"], 0) < MIN_INTERVAL or received - state.last_write < MIN_WRITE_GAP:
+            if received - state.last.get(m["key"], 0) < MIN_INTERVAL or not state.take(received):
                 return "rate"
             state.last[m["key"]] = received
-            state.last_write = received
     store(db, row["id"], m, client_ip, now)
     return "ok"
 

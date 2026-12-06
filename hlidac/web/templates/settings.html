@@ -227,7 +227,7 @@
   <table>
     <tr><th>Záloha</th><th>Vytvořena</th><th class="num">Velikost</th><th></th></tr>
     {% for b in backups %}
-    <tr><td class="mono small">{{ b.name }}{% if b.before_restore %} <span class="muted">(stav před obnovou)</span>{% endif %}</td>
+    <tr><td class="mono small">{{ b.name }}{% if b.before_restore %} <span class="muted">(stav před obnovou)</span>{% elif b.before_update %} <span class="muted">(stav před aktualizací)</span>{% endif %}</td>
       <td class="small">{{ b.ts|ts('%d.%m.%Y %H:%M') }}</td><td class="num">{{ b.size|bytes }}</td>
       <td class="num"><form class="inline" method="post" action="/settings/backup/download">
         <input type="hidden" name="name" value="{{ b.name }}">
