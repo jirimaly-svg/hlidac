@@ -160,8 +160,11 @@ cp -a "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/hlidac" "$TMP/build/"
 [ -f "$SRC/LICENSE" ] && cp -a "$SRC/LICENSE" "$TMP/build/"
 find "$TMP/build" -name '__pycache__' -prune -exec rm -rf {} +
 PIP=("$NEWPY" -m pip --disable-pip-version-check --no-input --quiet)
+# otestované verze knihoven (requirements.lock): bez nich by pip vzal nejnovější, které testy neviděly
+LOCK=()
+[ -f "$SRC/requirements.lock" ] && LOCK=(-c "$SRC/requirements.lock")
 ok "Instaluji závislosti (stahuje cca 30 MB, chvíli to trvá – Hlídač zatím běží dál)…"
-"${PIP[@]}" install "$TMP/build" || { rm -rf "$NEW"; die "pip install selhal – je PC připojené k internetu? Hlídač běží dál ve staré verzi."; }
+"${PIP[@]}" install "${LOCK[@]}" "$TMP/build" || { rm -rf "$NEW"; die "pip install selhal (internet, nebo knihovny nejdou nainstalovat – viz výpis výše). Hlídač běží dál ve staré verzi."; }
 # Skripty a unity systemd se přepisují dřív, než je nová verze ověřená - proto záloha a při
 # návratu zpět i obnova (jinak by stará verze zůstala s novým, třeba rozbitým update.sh).
 MANAGED=("$APP_DIR/uninstall.sh" "$APP_DIR/update.sh" "$APP_DIR/releases.sh" "$APP_DIR/hlidac-guard.sh"

@@ -1,0 +1,30 @@
+name: nejnovejsi-knihovny
+
+# Jednou týdně zkusí testy s NEJNOVĚJŠÍMI verzemi knihoven (bez requirements.lock). Uživatel je
+# nedostane - instalace používá zamčené verze. Červený běh = nová verze knihovny by Hlídač rozbila;
+# před obnovou zámku je potřeba to vyřešit.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - name: Co by změnila obnova zámku
+        run: |
+          pip install uv
+          uv pip compile pyproject.toml --universal --python-version 3.11 --upgrade --no-header \
+            --annotation-style line -o - | diff <(grep -v '^#' requirements.lock) - || true
+        shell: bash
+      - run: pytest -q
