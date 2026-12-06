@@ -676,6 +676,7 @@ def create_app(svc) -> FastAPI:
             "checked": int(float(db.get_setting("update_checked") or 0)),
             "can_update": update.can_update(svc.cfg.home), "pending": update.pending(svc.cfg.home),
             "state": update.last_state(), "commit": update.current_commit(),
+            "previous": update.previous_release(), "branch": (latest or {}).get("branch", update.BRANCH),
         }
 
     def _upd(msg: str):
@@ -722,6 +723,20 @@ def create_app(svc) -> FastAPI:
             return _upd("Nejdřív vlož token GitHubu")
         update.request_update(svc.cfg.home)
         return _upd("Aktualizace spuštěna – Hlídač se za chvíli na pár desítek sekund vypne. "
+                    "Stránka se sama obnoví.")
+
+    @app.post("/settings/update/rollback")
+    def update_rollback():
+        from .. import update
+        if trial or not update.can_update(svc.cfg.home):
+            return _upd("Návrat na předchozí verzi jde jen v instalaci na Linuxu")
+        st = update.last_state() or {}
+        if update.pending(svc.cfg.home) or st.get("state") == "running":
+            return _upd("Právě běží aktualizace nebo návrat – počkej, až doběhne")
+        if not update.previous_release():
+            return _upd("Starší verze není k dispozici")
+        update.request_rollback(svc.cfg.home)
+        return _upd("Návrat na předchozí verzi spuštěn – Hlídač se za chvíli na pár sekund vypne. "
                     "Stránka se sama obnoví.")
 
     # ------------------------------------------------------------ zálohy

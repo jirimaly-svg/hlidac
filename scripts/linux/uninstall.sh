@@ -15,6 +15,7 @@ SVC_USER=hlidac
 UNIT_FILE=/etc/systemd/system/hlidac.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
 IMPORT_CMD=/usr/local/bin/hlidac-import
+ROLLBACK_CMD=/usr/local/bin/hlidac-vratit
 DESKTOP_FILE=/usr/share/applications/hlidac.desktop
 
 PURGE=0; YES=0
@@ -67,7 +68,7 @@ if command -v ufw >/dev/null; then
     echo "  Firewall: odebraná pravidla Hlídače: $n."
 fi
 
-rm -rf "$APP_DIR" "$IMPORT_CMD" "$DESKTOP_FILE"
+rm -rf "$APP_DIR" "$IMPORT_CMD" "$ROLLBACK_CMD" "$DESKTOP_FILE"
 echo "  Program ($APP_DIR) odebrán."
 
 if [ "$PURGE" = 1 ]; then

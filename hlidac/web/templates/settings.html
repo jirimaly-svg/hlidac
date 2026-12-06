@@ -173,7 +173,7 @@
   </div>
   <table>
     <tr><td>Běží verze</td><td>{{ VERSION }}</td></tr>
-    {% if upd.latest %}<tr><td>Na GitHubu</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
+    {% if upd.latest %}<tr><td>Na GitHubu{% if upd.branch == 'stabilni' %} <span class="muted small">(ověřená)</span>{% endif %}</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
       {% if upd.newer %} <strong>– nová verze</strong>{% elif upd.newer == false %} <span class="muted">– máš ji</span>{% endif %}</td></tr>{% endif %}
     {% if upd.checked %}<tr><td>Zkontrolováno</td><td>{{ upd.checked|ts }}{% if upd.error %} · <span style="color:var(--high)">{{ upd.error }}</span>{% endif %}</td></tr>{% endif %}
   </table>
@@ -185,6 +185,12 @@
     <form method="post" action="/settings/update/run" style="margin-top:8px"
           onsubmit="return confirm('Stáhnout nejnovější verzi z GitHubu a nainstalovat ji? DNS v síti na chvíli vypadne.')">
       <button class="btn {{ 'primary' if upd.newer else '' }}">Aktualizovat teď</button></form>
+    {% endif %}
+    {% if upd.previous and not upd.pending and not (upd.state and upd.state.state == 'running') %}
+    <form method="post" action="/settings/update/rollback" style="margin-top:8px"
+          onsubmit="return confirm('Vrátit Hlídač na předchozí nainstalovanou verzi? DNS v síti na pár sekund vypadne. Data zůstanou (co přidala novější verze, starší jen nepoužije). Novější verzi pak nabídne Aktualizace znovu.')">
+      <button class="btn small">Vrátit předchozí verzi</button>
+      <span class="small muted">když nová verze běží, ale něco nedělá (Telegram, měření…). Z terminálu: <span class="mono">sudo hlidac-vratit</span></span></form>
     {% endif %}
     {% if upd.state and upd.state.state != 'running' %}
     <p class="small {{ 'muted' if upd.state.state == 'ok' else '' }}" {% if upd.state.state == 'failed' %}style="color:var(--high)"{% endif %}>

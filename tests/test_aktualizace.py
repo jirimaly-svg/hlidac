@@ -338,3 +338,283 @@ def test_check_query_is_not_recorded(tmp_path):
     r.submit(QueryEvent(ts=1, client_ip="127.0.0.1", qname=CHECK_DOMAIN + ".", qtype="A", rcode="NXDOMAIN", latency_ms=1))
     assert r.queue.qsize() == 0
     assert CHECK_DOMAIN in (ROOT / "scripts/linux/releases.sh").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ stabilní kanál a návrat (posudek 6. 12. 2026)
+
+def _releases(tmp_path, names, current):
+    rel = tmp_path / "app" / "releases"
+    for n in names:
+        fake_venv(rel / n / "venv")
+    (rel / "neuplna").mkdir()                       # rozbitá složka bez pythonu se přeskočí
+    link = tmp_path / "app" / "venv"
+    link.symlink_to(rel / current / "venv")
+    return link, rel
+
+
+@pytest.mark.parametrize("current,expected", [
+    ("20261206-100000-ccc", "20261205-100000-bbb"),
+    ("20261205-100000-bbb", "20261201-100000-aaa"),     # druhý návrat jde ještě dál zpět
+    ("20261201-100000-aaa", "puvodni-1"),               # puvodni-* je nejstarší
+    ("puvodni-1", ""),
+])
+def test_previous_release_goes_back_by_name(tmp_path, current, expected):
+    names = ["20261201-100000-aaa", "20261205-100000-bbb", "20261206-100000-ccc", "puvodni-1"]
+    link, rel = _releases(tmp_path, names, current)
+    r = sh(f'previous_release "{link}" "{rel}"')
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == (f"{rel}/{expected}/venv" if expected else "")
+    from hlidac import update
+    assert update.previous_release(tmp_path / "app") == (expected or None)   # GUI ukazuje totéž
+
+
+def _rollback_sandbox(tmp_path, probe_rc):
+    import textwrap
+    state, data = tmp_path / "stav", tmp_path / "data"
+    (data / "aktualizace").mkdir(parents=True)
+    link, rel = _releases(tmp_path, ["20261205-100000-bbb", "20261206-100000-ccc"], "20261206-100000-ccc")
+    app = tmp_path / "app"
+    hang = 'touch "%s/probe-bezi"; while :; do read -r -t 1 _ < /dev/null; done' % tmp_path if probe_rc == "hang" else f"return {probe_rc}"
+    (app / "releases.sh").write_text(RELEASES_SH.read_text(encoding="utf-8")
+                                     + f'\nprobe() {{ echo "probe $1" >> "{tmp_path}/volani"; {hang}; }}\n')
+    script = (ROOT / "scripts/linux/update.sh").read_text(encoding="utf-8")
+    for old, new in (("STATE_DIR=/var/lib/hlidac-update", f"STATE_DIR={state}"),
+                     ("DATA_DIR=/var/lib/hlidac", f"DATA_DIR={data}"),
+                     ("VENV=/opt/hlidac/venv", f"VENV={link}"),
+                     ("APP_DIR=/opt/hlidac", f"APP_DIR={app}"),
+                     ("LOCK_FILE=/run/hlidac-install.lock", f"LOCK_FILE={tmp_path}/zamek")):
+        assert old in script
+        script = script.replace(old, new)
+    copy = tmp_path / "update.sh"
+    copy.write_text(script, encoding="utf-8")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "runuser").write_text('#!/bin/sh\nshift 3\nexec "$@"\n')
+    (bin_ / "systemctl").write_text(f'#!/bin/sh\necho "systemctl $*" >> "{tmp_path}/volani"\n')
+    (bin_ / "journalctl").write_text("#!/bin/sh\n")
+    (bin_ / "curl").write_text(textwrap.dedent(f'#!/bin/sh\necho curl >> "{tmp_path}/volani"\nexit 22\n'))
+    (bin_ / "sleep").write_text("#!/bin/sh\n")
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", TMPDIR=str(tmp_path))
+    return copy, env, state, data, link, rel
+
+
+@pytest.mark.parametrize("via_file", [True, False])
+def test_rollback_switches_to_previous_and_keeps_it_when_healthy(tmp_path, via_file):
+    import json
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc=0)
+    if via_file:
+        (data / "aktualizace" / "vratit").write_text("1")
+    r = subprocess.run(["bash", str(copy)] + ([] if via_file else ["--vratit"]),
+                       env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert os.readlink(link) == str(rel / "20261205-100000-bbb" / "venv")
+    assert not (data / "aktualizace" / "vratit").exists()
+    st = json.loads((state / "stav.json").read_text())
+    assert st["state"] == "ok" and "Vráceno" in st["message"]
+    calls = (tmp_path / "volani").read_text()
+    assert "systemctl restart hlidac" in calls and "curl" not in calls     # žádné stahování
+
+
+def test_rollback_reverts_when_previous_version_does_not_answer(tmp_path):
+    import json
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc=1)
+    r = subprocess.run(["bash", str(copy), "--vratit"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    assert os.readlink(link) == str(rel / "20261206-100000-ccc" / "venv")      # zpět na dosavadní
+    st = json.loads((state / "stav.json").read_text())
+    assert st["state"] == "failed" and "dosavadní" in st["message"]
+    assert (tmp_path / "volani").read_text().count("systemctl restart hlidac") == 2
+
+
+def test_rollback_without_older_version_changes_nothing(tmp_path):
+    import json
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc=0)
+    shutil.rmtree(rel / "20261205-100000-bbb")
+    r = subprocess.run(["bash", str(copy), "--vratit"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    assert os.readlink(link) == str(rel / "20261206-100000-ccc" / "venv")
+    assert "Starší verze není" in json.loads((state / "stav.json").read_text())["message"]
+    assert not (tmp_path / "volani").exists()
+
+
+def test_update_follows_stable_branch_without_main_fallback(tmp_path):
+    """Bez uložené verze se stahuje jen větev stabilni; při chybě žádná náhrada za neověřený main."""
+    log = tmp_path / "urls"
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, f'#!/bin/sh\n'
+                                               f'for a; do case $a in https://*) echo "$a" >> "{log}";; esac; done\nexit 22\n')
+    subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    urls = log.read_text().split()
+    assert urls[-1].endswith("/tarball/stabilni") and not any(u.endswith("/main") for u in urls)
+
+
+def test_pinned_commit_not_in_stable_branch_is_not_installed(tmp_path):
+    """update_latest zapisuje služba (a mohla ho uložit stará verze z main): commit, který není
+    ve stabilni, se neinstaluje přišpendlený, bere se stabilni."""
+    import json
+    log = tmp_path / "urls"
+    curl = (f'#!/bin/sh\nfor a; do case $a in https://*) u=$a; echo "$a" >> "{log}";; esac; done\n'
+            'case $u in *...stabilni) echo \'{"status": "diverged"}\'; exit 0;;\n'
+            '  */compare/*) echo \'{"status": "ahead"}\'; exit 0;; esac\nexit 22\n')
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, curl)
+    db_py = tmp_path / "venv" / "bin" / "python"
+    orig = db_py.read_text()
+    # podvržené čtení DB: token a uložená verze (python - <<PY s print(tok, sha))
+    db_py.write_text(orig.replace("#!/bin/sh\n", '#!/bin/sh\ncase "$*" in *hlidac.db*) cat >/dev/null; echo "ghp_x abcdef1234567"; exit 0;; esac\n', 1))
+    r = subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    urls = log.read_text().split()
+    assert any("/compare/abcdef1234567...stabilni" in u for u in urls), r.stdout
+    assert urls[-1].endswith("/tarball/stabilni")
+    assert json.loads((state / "stav.json").read_text())["state"] == "failed"
+
+
+def test_install_wires_rollback():
+    inst = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
+    assert "PathExists=$DATA_DIR/aktualizace/vratit" in inst
+    assert "/usr/local/bin/hlidac-vratit" in inst and "update.sh --vratit" in inst
+    assert "hlidac-vratit" in (ROOT / "scripts/linux/uninstall.sh").read_text(encoding="utf-8")
+
+
+def test_stable_workflow_only_fast_forwards_after_green_ci():
+    import re
+    text = (ROOT / ".github/workflows/stabilni.yml").read_text(encoding="utf-8")
+    wanted = {w.strip() for w in re.search(r"workflows: \[(.*?)\]", text).group(1).split(",")}
+    names = {re.search(r"^name: (.+)$", p.read_text(encoding="utf-8"), re.M).group(1).strip()
+             for p in (ROOT / ".github/workflows").glob("*.yml")}
+    assert wanted and wanted <= names          # jména sedí se skutečnými workflow (jinak by se nespustil)
+    push = [ln for ln in text.splitlines() if "git push" in ln]
+    assert push and all("--force" not in ln and " -f" not in ln and "+" not in ln for ln in push)
+    assert "conclusion == 'success'" in text and "is-ancestor" in text
+
+
+class _Resp:
+    def __init__(self, body):
+        self.body = body
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_check_latest_uses_only_stable_branch(monkeypatch):
+    import io
+    import json
+    import urllib.error
+    from hlidac import update
+    seen = []
+    body = json.dumps({"sha": "a" * 40, "commit": {"message": "x", "committer": {"date": "2026-12-06T10:00:00Z"}}}).encode()
+
+    def ok(req, timeout=0):
+        seen.append(req.full_url)
+        return _Resp(body)
+    monkeypatch.setattr(update.urllib.request, "urlopen", ok)
+    assert update.check_latest("ghp_x")["branch"] == "stabilni"
+    assert seen == [update.API_BASE + "stabilni"]
+
+    def missing(req, timeout=0):
+        seen.append(req.full_url)
+        raise urllib.error.HTTPError(req.full_url, 422, "x", {}, io.BytesIO(b""))
+    monkeypatch.setattr(update.urllib.request, "urlopen", missing)
+    with pytest.raises(RuntimeError, match="stabilni"):
+        update.check_latest("ghp_x")
+    assert not any(u.endswith("/main") for u in seen)
+
+
+def test_rollback_request_and_pending(tmp_path):
+    from hlidac import update
+    (tmp_path / "aktualizace").mkdir()
+    assert not update.pending(tmp_path)
+    update.request_rollback(tmp_path)
+    assert (tmp_path / "aktualizace" / "vratit").exists() and update.pending(tmp_path)
+
+
+def test_rollback_treats_emergency_mode_as_failure(tmp_path):
+    """probe 2 = nouzový režim (třeba starší verze neotevře novější DB) - zpět na dosavadní."""
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc=2)
+    r = subprocess.run(["bash", str(copy), "--vratit"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
+    assert os.readlink(link) == str(rel / "20261206-100000-ccc" / "venv")
+
+
+def test_rollback_interrupted_after_switch_goes_back(tmp_path):
+    import json
+    import signal
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc="hang")
+    p = subprocess.Popen(["bash", str(copy), "--vratit"], env=env, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(200):
+            if (tmp_path / "probe-bezi").exists():
+                break
+            time.sleep(0.1)
+        assert os.readlink(link) == str(rel / "20261205-100000-bbb" / "venv")
+        os.kill(p.pid, signal.SIGTERM)
+        p.wait(timeout=20)
+    finally:
+        if p.poll() is None:
+            os.killpg(p.pid, signal.SIGKILL)
+    assert os.readlink(link) == str(rel / "20261206-100000-ccc" / "venv")
+    assert "přerušen" in json.loads((state / "stav.json").read_text())["message"]
+
+
+def test_rollback_marks_abandoned_version_and_clears_stale_guard_mark(tmp_path):
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc=0)
+    state.mkdir()
+    (state / "ceka").write_text("x")
+    r = subprocess.run(["bash", str(copy), "--vratit"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout
+    assert not (state / "ceka").exists()
+    assert (rel / "20261206-100000-ccc" / "odmitnuta").exists()
+    # po další „aktualizaci“ (nová verze) nabídne návrat verzi bbb, ne odmítnutou ccc
+    fake_venv(rel / "20261207-100000-ddd" / "venv")
+    link.unlink()
+    link.symlink_to(rel / "20261207-100000-ddd" / "venv")
+    assert sh(f'previous_release "{link}" "{rel}"').stdout.strip() == f"{rel}/20261205-100000-bbb/venv"
+    from hlidac import update
+    assert update.previous_release(tmp_path / "app") == "20261205-100000-bbb"
+
+
+def test_rollback_refuses_while_install_holds_lock(tmp_path):
+    copy, env, state, data, link, rel = _rollback_sandbox(tmp_path, probe_rc=0)
+    holder = subprocess.Popen(["flock", str(tmp_path / "zamek"), "sleep", "30"])
+    try:
+        time.sleep(0.5)
+        r = subprocess.run(["bash", str(copy), "--vratit"], env=env, capture_output=True, text=True, timeout=60)
+    finally:
+        holder.kill()
+    assert r.returncode == 1 and "Běží jiná instalace" in r.stdout
+    assert os.readlink(link) == str(rel / "20261206-100000-ccc" / "venv")
+
+
+def test_update_refuses_symlinked_request_dir(tmp_path):
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, "#!/bin/sh\nexit 22\n")
+    d = tmp_path / "data" / "aktualizace"
+    d.rename(tmp_path / "jinde")
+    d.symlink_to(tmp_path / "jinde")
+    r = subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "symlink" in r.stderr
+
+
+@pytest.mark.parametrize("rows,ok", [
+    (["test (ubuntu-latest, 3.11)\tcompleted\tsuccess", "instalace\tcompleted\tsuccess"], True),
+    (["test (ubuntu-latest, 3.11)\tcompleted\tsuccess", "instalace\tcompleted\tsuccess",
+      "vceli-vaha\tcompleted\tskipped", "posun\tin_progress\t"], True),
+    (["test (ubuntu-latest, 3.11)\tcompleted\tsuccess"], False),                      # instalace ve frontě
+    (["test (a)\tcompleted\tsuccess", "instalace\tin_progress\t"], False),
+    (["test (a)\tcompleted\tsuccess", "instalace\tcompleted\tsuccess", "vceli-vaha\tcompleted\tfailure"], False),
+    (["test (a)\tcompleted\tcancelled", "instalace\tcompleted\tsuccess"], False),
+    ([], False),
+])
+def test_stable_branch_decision(rows, ok):
+    sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+    try:
+        import stabilni_kontroly
+    finally:
+        sys.path.pop(0)
+    assert stabilni_kontroly.decide([r + "\n" for r in rows])[0] is ok

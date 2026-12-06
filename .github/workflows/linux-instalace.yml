@@ -87,7 +87,7 @@ jobs:
 
       - name: Aktualizace přes update.sh (jen kontrola, co jde bez GitHubu)
         run: |
-          # update.sh stahuje tarball z api.github.com (pevný repozitář, větev main) a bere ho
+          # update.sh stahuje tarball z api.github.com (pevný repozitář, větev stabilni) a bere ho
           # jako jediný zdroj; z lokální kopie ho spustit nejde. Ověříme aspoň, že je nainstalovaný,
           # má platnou syntaxi a že systemd má jednotky pro aktualizaci z webu.
           set -x
@@ -95,6 +95,34 @@ jobs:
           systemctl is-active hlidac-update.path
           systemctl cat hlidac-update.service
           sudo test -d /var/lib/hlidac/aktualizace
+
+      - name: Návrat na předchozí verzi (sudo hlidac-vratit a tlačítko v Nastavení)
+        run: |
+          set -x
+          BEFORE=$(readlink -f /opt/hlidac/venv)
+          ls /opt/hlidac/releases
+          sudo hlidac-vratit
+          AFTER=$(readlink -f /opt/hlidac/venv)
+          echo "před: $BEFORE"; echo "po:   $AFTER"
+          [ "$BEFORE" != "$AFTER" ]
+          sudo test -e "$(dirname "$BEFORE")/odmitnuta"
+          sudo grep '"ok"' /var/lib/hlidac-update/stav.json
+          systemctl is-active hlidac
+          source "$RUNNER_TEMP/lan_ip.env"
+          dig +time=5 +tries=1 @"$LAN_IP" -p 53 github.com A | grep "status: "
+          curl -fsS -o /dev/null http://127.0.0.1:8080/login
+          # tlačítko = soubor-žádost od služby; starší (neodmítnutá) verze už není -> nic se nemění
+          sudo -u hlidac touch /var/lib/hlidac/aktualizace/vratit
+          for _ in $(seq 60); do
+            if ! sudo test -e /var/lib/hlidac/aktualizace/vratit && ! sudo grep -q running /var/lib/hlidac-update/stav.json; then break; fi
+            sleep 2
+          done
+          sleep 3
+          sudo cat /var/lib/hlidac-update/stav.json
+          sudo grep -q "Starší verze není" /var/lib/hlidac-update/stav.json
+          [ "$(readlink -f /opt/hlidac/venv)" = "$AFTER" ]
+          systemctl is-active hlidac
+          test -x /usr/local/bin/hlidac-vratit
 
       - name: Rozbitá nová verze (syntaktická chyba v hlidac/__init__.py)
         run: |
@@ -158,6 +186,7 @@ jobs:
           if systemctl is-active --quiet hlidac; then exit 1; fi     # „! příkaz“ by pod bash -e nic nekontroloval
           if sudo ufw show added | grep "comment 'Hlidac "; then exit 1; fi
           test ! -e /opt/hlidac
+          test ! -e /usr/local/bin/hlidac-vratit
           test ! -e /etc/systemd/resolved.conf.d/hlidac.conf
           sudo ss -lunp 'sport = :53'
           systemctl is-active systemd-resolved

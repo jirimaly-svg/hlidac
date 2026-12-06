@@ -23,7 +23,11 @@ from . import BUILD_COMMIT
 log = logging.getLogger(__name__)
 
 REPO = "jirimaly-svg/hlidac"
-API = f"https://api.github.com/repos/{REPO}/commits/main"
+# Aktualizace sledují větev „stabilni“: posouvá ji workflow stabilni.yml až když pro commit
+# v main prošly všechny kontroly v CI (posudek 6. 12. 2026). Záměrně bez náhrady za main.
+BRANCH = "stabilni"
+API_BASE = f"https://api.github.com/repos/{REPO}/commits/"
+API = API_BASE + BRANCH
 UPDATE_PATH_UNIT = Path("/etc/systemd/system/hlidac-update.path")
 STATE_FILE = Path("/var/lib/hlidac-update/stav.json")
 LOG_FILE = Path("/var/lib/hlidac-update/posledni.log")
@@ -40,8 +44,12 @@ def current_commit() -> str:
 
 
 def check_latest(token: str, timeout: float = 15) -> dict:
-    """Poslední commit ve větvi main. Vyhodí RuntimeError s českou zprávou."""
-    req = urllib.request.Request(API, headers={
+    """Poslední ověřený commit (větev stabilni). Vyhodí RuntimeError s českou zprávou."""
+    return _latest(API, token, timeout) | {"branch": BRANCH}
+
+
+def _latest(url: str, token: str, timeout: float) -> dict:
+    req = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json", "User-Agent": "Hlidac",
         **({"Authorization": f"Bearer {token}"} if token else {})})
     try:
@@ -50,6 +58,9 @@ def check_latest(token: str, timeout: float = 15) -> dict:
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
             raise RuntimeError("GitHub token odmítl – je neplatný nebo vypršel") from exc
+        if exc.code == 422:
+            raise RuntimeError("Na GitHubu zatím není ověřená verze (větev stabilni vznikne po prvním "
+                               "úspěšném průchodu testů) – zkus to později") from exc
         if exc.code == 404:
             raise RuntimeError("GitHub repozitář nenašel – token nemá přístup k jirimaly-svg/hlidac "
                                "(oprávnění Contents: Read-only)" if token else
@@ -89,7 +100,36 @@ def request_update(home: Path) -> None:
 
 
 def pending(home: Path) -> bool:
-    return (Path(home) / "aktualizace" / "pozadavek").exists()
+    d = Path(home) / "aktualizace"
+    return (d / "pozadavek").exists() or (d / "vratit").exists()
+
+
+# ------------------------------------------------------------------ návrat na předchozí verzi
+APP_DIR = Path("/opt/hlidac")
+
+
+def _release_key(name: str) -> str:
+    return ("0-" if name.startswith("puvodni-") else "1-") + name     # puvodni-* = nejstarší
+
+
+def previous_release(app_dir: Path | None = None) -> str | None:
+    """Jméno předchozí nainstalované verze (stejná logika jako previous_release v releases.sh),
+    nebo None. Jen čte /opt/hlidac (Hlídač ho smí číst, ne zapisovat)."""
+    app = app_dir or APP_DIR
+    try:
+        cur = (app / "venv").resolve().parent.name
+        names = [d.name for d in (app / "releases").iterdir()
+                 if d.is_dir() and (d / "venv" / "bin" / "python").exists() and d.name != cur
+                 and not (d / "odmitnuta").exists()]
+    except OSError:
+        return None
+    older = [n for n in names if _release_key(n) < _release_key(cur)]
+    return max(older, key=_release_key) if older else None
+
+
+def request_rollback(home: Path) -> None:
+    """Žádost o návrat na předchozí verzi (provede ji update.sh jako root přes hlidac-update.path)."""
+    (Path(home) / "aktualizace" / "vratit").write_text(str(int(time.time())), encoding="utf-8")
 
 
 def last_state() -> dict | None:
