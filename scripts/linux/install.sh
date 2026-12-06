@@ -30,6 +30,7 @@ SVC_USER=hlidac
 UNIT_FILE=/etc/systemd/system/hlidac.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
 IMPORT_CMD=/usr/local/bin/hlidac-import
+ROLLBACK_CMD=/usr/local/bin/hlidac-vratit
 DESKTOP_FILE=/usr/share/applications/hlidac.desktop
 SRC_URL=${HLIDAC_SRC_URL:-https://api.github.com/repos/jirimaly-svg/hlidac/tarball/main}
 UPDATE_UNIT=/etc/systemd/system/hlidac-update.service
@@ -303,6 +304,13 @@ cd /
 runuser -u $SVC_USER -- env HLIDAC_HOME=$DATA_DIR $VENV/bin/hlidac-import - < "\$1"
 IMP
 chmod 0755 "$IMPORT_CMD"
+cat > "$ROLLBACK_CMD" <<VRT
+#!/bin/bash
+# Návrat Hlídače na předchozí nainstalovanou verzi (když nová běží, ale něco nedělá):  sudo hlidac-vratit
+if [ "\$(id -u)" -ne 0 ]; then exec sudo "\$0" "\$@"; fi
+exec /bin/bash $APP_DIR/update.sh --vratit
+VRT
+chmod 0755 "$ROLLBACK_CMD"
 cat > "$DESKTOP_FILE" <<DSK
 [Desktop Entry]
 Type=Application
@@ -314,7 +322,7 @@ Terminal=false
 Categories=Network;System;
 DSK
 chmod 0644 "$DESKTOP_FILE"
-ok "Příkaz 'sudo hlidac-import soubor.csv' a zástupce Hlídač v nabídce aplikací"
+ok "Příkazy 'sudo hlidac-import soubor.csv', 'sudo hlidac-vratit' a zástupce Hlídač v nabídce aplikací"
 
 # ---------------------------------------------------------------- 8) služba systemd
 step "Služba systemd"
@@ -408,6 +416,7 @@ Description=Hlídač – žádost o aktualizaci
 
 [Path]
 PathExists=$DATA_DIR/aktualizace/pozadavek
+PathExists=$DATA_DIR/aktualizace/vratit
 Unit=hlidac-update.service
 
 [Install]

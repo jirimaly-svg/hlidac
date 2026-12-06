@@ -8,17 +8,36 @@
 # Stav a log jdou do /var/lib/hlidac-update (patří rootovi, Hlídač je jen čte).
 #
 # Ručně:  sudo systemctl start hlidac-update.service   (nebo spusť znovu instalaci ze ZIPu)
+#
+# Návrat na předchozí verzi: soubor-žádost /var/lib/hlidac/aktualizace/vratit (tlačítko v Nastavení),
+# nebo `sudo hlidac-vratit` (= update.sh --vratit). Přepne na předchozí nainstalovanou verzi,
+# zkontroluje DNS i web a když ani ta nefunguje, vrátí zpět tu dosavadní.
 set -uo pipefail
 umask 022
 
 REPO=jirimaly-svg/hlidac
 DATA_DIR=/var/lib/hlidac
 REQ=$DATA_DIR/aktualizace/pozadavek
+BACK=$DATA_DIR/aktualizace/vratit
 STATE_DIR=/var/lib/hlidac-update
 VENV=/opt/hlidac/venv
+APP_DIR=/opt/hlidac
+BRANCH=stabilni                   # jen commity, pro které prošlo CI (workflow stabilni.yml)
+LOCK_FILE=/run/hlidac-install.lock   # stejný zámek drží install.sh
 
-rm -f "$REQ"                      # hned smazat, jinak by ji hlidac-update.path spustil znovu
+MODE=update
+if [ -e "$BACK" ] || [ "${1:-}" = "--vratit" ]; then MODE=vratit; fi
+# složku žádostí vlastní služba: symlink místo ní = pokus o podvrh, root v ní nic nemaže
+if [ -L "$DATA_DIR/aktualizace" ]; then echo "aktualizace je symlink – končím" >&2; exit 1; fi
+rm -f "$REQ" "$BACK"              # hned smazat, jinak by je hlidac-update.path spustil znovu
 mkdir -p "$STATE_DIR"
+if [ "$MODE" = vratit ]; then
+    # návrat nesmí běžet souběžně s instalací (ta drží zámek celou dobu) ani s druhým návratem.
+    # Jen tady: při aktualizaci zámek bere install.sh sám a držet ho tu by ho zablokovalo.
+    exec 9>"$LOCK_FILE"
+    flock -n 9 || { echo "Běží jiná instalace nebo aktualizace – zkus návrat za chvíli."; exit 1; }
+    rm -f "$STATE_DIR/ceka"           # se zámkem žádná instalace neběží: značka hlídače je zastaralá
+fi
 chmod 0755 "$STATE_DIR"
 LOG=$STATE_DIR/posledni.log
 : > "$LOG"
@@ -43,15 +62,88 @@ PY
 
 FINISHED=0
 TMP=""
+VR_CUR=""                         # návrat: dosavadní verze, dokud nový stav není ověřený
 # Jediný trap EXIT (druhý by ten první přepsal): zabitá aktualizace (timeout systemd, vypnutí PC)
 # nesmí v GUI viset jako „běží…“ navždy a dočasná složka se smaže při jakémkoli konci.
 on_exit() {
+    if [ -n "$VR_CUR" ]; then         # přerušený návrat po přepnutí: zpět na dosavadní (ověřenou) verzi
+        switch_to "$VENV" "$VR_CUR" && systemctl restart hlidac
+        VR_CUR=""
+        [ "$FINISHED" = 1 ] || state failed "Návrat byl přerušen – Hlídač běží dál v dosavadní verzi."
+        FINISHED=1
+    fi
     [ "$FINISHED" = 1 ] || state failed "Aktualizace byla přerušena. Hlídač běží dál (nová verze se buď nepřepnula, nebo se vrátí předchozí)."
     if [ -n "$TMP" ]; then rm -rf "$TMP"; fi
 }
 trap on_exit EXIT
 trap 'exit 143' TERM INT HUP      # signál = řádný konec, tedy se provede on_exit (jako v install.sh)
 done_state() { FINISHED=1; state "$@"; }
+
+# ---------------------------------------------------------------- návrat na předchozí verzi
+vratit() {
+    state running "Vracím předchozí verzi…"
+    echo "Návrat na předchozí verzi Hlídače $(date '+%d.%m.%Y %H:%M:%S')"
+    # shellcheck source=releases.sh
+    . "$APP_DIR/releases.sh" || { done_state failed "Chybí releases.sh – návrat nejde. Hlídač běží dál."; return 1; }
+    local cur prev cfg web_port dns_port web_host dns_addr dns_wait rc=0
+    cur=$(current_release "$VENV")
+    prev=$(previous_release "$VENV" "$APP_DIR/releases")
+    if [ -z "$cur" ] || [ -z "$prev" ]; then
+        done_state failed "Starší verze není k dispozici (drží se poslední 3). Hlídač běží dál beze změny."
+        return 1
+    fi
+    # kontrolní adresy podle konfigurace (stejně jako install.sh), načtené předchozí verzí jako uživatel služby
+    cfg=$(cd / && runuser -u hlidac -- env HLIDAC_HOME="$DATA_DIR" "$prev/bin/python" -I - <<'PY' 2>/dev/null
+from hlidac import netutil
+from hlidac.config import load_config
+c = load_config()
+web = "127.0.0.1" if c.web_host in ("0.0.0.0", "::", "") else c.web_host
+dns = (netutil.local_ip() or "-") if c.dns_listen in ("auto", "0.0.0.0", "::") else c.dns_listen
+print(c.web_port, c.dns_port, web, dns, int(len(c.dns_upstream) * c.dns_timeout + 3))
+PY
+)
+    read -r web_port dns_port web_host dns_addr dns_wait <<< "$cfg"
+    if [ -z "${dns_wait:-}" ]; then
+        done_state failed "Předchozí verze nejde ani spustit (konfigurace). Hlídač běží dál beze změny."
+        return 1
+    fi
+    [ "$dns_addr" = "-" ] && dns_addr=""
+    echo "Přepínám: $(basename "$(dirname "$cur")") -> $(basename "$(dirname "$prev")")"
+    VR_CUR=$cur
+    switch_to "$VENV" "$prev" || { VR_CUR=""; done_state failed "Přepnutí selhalo. Hlídač běží dál beze změny."; return 1; }
+    systemctl restart hlidac
+    sleep 2
+    probe "$prev" "$dns_addr" "$dns_port" "$web_host" "$web_port" 300 \
+        "$(systemctl show -p MainPID --value hlidac 2>/dev/null)" "$dns_wait" 30 || rc=$?
+    if [ "$rc" = 0 ]; then            # rc 2 = nouzový režim (např. starší verze neotevře DB) = selhání
+        VR_CUR=""
+        touch "$(dirname "$cur")/odmitnuta" 2>/dev/null   # další „Vrátit“ ji přeskočí (neskočí zpět na ni)
+        local v
+        v=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())' 2>/dev/null || basename "$(dirname "$prev")")
+        done_state ok "Vráceno na předchozí verzi $v. Novější verzi nabídne Aktualizace znovu."
+        return 0
+    fi
+    echo "Předchozí verze neodpovídá (kontrola: $rc) – vracím zpět dosavadní."
+    journalctl -u hlidac -n 30 --no-pager 2>/dev/null
+    VR_CUR=""
+    if switch_to "$VENV" "$cur"; then
+        systemctl restart hlidac
+        local _
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            systemctl is-active --quiet hlidac && { done_state failed "Předchozí verze nefungovala – Hlídač běží dál v dosavadní verzi."; return 1; }
+            sleep 2
+        done
+        done_state failed "Předchozí verze nefungovala; dosavadní je vrácená, ale služba zatím neběží. Spusť: sudo systemctl restart hlidac"
+    else
+        done_state failed "Předchozí verze nefungovala a dosavadní se nepodařilo vrátit. Spusť: sudo systemctl restart hlidac"
+    fi
+    return 1
+}
+if [ "$MODE" = vratit ]; then
+    vratit
+    exit $?
+fi
+
 state running "Aktualizace běží…"
 echo "Aktualizace Hlídače $(date '+%d.%m.%Y %H:%M:%S')"
 
@@ -91,12 +183,24 @@ if [ -n "$SHA" ] && [ -n "$CUR" ]; then
           | "$VENV/bin/python" -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
     case "$REL" in
         ahead|"") ;;                      # novější (nebo nejde ověřit: verze, kterou ukázalo GUI)
-        *) echo "Uložená nová verze ${SHA:0:7} není novější než nainstalovaná ($REL) – beru main."; SHA="" ;;
+        *) echo "Uložená nová verze ${SHA:0:7} není novější než nainstalovaná ($REL) – beru $BRANCH."; SHA="" ;;
     esac
 fi
-REF=${SHA:-main}
+# Přišpendlený commit musí být v ověřené větvi (stabilni ho obsahuje). update_latest zapisuje
+# služba a mohla ho uložit ještě stará verze z main - neověřitelný commit se nebere.
+if [ -n "$SHA" ]; then
+    REL=$(printf '%s\n' "header = \"Accept: application/vnd.github+json\"" \
+            ${TOKEN:+"header = \"Authorization: Bearer $TOKEN\""} \
+          | curl -fsSL --max-time 30 -K - "https://api.github.com/repos/$REPO/compare/$SHA...$BRANCH" 2>/dev/null \
+          | "$VENV/bin/python" -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
+    case "$REL" in
+        ahead|identical) ;;
+        *) echo "Verze ${SHA:0:7} není ověřená ve větvi $BRANCH – beru $BRANCH."; SHA="" ;;
+    esac
+fi
+REF=${SHA:-$BRANCH}
 if [ -n "$SHA" ]; then echo "Instaluji verzi ${SHA:0:7} (ta, kterou ukázalo Nastavení)"
-else echo "Instaluji nejnovější verzi z main"; fi
+else echo "Instaluji nejnovější ověřenou verzi (větev $BRANCH)"; fi
 
 TMP=$(mktemp -d) || { TMP=""; done_state failed "Nejde vytvořit dočasnou složku (je plný disk?). Hlídač běží dál."; exit 1; }
 # token jen přes stdin (curl -K -), ne na příkazové řádce - tu vidí každý uživatel PC v `ps`

@@ -81,6 +81,28 @@ def test_web_token_check_and_run(svc, github, monkeypatch, tmp_path):
     assert "Aktualizace běží" in c.get("/settings").text
 
 
+def test_web_rollback_button(svc, monkeypatch, tmp_path):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    assert "jde jen v instalaci na Linuxu" in c.post("/settings/update/rollback").text
+    unit = tmp_path / "hlidac-update.path"
+    unit.write_text("x")
+    monkeypatch.setattr(update, "UPDATE_PATH_UNIT", unit)
+    monkeypatch.setattr(update, "STATE_FILE", tmp_path / "stav.json")
+    (svc.cfg.home / "aktualizace").mkdir()
+    monkeypatch.setattr(update, "previous_release", lambda app_dir=None: None)
+    assert "Starší verze není" in c.post("/settings/update/rollback").text
+    assert "Vrátit předchozí verzi" not in c.get("/settings").text
+    monkeypatch.setattr(update, "previous_release", lambda app_dir=None: "20261205-100000-bbb")
+    assert "Vrátit předchozí verzi" in c.get("/settings").text
+    update.request_update(svc.cfg.home)                          # běží aktualizace: návrat počká
+    assert "Právě běží" in c.post("/settings/update/rollback").text
+    assert not (svc.cfg.home / "aktualizace" / "vratit").exists()
+    (svc.cfg.home / "aktualizace" / "pozadavek").unlink()
+    assert "Návrat na předchozí verzi spuštěn" in c.post("/settings/update/rollback").text
+    assert (svc.cfg.home / "aktualizace" / "vratit").exists()
+
+
 def test_state_file(tmp_path, monkeypatch):
     st = tmp_path / "stav.json"
     monkeypatch.setattr(update, "STATE_FILE", st)

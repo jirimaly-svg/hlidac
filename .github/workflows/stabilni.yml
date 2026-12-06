@@ -1,0 +1,64 @@
+name: stabilni
+
+# Posouvá větev `stabilni` na commit z main, když pro něj prošly VŠECHNY kontroly v CI (testy,
+# instalace na Ubuntu, firmware …). Aktualizace v Hlídači (update.py, update.sh) sledují jen
+# `stabilni`, takže uživatel nikdy nedostane commit, kterému něco v CI selhalo nebo ještě běží.
+# Posun je jen dopředu (fast-forward) - push bez --force jiný posun odmítne.
+on:
+  workflow_run:
+    workflows: [testy, linux-instalace, firmware]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: stabilni
+  cancel-in-progress: false
+
+jobs:
+  posun:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 200
+      - name: Commit a jeho kontroly
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -eu
+          # jen commit, který je pořád v main (ne mezitím přepsaný)
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "Commit už není v main"; exit 0; }
+          # všechny kontroly commitu dokončené a zelené (kromě tohoto workflow)
+          gh api "repos/${GITHUB_REPOSITORY}/commits/$SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | select(.name != "posun") | "\(.name)\t\(.status)\t\(.conclusion)"' > kontroly.txt
+          cat kontroly.txt
+          # povinné testy + instalace přítomné a vše zelené (logika a testy: scripts/ci/stabilni_kontroly.py)
+          python3 scripts/ci/stabilni_kontroly.py < kontroly.txt || exit 0
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Posun větve stabilni (jen dopředu)
+        if: steps.sha.outputs.ok == '1'
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          set -eu
+          if git ls-remote --exit-code origin refs/heads/stabilni >/dev/null; then
+            git fetch -q origin stabilni
+            if git merge-base --is-ancestor "$SHA" origin/stabilni; then
+              echo "stabilni už tenhle commit obsahuje"; exit 0
+            fi
+          fi
+          git push origin "$SHA:refs/heads/stabilni"
+          echo "stabilni -> ${SHA:0:7}"

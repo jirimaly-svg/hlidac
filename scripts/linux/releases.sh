@@ -37,6 +37,32 @@ current_release() {
     [ -L "$1" ] && readlink -f "$1" || true
 }
 
+# _release_key <jméno složky verze>: řazení podle času v názvu; puvodni-* (před verzemi vedle sebe) je nejstarší
+_release_key() {
+    case "$1" in puvodni-*) printf '0-%s' "$1" ;; *) printf '1-%s' "$1" ;; esac
+}
+
+# previous_release <venv-symlink> <releases> -> venv nejnovější verze STARŠÍ než běžící (nebo nic).
+# Podle názvu (čas instalace), ne podle času změny složky - druhý návrat tak jde ještě o krok zpět,
+# ne zpátky na novější verzi. Verze se značkou „odmitnuta“ (opuštěná návratem) se přeskakují. Stejná logika je v hlidac/update.py previous_release (zobrazení v GUI).
+previous_release() {
+    local link=$1 releases=$2 cur ck best="" bk="" d n k
+    cur=$(readlink -f "$link" 2>/dev/null) || return 0
+    cur=$(basename "$(dirname "$cur")")
+    ck=$(_release_key "$cur")
+    for d in "$releases"/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "$d")
+        [ "$n" = "$cur" ] && continue
+        [ -x "$d/venv/bin/python" ] || continue
+        [ -e "$d/odmitnuta" ] && continue     # verze, ze které se už jednou vracelo
+        k=$(_release_key "$n")
+        if [[ "$k" < "$ck" ]] && { [ -z "$bk" ] || [[ "$k" > "$bk" ]]; }; then best=$n; bk=$k; fi
+    done
+    [ -n "$best" ] && printf '%s\n' "$releases/$best/venv"
+    return 0
+}
+
 # switch_to <venv-symlink> <cílový venv>: atomické přepnutí (rename symlinku)
 switch_to() {
     local link=$1 target=$2
