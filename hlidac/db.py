@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -291,7 +291,8 @@ CREATE TABLE IF NOT EXISTS sensors (          -- vlastní čidla (sensors.py): v
     silent_min    INTEGER NOT NULL DEFAULT 120,  -- bez dat déle = upozornění „čidlo nehlásí“ (0 = nehlídat)
     battery_min   REAL,                       -- napětí pod tímhle = slabá baterie (NULL = nehlídat)
     muted_until   INTEGER NOT NULL DEFAULT 0, -- údržba („jsem u úlů“): do té doby žádná upozornění na hodnoty
-    alert_state   TEXT                        -- JSON: co je právě hlášené a kdy (hystereze, opakování)
+    alert_state   TEXT,                       -- JSON: co je právě hlášené a kdy (hystereze, opakování)
+    calibration   TEXT                        -- JSON {offset, scale}: raw -> weight_kg (včelí váha, od verze 9)
 );
 
 CREATE TABLE IF NOT EXISTS sensor_readings (
@@ -302,6 +303,14 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
 );
 CREATE INDEX IF NOT EXISTS ix_sensor_readings ON sensor_readings(sensor_id, metric, ts);
 CREATE INDEX IF NOT EXISTS ix_sensor_readings_ts ON sensor_readings(ts);
+
+CREATE TABLE IF NOT EXISTS sensor_notes (     -- poznámky k čidlu (úl: vytáčení, krmení, nástavek …)
+    id            INTEGER PRIMARY KEY,
+    sensor_id     INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    ts            INTEGER NOT NULL,
+    text          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_sensor_notes ON sensor_notes(sensor_id, ts);
 
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
@@ -328,6 +337,7 @@ MIGRATIONS = [
     (6, "devices", "known", "INTEGER NOT NULL DEFAULT 0", "UPDATE devices SET known=1"),
     (6, "devices", "unknown_alerted", "INTEGER", "UPDATE devices SET unknown_alerted=first_seen"),
     (7, "weather", "pressure_hpa", "REAL", None),      # tlak z vlastní stanice (Open-Meteo ho neukládá)
+    (9, "sensors", "calibration", "TEXT", None),        # kalibrace surové hodnoty na kg (včelí váha)
 ]
 
 

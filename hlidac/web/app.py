@@ -1210,21 +1210,25 @@ def create_app(svc) -> FastAPI:
         st = sensors.status(db)
         st["running"] = bool(getattr(svc, "sensors", None) and svc.sensors.running)
         rows = sensors.listing(db)
-        charts = {}
+        charts, notes = {}, {}
         with db.session() as conn:
             for r in rows:
                 if r["status"] == "ok":
-                    charts[r["id"]] = {m: sensors.history(conn, r["id"], m, 24 * 7)
-                                       for m in r["values"]}
+                    notes[r["id"]] = sensors.notes(conn, r["id"])
+                    metrics = [m for m in r["values"]
+                                    if not (m == "raw" and "weight_kg" in r["values"])]   # kg místo surové hodnoty
+                    charts[r["id"]] = {m: sensors.history(conn, r["id"], m, 24 * 7) for m in metrics}
         my_ip = netutil.local_ip()
         my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
-        return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts,
-                      my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
+        return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts, notes=notes,
+                      quick_notes=sensors.QUICK_NOTES, my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
 
     @app.post("/cidla")
     def sensors_action(action: str = Form("save"), enabled: str = Form(""), port: str = Form(""),
                        sensor_id: int = Form(0), name: str = Form(""), limits: str = Form(""),
-                       silent_min: int = Form(120), battery_min: str = Form(""), hours: float = Form(0)):
+                       silent_min: int = Form(120), battery_min: str = Form(""), hours: float = Form(0),
+                       cal: str = Form(""), known_kg: str = Form(""), note: str = Form(""),
+                       note_id: int = Form(0)):
         from .. import ecowitt, sensors
         if action == "approve":
             msg = "Čidlo přijato – data se ukládají od dalšího odeslání." if sensors.approve(db, sensor_id, name) \
@@ -1238,6 +1242,13 @@ def create_app(svc) -> FastAPI:
         elif action == "update":
             sensors.update(db, sensor_id, name, limits, silent_min, battery_min)
             msg = "Nastavení čidla uloženo."
+        elif action == "calibrate":
+            msg = sensors.calibrate(db, sensor_id, cal, known_kg)
+        elif action == "note":
+            msg = "Poznámka uložena." if sensors.add_note(db, sensor_id, note) else "Poznámka je prázdná."
+        elif action == "note_delete":
+            sensors.delete_note(db, note_id)
+            msg = "Poznámka smazána."
         else:
             try:
                 p = int(port or sensors.DEFAULT_PORT)

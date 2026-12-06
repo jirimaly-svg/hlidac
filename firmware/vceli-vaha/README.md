@@ -39,8 +39,9 @@ Při prvním zapnutí (nebo když při zapnutí držíš **B**) zařízení vytv
   Token pro Hlídač si přijímač vygeneruje sám a nikde ho neukazuje.
 
 V Hlídači zapni **Čidla → Příjem dat z čidel** a nová čidla `ul-1` … a `vaha-prijimac` přijmi.
-Hlídač zatím ukazuje **surovou hodnotu** převodníku (`raw`); přepočet na kilogramy (tára a známé
-závaží) přidá další krok fáze 5d.
+Pak u každého úlu na stránce Čidla rozbal **Kalibrace váhy**: na prázdné podložce klikni **Tára**,
+polož známé závaží, počkej na další měření a zadej jeho hmotnost. Od té doby Hlídač ukazuje kilogramy
+(i zpětně) a jde nastavit upozornění na roj, např. `weight_kg - - 1.5`.
 
 Po zapnutí uzel 10 minut posílá zprávu každých 30 s (instalace, kontrola dosahu, kalibrace),
 pak už jen podle intervalu.

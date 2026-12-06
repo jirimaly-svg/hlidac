@@ -207,7 +207,23 @@ def day(conn, start: int, end: int, info_digest: bool = False) -> dict:
         "outages": len(outages), "outage_minutes": sum(o["minutes"] for o in outages),
         "unread": unread[0], "unread_high": unread[1],
         "digest": digest,
+        "hives": _hives(conn, end),
     }
+
+
+def _hives(conn, end: int) -> list[dict]:
+    try:
+        from .sensors import hives_day
+        return hives_day(conn, end)
+    except Exception:          # chyba ve vahách nesmí zastavit denní souhrn
+        import logging
+        logging.getLogger(__name__).exception("Přehled úlů do souhrnu selhal")
+        return []
+
+
+def _kg(x: float, sign: bool = False) -> str:
+    s = f"{x:+.1f}" if sign else f"{x:.1f}"
+    return s.replace(".", ",").replace("-", "−") + " kg"
 
 
 def day_text(w: dict, short: bool = False) -> str:
@@ -236,6 +252,14 @@ def day_text(w: dict, short: bool = False) -> str:
         lines.append(f"Neschválená zařízení v síti: {w['unknown_total']}")
     lines.append("Internet: " + (f"{_plural(w['outages'], 'výpadek', 'výpadky', 'výpadků')} ({w['outage_minutes']} min)"
                                  if w["outages"] else "bez výpadků"))
+    if w.get("hives"):
+        if short:      # bez jmen úlů, jen změny
+            lines.append("Úly za 24 h: " + ", ".join(_kg(h["delta"], True) for h in w["hives"]))
+        else:
+            lines.append("Úly za 24 h:")
+            for h in w["hives"]:
+                lines.append(f"• {h['name']} {_kg(h['kg'])} ({_kg(h['delta'], True)})"
+                             + (f" – {', '.join(h['notes'])}" if h["notes"] else ""))
     lines.append(f"Nepřečtená důležitá upozornění: {w['unread']}"
                  + (f" (vážná: {w['unread_high']})" if w["unread_high"] else ""))
     if w["digest"]:

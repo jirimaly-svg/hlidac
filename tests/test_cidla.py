@@ -266,7 +266,7 @@ def test_migrace_prida_tabulky_a_nezmeni_pocasi(tmp_path):
     names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"sensors", "sensor_readings", "weather", "ecowitt_raw"} <= names
     assert c.execute("SELECT temp_c FROM weather").fetchone()[0] == 5.0
-    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 8
+    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
 
 
 # ------------------------------------------------------------------ stránka
@@ -410,3 +410,152 @@ def test_vceli_vaha_surova_hodnota_hx711_projde(svc):
     m = sensors.parse(msg({"raw": -8_388_000, "temp_c": -3.5, "snr": 9.5}, sensor="ul-1", battery_v=4.71, rssi=-88), T0)
     assert m["values"] == {"raw": -8388000.0, "temp_c": -3.5, "snr": 9.5} and m["battery_v"] == 4.71
     assert sensors.parse(msg({"raw": 2e9}), T0) is None
+
+
+# ------------------------------------------------------------------ 5d: kalibrace včelí váhy
+def _raw(db, raw, t, sensor="ul-1"):
+    assert sensors.handle(db, msg({"raw": raw, "temp_c": 5.0}, sensor=sensor), IP, received=t) == "ok"
+
+
+def test_kalibrace_tara_a_zavazi(svc):
+    db = svc.db
+    sid = accept(db)
+    assert "nepřišlo žádné měření" in sensors.calibrate(db, sid, "tare", now=T0 + 10)
+    for k, raw in enumerate((100_050, 99_950, 100_000)):           # prázdná podložka (šum)
+        _raw(db, raw, T0 + 30 * (k + 1))
+    assert "Tára uložena" in sensors.calibrate(db, sid, "tare", now=T0 + 100)
+    assert "skoro neliší" in sensors.calibrate(db, sid, "known", "25", now=T0 + 100)
+    for k in range(3):                                              # 25 kg = +500 000
+        _raw(db, 600_000, T0 + 200 + 30 * k)
+    assert "Kalibrace uložena: 25 kg" in sensors.calibrate(db, sid, "known", "25", now=T0 + 300)
+    r = sensors.listing(db, now=T0 + 300)[0]
+    assert r["values"]["weight_kg"] == 25.0 and r["calibration"]["scale"] == 20_000
+    # další měření rovnou v kg, historie přepočtená
+    _raw(db, 1_100_000, T0 + 400)                                   # úl 50 kg
+    assert sensors.listing(db, now=T0 + 400)[0]["values"]["weight_kg"] == 50.0
+    with db.session() as conn:
+        kg = [v for _, v in sensors.history(conn, sid, "weight_kg", now=T0 + 500)]
+    assert abs(kg[0]) < 0.01 and kg[-1] == 50.0 and len(kg) == 7
+
+
+def test_kalibrace_spatne_vstupy_a_zruseni(svc):
+    db = svc.db
+    sid = accept(db)
+    _raw(db, 100_000, T0 + 30)
+    assert "Nejdřív ulož táru" in sensors.calibrate(db, sid, "known", "10", now=T0 + 40)
+    sensors.calibrate(db, sid, "tare", now=T0 + 40)
+    _raw(db, 300_000, T0 + 60)
+    assert "v kg" in sensors.calibrate(db, sid, "known", "deset", now=T0 + 70)
+    assert "0,5–500" in sensors.calibrate(db, sid, "known", "0", now=T0 + 70)
+    assert "uložena: 10 kg" in sensors.calibrate(db, sid, "known", "10,0", now=T0 + 70)
+    assert "zrušena" in sensors.calibrate(db, sid, "reset", now=T0 + 80)
+    _raw(db, 300_000, T0 + 120)
+    assert "weight_kg" not in sensors.listing(db, now=T0 + 120)[0]["values"]
+    with db.session() as conn:
+        assert sensors.history(conn, sid, "weight_kg", now=T0 + 200) == []
+    assert "starší" not in sensors.calibrate(db, sid, "tare", now=T0 + 3600)   # stará data = nové měření chybí
+    assert "nepřišlo" in sensors.calibrate(db, sid, "tare", now=T0 + 3600)
+
+
+def test_kalibrovana_vaha_hlasi_roj(svc):
+    db = svc.db
+    sid = accept(db)
+    _raw(db, 0, T0 + 30)
+    sensors.calibrate(db, sid, "tare", now=T0 + 40)
+    _raw(db, 200_000, T0 + 60)
+    sensors.calibrate(db, sid, "known", "10", now=T0 + 70)          # 20 000 na kg
+    sensors.update(db, sid, "Úl 1", "weight_kg - - 1.5", 0, "")
+    _raw(db, 1_000_000, T0 + 1800)                                  # 50 kg
+    _raw(db, 940_000, T0 + 3600)                                    # 47 kg: roj
+    assert sensors.check(db, now=T0 + 3600) == 1
+    assert "-3 kg" in alerts(db, "sensor_step")[0]["title"]
+
+
+def test_kalibrace_na_strance_a_migrace(svc, tmp_path):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    sid = accept(svc.db)
+    _raw(svc.db, 0, int(__import__("time").time()) - 60)
+    page = c.get("/cidla").text
+    assert "Kalibrace váhy" in page and "zatím jen surová hodnota" in page
+    r = c.post("/cidla", data={"action": "calibrate", "sensor_id": sid, "cal": "tare"})
+    assert "Tára uložena" in r.text
+    # starší databáze (verze 8) dostane sloupec kalibrace
+    path = tmp_path / "v8.db"
+    Database(path).init()
+    con = sqlite3.connect(path)
+    cols = [r[1] for r in con.execute("PRAGMA table_info(sensors)") if r[1] != "calibration"]
+    con.execute(f"CREATE TABLE sensors_v8 AS SELECT {', '.join(cols)} FROM sensors")   # bez DROP COLUMN
+    con.execute("DROP TABLE sensor_readings")
+    con.execute("DROP TABLE sensors")
+    con.execute("ALTER TABLE sensors_v8 RENAME TO sensors")
+    con.execute("PRAGMA user_version=8")
+    con.commit(); con.close()
+    Database(path).init()
+    con = sqlite3.connect(path)
+    assert "calibration" in {r[1] for r in con.execute("PRAGMA table_info(sensors)")}
+
+
+# ------------------------------------------------------------------ 5d: poznámky a úly v denním souhrnu
+def _kalibrovany_ul(db, sensor="ul-1", t=T0):
+    sid = accept(db, sensor=sensor, t=t)
+    _raw(db, 0, t + 30, sensor)
+    sensors.calibrate(db, sid, "tare", now=t + 40)
+    _raw(db, 100_000, t + 60, sensor)
+    sensors.calibrate(db, sid, "known", "10", now=t + 70)          # 10 000 na kg
+    return sid
+
+
+def test_poznamky(svc):
+    db = svc.db
+    sid = accept(db)
+    assert not sensors.add_note(db, sid, "   ")
+    assert sensors.add_note(db, sid, "vytáčení  medu\n", now=T0 + 10)
+    assert sensors.add_note(db, sid, "x" * 500, now=T0 + 20)
+    with db.session() as conn:
+        n = sensors.notes(conn, sid)
+    assert len(n[0]["text"]) == 200 and n[1]["text"] == "vytáčení medu"
+    sensors.delete_note(db, n[0]["id"])
+    sensors.forget(db, sid)                                         # s čidlem zmizí i poznámky
+    with db.session() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM sensor_notes").fetchone()[0] == 0
+
+
+def test_ul_v_dennim_souhrnu(svc):
+    from hlidac import summary
+    db = svc.db
+    sid = _kalibrovany_ul(db)
+    _raw(db, 400_000, T0 + 3600, "ul-1")                            # 40 kg
+    _raw(db, 412_000, T0 + 25 * 3600, "ul-1")                       # +1,2 kg za den
+    sensors.add_note(db, sid, "krmení", now=T0 + 20 * 3600)
+    sensors.add_note(db, sid, "stará poznámka", now=T0 - 3600)
+    with db.session() as conn:
+        h = sensors.hives_day(conn, T0 + 25 * 3600)
+        w = summary.day(conn, T0 + 24 * 3600, T0 + 25 * 3600)
+    assert h == [{"name": "Úl 1", "kg": 41.2, "delta": 1.2, "notes": ["krmení"]}]
+    full, short = summary.day_text(w), summary.day_text(w, short=True)
+    assert "• Úl 1 41,2 kg (+1,2 kg) – krmení" in full
+    assert "Úly za 24 h: +1,2 kg" in short and "Úl 1" not in short and "krmení" not in short
+    with db.session() as conn:                                      # stará data = úl se nevypisuje
+        assert sensors.hives_day(conn, T0 + 60 * 3600) == []
+
+
+def test_souhrn_bez_vah_a_s_chybou(svc, monkeypatch):
+    from hlidac import summary
+    with svc.db.session() as conn:
+        w = summary.day(conn, T0, T0 + 3600)
+    assert w["hives"] == [] and "Úly" not in summary.day_text(w)
+    monkeypatch.setattr(sensors, "hives_day", lambda *a: 1 / 0)
+    with svc.db.session() as conn:
+        assert summary.day(conn, T0, T0 + 3600)["hives"] == []      # chyba vah souhrn nezastaví
+
+
+def test_poznamky_na_strance(svc):
+    c = TestClient(webapp.create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    import time as _t
+    sid = accept(svc.db)
+    _raw(svc.db, 0, int(_t.time()) - 60)
+    assert "vytáčení medu" in c.get("/cidla").text                  # rychlá tlačítka u váhy
+    r = c.post("/cidla", data={"action": "note", "sensor_id": sid, "note": "prohlídka, matka v pořádku"})
+    assert "Poznámka uložena" in r.text and "matka v pořádku" in r.text
