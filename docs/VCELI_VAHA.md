@@ -1,6 +1,7 @@
 # Včelí váha (fáze 5d) – návrh a nákupní seznam
 
-Stav: návrh k odsouhlasení (6. 12. 2026). Stavba vlastní, firmware z GitHub Actions.
+Stav: odsouhlaseno 6. 12. 2026 – stavba vlastní, prototyp s levnými tenzometry (varianta A).
+Firmware: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md) (nahrání z prohlížeče, zapojení, nastavení).
 
 ## Co to dělá
 
@@ -38,7 +39,7 @@ baterie „nabíjet“.
   firmware to ošetří.
 - **Na každý úl jeden převodník HX711** přímo u úlu (krátký analogový signál z tenzometrů, k uzlu vede
   digitální linka). Všechny HX711 sdílí hodiny, data má každý svoje – uzel změří všechny úly naráz.
-- **Tenzometry – dvě cesty, rozhodne se podle prototypu:**
+- **Tenzometry – zvolena A pro prototyp (6. 12. 2026), B jen kdyby vadil zimní drift:**
   - **A) levná sada 4× 50 kg půlmůstek + HX711** (osobní váha, 200 kg dohromady). Na relativní změny
     (snůška, roj) stačí, ale výrobce udává provoz jen do −10 °C, v mrazu se víc hýbe nula. Hlídač to
     zčásti srovná teplotní kompenzací z nočních dat.
@@ -67,11 +68,11 @@ Ceny orientační k 6. 12. 2026, ověřené jen tam, kde je zdroj.
 Prototyp vyjde zhruba na **1 500 Kč**. Každý další úl: jedna sada tenzometrů + HX711 a kabel (~300 Kč).
 K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (ESP Web Tools), nic se neinstaluje.
 
-## Firmware (další krok, až budou díly odsouhlasené)
+## Firmware (hotovo, viz firmware/vceli-vaha)
 
 - PlatformIO, knihovny RadioLib (SX1262) a HX711; build v GitHub Actions, výsledek ke stažení
   a nahrání z prohlížeče (stránka s ESP Web Tools).
-- Uzel: probudí se, změří všechny HX711 (průměr z více vzorků), teplotu čipu a napětí baterie, pošle
+- Uzel: probudí se, změří všechny HX711 (medián z 8 vzorků), teplotu čipu a napětí baterie, pošle
   jednu zprávu LoRa, usne. Zpráva je podepsaná sdíleným klíčem (HMAC), aby nikdo v okolí nepodstrčil
   falešné hmotnosti; klíč se zadává při prvním spuštění, není v repozitáři ani v souborech z Actions.
 - Přijímač: poslouchá LoRa, ověří podpis, každý úl pošle jako samostatné čidlo na `http://<Hlídač>:8092/cidla`
@@ -79,5 +80,5 @@ K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (ESP We
   zadávají přes konfigurační stránku zařízení (Wi-Fi hotspot při prvním spuštění).
 - LoRa 868 MHz: jedna zpráva má vysílací dobu pod 0,1 s, při 48 zprávách denně je to hluboko pod
   limitem 1 % vysílací doby v EU.
-- Hlídač: kalibrace (tára, známé závaží) a poznámky k úlům v GUI; hranice „náhlá změna“ pro roj
-  (např. −1,5 kg mezi měřeními) jde nastavit už teď na stránce Čidla.
+- Hlídač (další krok): kalibrace surové hodnoty na kilogramy (tára, známé závaží) a poznámky k úlům v GUI.
+  Pak hranice „náhlá změna“ pro roj (např. −1,5 kg mezi měřeními) na stránce Čidla.
