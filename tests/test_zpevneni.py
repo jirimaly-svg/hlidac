@@ -192,3 +192,25 @@ def test_workflow_instalace_nepouziva_negaci_ktera_pod_bash_e_nic_nekontroluje()
     comments = set(re.findall(r":Hlidac (\w+)\"", inst))
     allowed = re.search(r"comment 'Hlidac \(([^)]*)\)'", uninst).group(1).split("|")
     assert comments and comments <= set(allowed)                             # odinstalace smaže vše, co instalace přidá
+
+
+# ------------------------------------------------------------------ 5b: přístup přes Tailscale
+def test_tailscale_ip_projde_jmeno_jen_kdyz_je_povolene(tmp_path, monkeypatch):
+    """Z mobilu přes Tailscale: IP 100.x jde bez nastavení; jméno *.ts.net jen v allowed_hosts."""
+    monkeypatch.delenv("HLIDAC_WEB_ALLOWED_HOSTS")
+    from hlidac.__main__ import Services
+    s = Services(str(tmp_path))
+    ts_ip, ts_name = "100.101.102.103", "pc.tailnet-1234.ts.net"
+    assert TestClient(app(s), base_url=f"http://{ts_ip}:8080").get("/login").status_code == 200
+    assert TestClient(app(s), base_url=f"http://{ts_name}:8080").get("/login").status_code == 400
+    (tmp_path / "hlidac.toml").write_text(f'[web]\nallowed_hosts = ["{ts_name}"]\n', encoding="utf-8")
+    s = Services(str(tmp_path))
+    assert TestClient(app(s), base_url=f"http://{ts_name}:8080").get("/login").status_code == 200
+
+
+def test_heslo_nejde_nastavit_pres_tailscale(svc):
+    """První heslo jen z počítače, kde Hlídač běží - ne z mobilu přes Tailscale (100.x)."""
+    c = TestClient(app(svc), base_url="http://100.101.102.103:8080", client=("100.101.102.103", 50000))
+    r = c.post("/setup", data=PW, headers={"Origin": "http://100.101.102.103:8080"}, follow_redirects=False)
+    assert not svc.db.get_setting("password_hash")
+    assert r.status_code != 303

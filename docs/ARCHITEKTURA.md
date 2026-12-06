@@ -101,7 +101,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      režim údržby „jsem u úlů“ (ztlumení), poznámky (vytáčení, krmení, nástavek). Kompenzace teploty z nočních
      dat. Upozornění: náhlý propad (roj), denní přírůstek do denního souhrnu na Telegram, zimní úbytek zásob,
      baterie a síla signálu. Začít 1–2 kontrolními úly.
-   - **5b – vzdálený přístup přes Tailscale (nezávislé, kdykoli):** web už na Linuxu poslouchá na `0.0.0.0`.
+   - **5b – vzdálený přístup přes Tailscale (hotovo: návod v README, testy Host a /setup přes 100.x):** web už na Linuxu poslouchá na `0.0.0.0`.
      Stačí: jméno z MagicDNS do `allowed_hosts`, pravidlo ufw pro `tailscale0` na port 8080,
      `tailscale up --accept-dns=false`, box není exit node, Hlídač není DNS tailnetu, nepoužívat
      `tailscale serve` (obešel by ochranu `/setup`) ani Funnel. Instaluje uživatel podle oficiálního návodu,
