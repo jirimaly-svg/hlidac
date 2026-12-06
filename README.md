@@ -12,9 +12,12 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
   v Nastavení → Zabezpečení routeru. Firmware Hlídač nikdy sám neinstaluje.
 - Python · FastAPI · SQLite · MIT licence
 
-> Stav: **MVP (fáze 1)**: inventář zařízení, DNS monitoring, kategorizace, dashboard
-> a upozornění na nová zařízení a nové domény; navíc měření kvality LTE připojení.
-> Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
+> Stav (prosinec 2026): **fáze 1–2 hotové, fáze 5 rozpracovaná**. Inventář zařízení, DNS monitoring
+> a kategorizace, upozornění do mobilu, kvalita LTE s rozborem příčin a výhledem podle počasí,
+> spotřeba dat, hlídání routeru a SMS, zálohy, aktualizace tlačítkem s návratem, vlastní čidla
+> a meteostanice Ecowitt. Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
+>
+> **Doma nejde internet?** → [Nouzový postup](#nouzový-postup) (1 minuta).
 
 ## Jak to funguje
 
@@ -22,9 +25,27 @@ Zařízení v síti se před každým spojením ptají DNS serveru („jaká je 
 Hlídač funguje jako DNS server: dotaz si zapíše a beze změny ho přepošle routeru.
 Z dotazů pozná, které zařízení (podle MAC adresy) s jakými službami komunikuje.
 
-Co MVP **nevidí**: objem přenesených dat a spojení na IP adresy bez DNS dotazu.
+Co samotný DNS monitoring **nevidí**: spojení na IP adresy bez DNS dotazu (objem dat podle zařízení ukazují stránky Připojení a detail zařízení ze statistik routeru).
 To přinese režim brány (gateway) na Linuxu ve fázi 3. Zařízení, která používají šifrované DNS
 (DoH, např. Chrome nebo Firefox se „zabezpečeným DNS“), se Hlídače neptají. Přehled je u nich neúplný.
+
+## Nouzový postup
+
+Hlídač je DNS server celé domácnosti. Když neběží (nebo PC se Hlídačem je vypnuté), zařízení
+nepřeloží adresy a „nejde internet“, přestože LTE funguje. Postup od nejrychlejšího:
+
+1. **Internet hned zpátky (bez Hlídače):** v prohlížeči http://tplinkmodem.net → Advanced → Network →
+   LAN Settings → **Primary DNS `0.0.0.0`** → Save. Zařízení odpoj a znovu připoj k Wi-Fi
+   (nebo počkej pár minut). Hlídač tím z cesty zmizí, nic se nesmaže.
+2. **Běží Hlídač?** Na PC: `systemctl status hlidac` (zelené *active (running)*).
+   Pokud ne: `sudo systemctl restart hlidac` a důvod ukáže `journalctl -u hlidac -n 50`.
+3. **Pokazila to poslední aktualizace?** Nastavení → Aktualizace → *Vrátit předchozí verzi*,
+   nebo v terminálu `sudo hlidac-vratit`. Přepne na předchozí nainstalovanou verzi, ověří DNS i web
+   a když ani ta nefunguje, nechá tu dosavadní. Log: `/var/lib/hlidac-update/posledni.log`.
+4. **Hlídač zase běží** → v routeru vrať Primary DNS na IP adresu PC (viz [Varianta B](#varianta-b-celá-síť-router-archer-mr600)).
+
+Aby ses o výpadku dozvěděl, i když stojí celé PC, nastav si
+[healthchecks.io](#hlídač-hlídá-sám-sebe): napíše do mobilu, když Hlídač 10 minut nehlásí, že žije.
 
 ## Zkušební verze na Windows (bez instalace)
 
@@ -437,7 +458,7 @@ python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activa
 pip install -e ".[dev]"
 pytest
 HLIDAC_DNS_PORT=5353 HLIDAC_WEB_PORT=8080 python -m hlidac --home ./instance
-bash -n scripts/linux/*.sh && shellcheck scripts/linux/*.sh   # instalační skripty pro Linux
+bash -n scripts/linux/*.sh && shellcheck -S warning scripts/linux/*.sh   # skripty pro Linux (hlídá i CI)
 ```
 
 ## Řešení problémů
