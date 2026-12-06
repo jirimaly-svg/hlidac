@@ -36,7 +36,13 @@ def svc(tmp_path, monkeypatch):
     s = Services(str(tmp_path))
     s.recorder.start()
     s.dns.start()
-    s.dns_port = dns_port
+    for _ in range(5):          # volný port mohl mezitím obsadit jiný proces (UDP i TCP) - zkusit jiný
+        if s.dns.servers:
+            break
+        s.dns.cfg.dns_port = free_port()
+        s.dns.check()
+    assert s.dns.servers, s.dns.error
+    s.dns_port = s.dns.cfg.dns_port
     yield s
     s.dns.stop()
     s.recorder.stop()
