@@ -1,0 +1,86 @@
+// Testy formátu zprávy a podpisu (běží na PC: pio test -e native).
+#include <unity.h>
+#include "zprava.h"
+
+using namespace vv;
+
+static void hex(const uint8_t* p, size_t n, char* out) {
+  static const char* d = "0123456789abcdef";
+  for (size_t i = 0; i < n; i++) { out[2 * i] = d[p[i] >> 4]; out[2 * i + 1] = d[p[i] & 15]; }
+  out[2 * n] = 0;
+}
+
+void test_sha256_prazdny_a_abc() {
+  uint8_t o[32]; char s[65];
+  { Sha256 h; h.final(o); hex(o, 32, s);
+    TEST_ASSERT_EQUAL_STRING("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", s); }
+  { Sha256 h; h.update((const uint8_t*)"abc", 3); h.final(o); hex(o, 32, s);
+    TEST_ASSERT_EQUAL_STRING("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", s); }
+  {  // přes hranici bloku (56 a víc bajtů)
+    const char* t = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    Sha256 h; h.update((const uint8_t*)t, strlen(t)); h.final(o); hex(o, 32, s);
+    TEST_ASSERT_EQUAL_STRING("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", s); }
+}
+
+void test_hmac_rfc4231() {
+  uint8_t o[32]; char s[65];
+  const char* msg = "what do ya want for nothing?";
+  hmac_sha256((const uint8_t*)"Jefe", 4, (const uint8_t*)msg, strlen(msg), o); hex(o, 32, s);
+  TEST_ASSERT_EQUAL_STRING("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", s);
+  uint8_t key[131]; memset(key, 0xaa, sizeof(key));    // klíč delší než blok
+  const char* m2 = "Test Using Larger Than Block-Size Key - Hash Key First";
+  hmac_sha256(key, sizeof(key), (const uint8_t*)m2, strlen(m2), o); hex(o, 32, s);
+  TEST_ASSERT_EQUAL_STRING("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54", s);
+}
+
+static const char* KLIC = "tajny-klic-vcelin-2026";
+
+void test_zabal_rozbal() {
+  Mereni m; m.uzel = 1; m.seq = 1234; m.bat_mv = 4870; m.teplota_x10 = -125; m.n = 3;
+  m.raw[0] = 8123456; m.raw[1] = -2000000; m.raw[2] = CHYBA;
+  uint8_t buf[MAX_ZPRAVA];
+  size_t len = zabal(m, (const uint8_t*)KLIC, strlen(KLIC), buf);
+  TEST_ASSERT_EQUAL(HLAVICKA + 12 + MAC_LEN, len);
+  Mereni r;
+  TEST_ASSERT_TRUE(rozbal(buf, len, (const uint8_t*)KLIC, strlen(KLIC), r));
+  TEST_ASSERT_EQUAL(1234, r.seq); TEST_ASSERT_EQUAL(4870, r.bat_mv); TEST_ASSERT_EQUAL(-125, r.teplota_x10);
+  TEST_ASSERT_EQUAL(3, r.n); TEST_ASSERT_EQUAL(8123456, r.raw[0]); TEST_ASSERT_EQUAL(-2000000, r.raw[1]);
+  TEST_ASSERT_EQUAL(CHYBA, r.raw[2]);
+}
+
+void test_podvrzena_zprava_neprojde() {
+  Mereni m; m.n = 2; m.raw[0] = 100; m.raw[1] = 200; m.seq = 7;
+  uint8_t buf[MAX_ZPRAVA];
+  size_t len = zabal(m, (const uint8_t*)KLIC, strlen(KLIC), buf);
+  Mereni r;
+  TEST_ASSERT_FALSE(rozbal(buf, len, (const uint8_t*)"jiny-klic-utocnika", 18, r));   // cizí klíč
+  buf[HLAVICKA] ^= 1;                                                                  // změněná hodnota
+  TEST_ASSERT_FALSE(rozbal(buf, len, (const uint8_t*)KLIC, strlen(KLIC), r));
+  buf[HLAVICKA] ^= 1;
+  TEST_ASSERT_TRUE(rozbal(buf, len, (const uint8_t*)KLIC, strlen(KLIC), r));
+  TEST_ASSERT_FALSE(rozbal(buf, len - 1, (const uint8_t*)KLIC, strlen(KLIC), r));     // useknutá
+  buf[12] = 7;                                                                         // víc úlů než smí
+  TEST_ASSERT_FALSE(rozbal(buf, len, (const uint8_t*)KLIC, strlen(KLIC), r));
+  Mereni prazdne;
+  TEST_ASSERT_EQUAL(0, zabal(prazdne, (const uint8_t*)KLIC, strlen(KLIC), buf));
+}
+
+void test_prehrani_a_jmena() {
+  TEST_ASSERT_TRUE(nova(5, 0, true));
+  TEST_ASSERT_TRUE(nova(6, 5, false));
+  TEST_ASSERT_FALSE(nova(5, 5, false));
+  TEST_ASSERT_FALSE(nova(4, 5, false));
+  char s[16];
+  jmeno_cidla(1, 3, s, sizeof(s)); TEST_ASSERT_EQUAL_STRING("ul-3", s);
+  jmeno_cidla(2, 1, s, sizeof(s)); TEST_ASSERT_EQUAL_STRING("ul2-1", s);
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_sha256_prazdny_a_abc);
+  RUN_TEST(test_hmac_rfc4231);
+  RUN_TEST(test_zabal_rozbal);
+  RUN_TEST(test_podvrzena_zprava_neprojde);
+  RUN_TEST(test_prehrani_a_jmena);
+  return UNITY_END();
+}

@@ -14,3 +14,5 @@ zkusebni-data/
 /lte_log.csv
 .venv-new/
 .venv-old-*/
+firmware/**/.pio/
+firmware/**/out/

@@ -66,6 +66,8 @@ METRICS = {
     "soil_moisture": ("vlhkost půdy", "%"), "pm25": ("PM2,5", "µg/m³"), "pm10": ("PM10", "µg/m³"),
     "co2": ("CO₂", "ppm"), "leak": ("únik vody", ""), "lightning_km": ("blesk – vzdálenost", "km"),
     "lightning_count": ("blesky dnes", ""), "battery_low": ("slabá baterie", ""),
+    "raw": ("surová hodnota", ""), "snr": ("odstup signálu", "dB"), "uptime_h": ("běží", "h"),
+    "wifi_dbm": ("Wi-Fi", "dBm"),
 }
 
 ECOWITT_PREFIX = "ecowitt-"    # čidla z meteostanice (ecowitt.py): bez tokenu, přes HTTP je podvrhnout nejde
@@ -94,7 +96,8 @@ def _num(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
     x = float(v)
-    return x if math.isfinite(x) and abs(x) < 1e6 else None
+    # 1e9: surové hodnoty převodníku HX711 (24 bitů, ±8,4 mil.) z včelí váhy musí projít
+    return x if math.isfinite(x) and abs(x) < 1e9 else None
 
 
 def parse(data, received: float) -> dict | None:

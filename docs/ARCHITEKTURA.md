@@ -92,15 +92,12 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      v detailu zařízení, dostupnost hlídá `activity.py`, porty jednorázově ručně `nmap`. Lokální rozhraní →
      napojení přes 5a (jen čtení); jen cloud → ovládání zůstává v Borcooku. Výjimka z budoucího blokování pro
      udírnu a bránu Ecowitt.
-   - **5d – včelí váha:** 4–6 úlů cca 150 m od domu, přímá viditelnost, bez elektřiny. U úlů ESP32 + LoRa
-     868 MHz (limit vysílací doby 1 % – zpráva 1× za 30–60 min v pořádku), HX711 u každého úlu (digitální
-     linky k ESP32), teplotní čidlo, LiFePO4 s nabíječem s ochranou pod 0 °C, malý solární panel, krabička IP65.
-     U domu LoRa přijímač → HTTP do 5a. Firmware: build v GitHub Actions (PlatformIO) a nahrání z prohlížeče
-     (ESP Web Tools); heslo k Wi-Fi a token jen přes konfigurační portál v zařízení, nikdy v repozitáři ani
-     artefaktech. Alternativa: hotové řešení (rozhodne uživatel). V GUI: kalibrace (tára, známé závaží),
-     režim údržby „jsem u úlů“ (ztlumení), poznámky (vytáčení, krmení, nástavek). Kompenzace teploty z nočních
-     dat. Upozornění: náhlý propad (roj), denní přírůstek do denního souhrnu na Telegram, zimní úbytek zásob,
-     baterie a síla signálu. Začít 1–2 kontrolními úly.
+   - **5d – včelí váha:** 4–6 úlů cca 150 m od domu, přímá viditelnost, bez elektřiny; stavba vlastní.
+     Návrh a nákupní seznam: [VCELI_VAHA.md](VCELI_VAHA.md). Uzel u úlů a přijímač doma: XIAO ESP32S3 +
+     Wio-SX1262 (LoRa 868 MHz), HX711 u každého úlu, napájení 3× AA lithium (~4 mAh/den, rok bez výměny;
+     solár a LiFePO4 nejsou potřeba). Přijímač → HTTP do 5a. Firmware hotový ([firmware/vceli-vaha](../firmware/vceli-vaha/README.md)) z GitHub Actions, nahrání z prohlížeče,
+     zprávy LoRa podepsané (HMAC), tajemství jen přes konfigurační portál. V GUI: kalibrace, režim údržby,
+     poznámky. Začít 1–2 úly s levnými tenzometry, případně jeden kontrolní úl s jednobodovým tenzometrem.
    - **5b – vzdálený přístup přes Tailscale (hotovo: návod v README, testy Host a /setup přes 100.x):** web už na Linuxu poslouchá na `0.0.0.0`.
      Stačí: jméno z MagicDNS do `allowed_hosts`, pravidlo ufw pro `tailscale0` na port 8080,
      `tailscale up --accept-dns=false`, box není exit node, Hlídač není DNS tailnetu, nepoužívat
