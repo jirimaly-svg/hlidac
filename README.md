@@ -102,7 +102,8 @@ Data (databáze, konfigurace, log, ikona) jsou v `%LOCALAPPDATA%\Hlidac`.
 
 ## Instalace na Linuxu (Mint)
 
-Pro stále zapnuté PC s Linux Mint 22 (nebo Ubuntu 24.04). Hlídač tu běží jako **služba na pozadí**:
+Pro stále zapnuté PC s Linux Mint 22 (nebo Ubuntu 24.04) nebo **Raspberry Pi s 64bitovým Raspberry Pi OS Lite**
+(Raspberry Pi bez monitoru: postup v [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md)). Hlídač tu běží jako **služba na pozadí**:
 spustí se sám po zapnutí počítače, nikdo nemusí být přihlášený a po případném pádu se sám restartuje.
 Ikona vedle hodin tu není, vše se ovládá přes web.
 
@@ -149,9 +150,9 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 
 ### Přenos z notebooku (Windows)
 
-Celý postup přechodu krok za krokem (příprava PC, instalace, přenos, přepnutí routeru, návrat zpět):
-[docs/PRECHOD_NA_MINT.md](docs/PRECHOD_NA_MINT.md). Po obnově zálohy na jiném počítači se záznam
-„Tento počítač (Hlídač)“ sám přesune na nové PC a notebook zůstane jako „Předchozí počítač s Hlídačem“.
+Celý postup přechodu na Raspberry Pi 3B+ krok za krokem, včetně nákupního seznamu, meteostanice a včelí váhy:
+[docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md). Po obnově zálohy na jiném počítači se záznam
+„Tento počítač (Hlídač)“ sám přesune na nový počítač a notebook zůstane jako „Předchozí počítač s Hlídačem“.
 
 0. **Nejjednodušší – celá databáze:** na notebooku v **Nastavení → Zálohy databáze** klikni na *Zálohovat teď*
    a zálohu *Stáhni*. Na Linuxu ji tamtéž nahraj tlačítkem *Obnovit ze zálohy*. Přenese se všechno
