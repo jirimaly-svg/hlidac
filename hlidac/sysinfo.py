@@ -1,0 +1,198 @@
+"""Stav počítače s Hlídačem (stránka /stav): napájení, teplota, místo, paměť, odezva DNS, zálohy.
+
+Hlavně pro Raspberry Pi 3B+, kde je Hlídač jediný DNS domácnosti (audit 7. 12. 2026, posudek poradce):
+  - podpětí ze slabého zdroje je nejčastější příčina poškozené SD karty,
+  - odezva DNS (``dns_queries.latency_ms``) ukáže, jestli Hlídač nezdržuje internet,
+  - záloha na stejné SD kartě nestačí: hlídá se, kdy byla naposledy stažena.
+
+Všechno jen čte. Každý údaj se čte zvlášť a chyba (Windows, chybějící soubor, sandbox systemd)
+dá jen ``None`` - stránka ukáže „—“ a nic nespadne. Odezva DNS se počítá v SQL (bez smyček v Pythonu,
+které by držely GIL a zdržovaly DNS) a výsledek se drží v paměti CACHE_S sekund.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from . import backup
+
+log = logging.getLogger(__name__)
+
+THERMAL = Path("/sys/class/thermal/thermal_zone0/temp")
+# firmware Raspberry Pi vystavuje stav napájení i bez vcgencmd (služba má PrivateDevices=yes)
+THROTTLED_SYSFS = Path("/sys/devices/platform/soc/soc:firmware/get_throttled")
+CACHE_S = 300
+TEMP_WARN = 80.0               # °C: od 80 °C Raspberry Pi zpomaluje
+DISK_WARN_PCT = 10.0
+DISK_WARN_BYTES = 1 << 30      # 1 GB
+BACKUP_WARN_DAYS = 7
+DNS_SLOW_P95_MS = 300
+
+_cache: dict[str, tuple[float, object]] = {}
+_lock = threading.Lock()
+
+
+def _cached(key: str, fn, now: float):
+    with _lock:
+        hit = _cache.get(key)
+        if hit and now - hit[0] < CACHE_S:
+            return hit[1]
+    val = fn()
+    with _lock:
+        _cache[key] = (now, val)
+    return val
+
+
+def clear_cache() -> None:
+    with _lock:
+        _cache.clear()
+
+
+def temperature(path: Path = THERMAL) -> float | None:
+    try:
+        return round(int(path.read_text().strip()) / 1000, 1)
+    except (OSError, ValueError):
+        return None
+
+
+def parse_throttled(value: str) -> dict | None:
+    """Bity podle dokumentace Raspberry Pi: 0 podpětí teď, 2 zpomaleno teď, 3 teplotní limit teď,
+    16/18/19 totéž někdy od startu."""
+    try:
+        v = int(value.strip().split("=")[-1], 16)
+    except (ValueError, AttributeError):
+        return None
+    return {"raw": hex(v),
+            "undervoltage_now": bool(v & 1 << 0), "throttled_now": bool(v & 1 << 2),
+            "temp_limit_now": bool(v & 1 << 3),
+            "undervoltage_past": bool(v & 1 << 16), "throttled_past": bool(v & 1 << 18),
+            "temp_limit_past": bool(v & 1 << 19)}
+
+
+def throttled(sysfs: Path = THROTTLED_SYSFS) -> dict | None:
+    try:
+        return parse_throttled(sysfs.read_text())
+    except OSError:
+        pass
+    exe = shutil.which("vcgencmd")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "get_throttled"], capture_output=True, text=True, timeout=3)
+        return parse_throttled(out.stdout) if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def disk(home: Path, db_path: Path) -> dict | None:
+    try:
+        du = shutil.disk_usage(home)
+    except OSError:
+        return None
+    db = 0
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            db += Path(str(db_path) + suffix).stat().st_size
+        except OSError:
+            pass
+    return {"total": du.total, "free": du.free, "free_pct": round(du.free / du.total * 100, 1) if du.total else None,
+            "db": db}
+
+
+def memory() -> dict | None:
+    try:
+        import psutil
+        vm = psutil.virtual_memory()
+        return {"total": vm.total, "available": vm.available, "used_pct": round(vm.percent, 1),
+                "boot": int(psutil.boot_time())}
+    except Exception:          # noqa: BLE001 - psutil na neobvyklém systému: údaj jen chybí
+        return None
+
+
+def load() -> float | None:
+    try:
+        return round(os.getloadavg()[0], 2)
+    except (OSError, AttributeError):
+        return None
+
+
+def dns_latency(conn, since: int) -> dict | None:
+    """Medián a 95. percentil odezvy DNS za období - jen SQL, výsledek pár čísel."""
+    try:
+        n = conn.execute("SELECT COUNT(*) FROM dns_queries WHERE ts >= ? AND latency_ms IS NOT NULL",
+                         (since,)).fetchone()[0]
+        if not n:
+            return {"count": 0, "p50": None, "p95": None}
+
+        def pct(p: float):
+            off = min(n - 1, int(n * p))
+            row = conn.execute("SELECT latency_ms FROM dns_queries WHERE ts >= ? AND latency_ms IS NOT NULL "
+                               "ORDER BY latency_ms LIMIT 1 OFFSET ?", (since, off)).fetchone()
+            return row[0] if row else None
+        return {"count": n, "p50": pct(0.5), "p95": pct(0.95)}
+    except Exception:          # noqa: BLE001
+        log.exception("Odezvu DNS se nepodařilo spočítat")
+        return None
+
+
+def backups(home: Path, db) -> dict:
+    items = backup.list_backups(home)
+    regular = [b for b in items if b["kind"] == "hlidac"]
+    try:
+        downloaded = int(db.get_setting("backup_downloaded") or 0) or None
+    except (TypeError, ValueError):
+        downloaded = None
+    return {"last": regular[0]["ts"] if regular else None, "count": len(items), "downloaded": downloaded}
+
+
+def collect(svc, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    cfg = svc.cfg
+    info = {
+        "temp_c": temperature(),
+        "power": throttled(),
+        "disk": disk(cfg.home, cfg.db_path),
+        "memory": memory(),
+        "load": load(),
+        "recorder": {"processed": svc.recorder.processed, "dropped": svc.recorder.dropped,
+                     "failed": svc.recorder.failed},
+        "dns_running": bool(svc.dns.running),
+        "backups": backups(cfg.home, svc.db),
+    }
+
+    def _lat():
+        with svc.db.session() as conn:
+            return dns_latency(conn, int(now) - 86400)
+    info["dns_latency"] = _cached("dns_latency", _lat, now)
+    info["issues"] = issues(info, now)
+    return info
+
+
+def issues(info: dict, now: float) -> list[str]:
+    out = []
+    p = info.get("power") or {}
+    if p.get("undervoltage_now"):
+        out.append("Podpětí právě teď: slabý zdroj nebo kabel. Použij oficiální zdroj 5 V / 2,5 A.")
+    elif p.get("undervoltage_past"):
+        out.append("Od startu se objevilo podpětí: zdroj nebo kabel nestačí. Hrozí poškození SD karty.")
+    t = info.get("temp_c")
+    if t is not None and t >= TEMP_WARN:
+        out.append(f"Teplota {t} °C: Raspberry Pi zpomaluje. Zkontroluj větrání krabičky.")
+    d = info.get("disk")
+    if d and (d["free"] < DISK_WARN_BYTES or (d["free_pct"] is not None and d["free_pct"] < DISK_WARN_PCT)):
+        out.append("Na kartě dochází místo.")
+    lat = info.get("dns_latency") or {}
+    if lat.get("p95") is not None and lat["p95"] > DNS_SLOW_P95_MS:
+        out.append(f"DNS odpovídá pomalu (95 % dotazů do {lat['p95']} ms).")
+    r = info.get("recorder") or {}
+    if r.get("dropped") or r.get("failed"):
+        out.append("Některé DNS dotazy se nezapsaly do databáze (internet fungoval, chybí jen v historii).")
+    b = info.get("backups") or {}
+    if not b.get("downloaded") or now - b["downloaded"] > BACKUP_WARN_DAYS * 86400:
+        out.append("Záloha nebyla stažena mimo tento počítač déle než 7 dní (Nastavení → Zálohy).")
+    return out

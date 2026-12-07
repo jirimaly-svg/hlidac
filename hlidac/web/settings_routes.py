@@ -154,6 +154,7 @@ def register(app: FastAPI, ctx) -> None:
         path = backup.backup_path(svc.cfg.home, name)
         if not path:
             raise HTTPException(404, "Záloha nenalezena")
+        db.set_setting("backup_downloaded", str(int(time.time())))   # stránka /stav hlídá stáří kopie mimo kartu
         return FileResponse(path, media_type="application/gzip", filename=name)
 
     @app.post("/settings/backup/restore")

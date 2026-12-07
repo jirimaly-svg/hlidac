@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Stav systému{% endblock %}
+{% block content %}
+<h1>Stav systému</h1>
+<div class="sub">Počítač, na kterém Hlídač běží: napájení, teplota, místo na kartě, rychlost DNS a zálohy.
+  Hlídač je DNS celé domácnosti – když tady něco nehraje, může to zpomalit internet.</div>
+
+{% if info.issues %}
+<section class="panel" style="margin-top:12px">
+  <h2>K vyřešení</h2>
+  {% for i in info.issues %}<div class="kv"><span class="bad">{{ i }}</span></div>{% endfor %}
+</section>
+{% else %}
+<div class="info-banner" style="margin-top:12px">Vše v pořádku.</div>
+{% endif %}
+
+{% set p = info.power %}{% set d = info.disk %}{% set m = info.memory %}{% set lat = info.dns_latency %}{% set r = info.recorder %}{% set b = info.backups %}
+<section class="panel" style="margin-top:12px">
+  <h2>Počítač</h2>
+  <div class="grid g4">
+    <div class="check"><div class="l">Napájení</div>
+      <div class="v {{ 'bad' if p and (p.undervoltage_now or p.undervoltage_past) else ('ok' if p else '') }}">
+        {% if not p %}—{% elif p.undervoltage_now %}podpětí teď{% elif p.undervoltage_past %}bylo podpětí{% else %}v pořádku{% endif %}</div>
+      {% if p and (p.throttled_now or p.throttled_past) %}<div class="small muted">procesor byl zpomalen</div>{% endif %}</div>
+    <div class="check"><div class="l">Teplota</div>
+      <div class="v {{ 'bad' if info.temp_c is not none and info.temp_c >= 80 else '' }}">{{ (info.temp_c|num(1) ~ ' °C') if info.temp_c is not none else '—' }}</div></div>
+    <div class="check"><div class="l">Volné místo</div>
+      <div class="v">{{ d.free|bytes if d else '—' }}</div>
+      {% if d %}<div class="small muted">{{ d.free_pct|num(0) }} % z {{ d.total|bytes }}, databáze {{ d.db|bytes }}</div>{% endif %}</div>
+    <div class="check"><div class="l">Paměť</div>
+      <div class="v">{{ (m.used_pct|num(0) ~ ' %') if m else '—' }}</div>
+      {% if m %}<div class="small muted">volno {{ m.available|bytes }} z {{ m.total|bytes }}{% if info.load is not none %}, zátěž {{ info.load|num(2) }}{% endif %}</div>{% endif %}</div>
+  </div>
+  {% if m %}<div class="small muted" style="margin-top:8px">Běží od {{ m.boot|ts }} ({{ m.boot|ago }}).</div>{% endif %}
+</section>
+
+<section class="panel" style="margin-top:12px">
+  <h2>DNS za posledních 24 hodin</h2>
+  <div class="grid g4">
+    <div class="check"><div class="l">DNS</div><div class="v {{ 'ok' if info.dns_running else 'bad' }}">{{ 'běží' if info.dns_running else 'neběží' }}</div></div>
+    <div class="check"><div class="l">Odezva (medián)</div><div class="v">{{ (lat.p50 ~ ' ms') if lat and lat.p50 is not none else '—' }}</div></div>
+    <div class="check"><div class="l">95 % dotazů do</div><div class="v {{ 'bad' if lat and lat.p95 is not none and lat.p95 > 300 else '' }}">{{ (lat.p95 ~ ' ms') if lat and lat.p95 is not none else '—' }}</div></div>
+    <div class="check"><div class="l">Dotazů</div><div class="v">{{ lat.count if lat else '—' }}</div>
+      {% if r.dropped or r.failed %}<div class="small muted">nezapsáno {{ r.dropped + r.failed }}</div>{% endif %}</div>
+  </div>
+  <div class="small muted" style="margin-top:8px">Odezva = jak dlouho trvá odpověď na dotaz (včetně dotazu na internet). Přepočítává se nejvýš jednou za 5 minut.</div>
+</section>
+
+<section class="panel" style="margin-top:12px">
+  <h2>Zálohy</h2>
+  <div class="kv"><span>Poslední automatická záloha</span><strong>{{ (b.last|ts ~ ' (' ~ (b.last|ago) ~ ')') if b.last else '—' }}</strong></div>
+  <div class="kv"><span>Naposledy stažena mimo tento počítač</span><strong class="{{ '' if b.downloaded else 'bad' }}">{{ (b.downloaded|ts ~ ' (' ~ (b.downloaded|ago) ~ ')') if b.downloaded else 'nikdy' }}</strong></div>
+  <div class="small muted" style="margin-top:8px">Zálohy leží na stejné kartě jako databáze. Jednou týdně si nejnovější stáhněte: <a href="/settings#backup">Nastavení → Zálohy</a>.</div>
+</section>
+{% endblock %}

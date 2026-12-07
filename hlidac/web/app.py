@@ -5,6 +5,7 @@ import logging
 import re
 
 import hashlib
+import mimetypes
 import hmac
 import json
 import os
@@ -291,6 +292,7 @@ def create_app(svc) -> FastAPI:
                                  PRIVACY=PRIVACY_CATEGORIES, version=__version__)
     trial = bool(getattr(getattr(svc, "cfg", None), "trial", False))
     templates.env.globals["trial"] = trial
+    mimetypes.add_type("application/manifest+json", ".webmanifest")   # ikona na plochu telefonu (5g)
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
     sessions = Sessions(db)
