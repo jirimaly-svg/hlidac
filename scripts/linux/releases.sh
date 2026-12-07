@@ -195,3 +195,29 @@ cleanup_releases() {
         rm -rf "$d"
     done < <(ls -1dt "$releases"/*/ 2>/dev/null | sed 's:/*$::')
 }
+
+# hw_watchdog_dropin <drop-in> [model] [zařízení] [system.conf]
+# Hardwarový hlídací pes jen na Raspberry Pi (posudek P1, 7. 12. 2026): systemd krmí /dev/watchdog
+# a zamrzlé jádro restartuje do 15 s (maximum ovladače bcm2835_wdt). Na PC ne - watchdogy desek
+# (sp5100_tco, iTCO_wdt) bývají chybové a restartovaly by počítač. Nic nepřepisuje, když už
+# RuntimeWatchdogSec nastavuje něco jiného. Projeví se až po restartu (bez daemon-reexec).
+# Vypíše: ne | jinde | stejne | zapsano
+hw_watchdog_dropin() {
+    local dropin=$1 model=${2:-/proc/device-tree/model} dev=${3:-/dev/watchdog} sysconf=${4:-/etc/systemd/system.conf}
+    local dir f new
+    dir=$(dirname "$dropin")
+    if [ ! -e "$dev" ] || ! tr -d '\0' < "$model" 2>/dev/null | grep -q "Raspberry Pi"; then
+        echo ne; return 0
+    fi
+    if grep -qsE '^[[:space:]]*RuntimeWatchdogSec=' "$sysconf"; then echo jinde; return 0; fi
+    for f in "$dir"/*.conf; do
+        [ -f "$f" ] && [ "$f" != "$dropin" ] || continue
+        if grep -qsE '^[[:space:]]*RuntimeWatchdogSec=' "$f"; then echo jinde; return 0; fi
+    done
+    new="# Hlídač: hardwarový hlídací pes Raspberry Pi - zamrzlý systém se do 15 s restartuje.
+# Vytvořeno instalací Hlídače, odebere ho uninstall.sh. Platí od příštího restartu.
+[Manager]
+RuntimeWatchdogSec=15"
+    if [ -f "$dropin" ] && [ "$(cat "$dropin")" = "$new" ]; then echo stejne; return 0; fi
+    mkdir -p "$dir" && printf '%s\n' "$new" > "$dropin" && echo zapsano
+}
