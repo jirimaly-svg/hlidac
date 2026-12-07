@@ -1,4 +1,4 @@
-"""Vysílač LTE na mapě a srážky na trase k němu (weather.tower, fetch_path, podmínka dest_trasa)."""
+"""Vysílač LTE na mapě a srážky na trase k němu (weather_path.tower, fetch_path, podmínka dest_trasa)."""
 import io
 import json
 import urllib.error
@@ -7,7 +7,7 @@ import urllib.parse
 import pytest
 from fastapi.testclient import TestClient
 
-from hlidac import weather
+from hlidac import weather, weather_path
 from hlidac.web import app as webapp
 from test_pocasi import DAY, H, T0, Resp, _lte, _set_place, _wx, forecast_json, svc  # noqa: F401
 
@@ -35,29 +35,29 @@ def net(monkeypatch):
 
 
 def test_parse_coords():
-    assert weather.parse_coords("49.3712, 15.3998") == (49.3712, 15.3998)
-    assert weather.parse_coords("49,3712 15,3998") == (49.3712, 15.3998)
-    assert weather.parse_coords("49.3712N, 15.3998E") == (49.3712, 15.3998)
-    assert weather.parse_coords("49.37° 15.40°") == (49.37, 15.40)
+    assert weather_path.parse_coords("49.3712, 15.3998") == (49.3712, 15.3998)
+    assert weather_path.parse_coords("49,3712 15,3998") == (49.3712, 15.3998)
+    assert weather_path.parse_coords("49.3712N, 15.3998E") == (49.3712, 15.3998)
+    assert weather_path.parse_coords("49.37° 15.40°") == (49.37, 15.40)
     for bad in ("", "49.37", "1 2 3", "95, 15"):
         with pytest.raises(ValueError):
-            weather.parse_coords(bad)
+            weather_path.parse_coords(bad)
 
 
 def test_set_tower_checks_and_geometry(svc):
     with pytest.raises(ValueError, match="obec"):
-        weather.set_tower(svc.db, 49.4, 15.4)
+        weather_path.set_tower(svc.db, 49.4, 15.4)
     _set_place(svc, 49.37, 15.37)
     with pytest.raises(ValueError, match="moc"):
-        weather.set_tower(svc.db, 50.37, 15.37)              # 111 km
-    tw = weather.set_tower(svc.db, 49.40123, 15.32956, "  Kopec  ")
+        weather_path.set_tower(svc.db, 50.37, 15.37)              # 111 km
+    tw = weather_path.set_tower(svc.db, 49.40123, 15.32956, "  Kopec  ")
     assert (tw["lat"], tw["lon"], tw["name"]) == (49.401, 15.33, "Kopec")
     assert tw["km"] == pytest.approx(4.5, abs=0.2) and tw["dir"] == "SZ"
-    assert weather.compass(0) == "S" and weather.compass(90) == "V" and weather.compass(350) == "S"
-    pts = weather.path_points(weather.location(svc.db), tw)
+    assert weather_path.compass(0) == "S" and weather_path.compass(90) == "V" and weather_path.compass(350) == "S"
+    pts = weather_path.path_points(weather.location(svc.db), tw)
     assert len(pts) == len(set(pts)) and pts[-1] == (49.40, 15.33) and (49.37, 15.37) not in pts
-    weather.clear_tower(svc.db)
-    assert weather.tower(svc.db) is None
+    weather_path.clear_tower(svc.db)
+    assert weather_path.tower(svc.db) is None
 
 
 def test_fetch_path_backfill_and_errors(svc, net):
@@ -65,12 +65,12 @@ def test_fetch_path_backfill_and_errors(svc, net):
     svc.db.set_setting("weather_enabled", "1")
     weather.fetch(svc.db, T0)
     assert len(net["urls"]) == 1                             # bez vysílače žádný požadavek na trasu
-    weather.set_tower(svc.db, 49.46, 15.28)
+    weather_path.set_tower(svc.db, 49.46, 15.28)
     net["path_rain"] = 1.0
     weather.fetch(svc.db, T0 + H)
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(net["urls"][-1]).query)
     assert q["latitude"] == ["49.40,49.43,49.46"] and q["past_days"] == ["92"]
-    st = weather.path_status(svc.db)
+    st = weather_path.path_status(svc.db)
     assert st["hours"] == 2 * 24 + 2 and st["error"] == ""   # hodiny do T0 + H
     with svc.db.session() as conn:
         r = conn.execute("SELECT * FROM weather_path WHERE ts=?", (T0,)).fetchone()
@@ -78,12 +78,12 @@ def test_fetch_path_backfill_and_errors(svc, net):
     # chyba na trase: hlavní počasí se stáhne, chyba trasy zvlášť
     net["fail_path"] = urllib.error.URLError("x")
     assert weather.fetch(svc.db, T0 + 2 * H) > 0
-    assert weather.status(svc.db)["error"] == "" and "internetu" in weather.path_status(svc.db)["error"]
+    assert weather.status(svc.db)["error"] == "" and "internetu" in weather_path.path_status(svc.db)["error"]
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(net["urls"][-1]).query)
     assert q["past_days"] == ["2"]                           # zpětná data trasy už má
     # nový vysílač = stará data trasy pryč a znovu zpětně
-    weather.set_tower(svc.db, 49.30, 15.45)
-    assert weather.path_status(svc.db)["hours"] == 0
+    weather_path.set_tower(svc.db, 49.30, 15.45)
+    assert weather_path.path_status(svc.db)["hours"] == 0
     assert svc.db.get_setting("weather_path_backfilled") == "0"
 
 
@@ -121,7 +121,7 @@ def test_web_tower(svc, net):
     assert "Vysílač uložen: 4,4 km směrem SZ" in r.text
     assert '"name": "Kopec"' in r.text and "49.400, 15.330" in r.text and '"dir": "SZ"' in r.text
     r = c.post("/pocasi/vysilac", data={"coords": "nesmysl"})
-    assert "Zadej dvě čísla" in r.text and weather.tower(svc.db)["name"] == "Kopec"
+    assert "Zadej dvě čísla" in r.text and weather_path.tower(svc.db)["name"] == "Kopec"
     r = c.post("/pocasi/vysilac", data={"action": "clear"})
-    assert "smazána" in r.text and weather.tower(svc.db) is None
+    assert "smazána" in r.text and weather_path.tower(svc.db) is None
     assert net["urls"] == []                                  # vypnuté počasí: nic se nestahuje

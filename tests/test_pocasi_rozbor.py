@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from hlidac import weather
+from hlidac import weather, weather_deep
 from hlidac.web import app as webapp
 from test_pocasi import DAY, H, T0, _lte, _set_place, net, svc  # noqa: F401
 
@@ -29,7 +29,7 @@ def test_lag_after_rain(svc):
                 wet = rainy and h in (7, 8)
                 for k in range(6):
                     _lte(conn, day + h * H + k * 600 + 60, snr=8.0 if wet else 15.0)
-        r = weather.deep(conn, days=30, now=T0)
+        r = weather_deep.deep(conn, days=30, now=T0)
     lag = {x["label"]: x for x in r["lag"]["rows"]}
     assert r["lag"]["baseline"]["n"] > 100 and r["lag"]["baseline"]["snr"] == 15.0
     assert lag["1 h po dešti"]["n"] == 36 and lag["1 h po dešti"]["snr_diff"] == -7.0
@@ -48,7 +48,7 @@ def test_icing(svc):
                 _w(conn, end, temp=-1.0 if ice else (-5.0 if h < 6 else 5.0), hum=95.0 if ice else 70.0)
                 for k in range(4):
                     _lte(conn, day + h * H + k * 600, "POMALÉ" if ice and k else "OK")
-        r = weather.deep(conn, days=30, now=T0)
+        r = weather_deep.deep(conn, days=30, now=T0)
     ice, frost = r["icing"]["rows"]
     assert ice["key"] == "namraza" and ice["n"] == 72 and ice["verdict"] == "zhorsuje"
     assert frost["n"] == 72 and frost["bad_pct"] == 0.0 and frost["verdict"] == "bez_vlivu"
@@ -65,7 +65,7 @@ def test_season_leaf_effect(svc):
                     _w(conn, end, precip=1.0 if rain else 0.0)
                     for k in range(4):
                         _lte(conn, end - H + k * 600 + 60, snr=15.0 - (drop if rain else 0.0))
-        r = weather.deep(conn, days=400, now=_ts(2026, 8, 15))
+        r = weather_deep.deep(conn, days=400, now=_ts(2026, 8, 15))
     s = r["season"]
     assert [m["name"] for m in s["months"]] == ["leden", "červenec"]
     assert [m["rain_snr_diff"] for m in s["months"]] == [-2.0, -6.0]
@@ -89,7 +89,7 @@ def test_cell_switches_in_wind(svc):
                                      (day + h * H + 600 + k * 900, day + h * H + 600 + k * 900 + 300, key))
         conn.execute("INSERT INTO lte_cells(first_ts, last_ts, key, info) VALUES(?,?, 'A', '{}')",
                      (T0 - 6 * DAY, T0 - 6 * DAY + 60))
-        r = weather.deep(conn, days=30, now=T0)
+        r = weather_deep.deep(conn, days=30, now=T0)
     sw = {x["key"]: x for x in r["switches"]["rows"]}
     assert r["switches"]["supported"] and r["switches"]["events"] == 50
     assert sw["vitr"]["hours"] == 25 and sw["vitr"]["per100"] == 200.0 and sw["vitr"]["verdict"] == "casteji"
@@ -98,7 +98,7 @@ def test_cell_switches_in_wind(svc):
 
 def test_no_data_and_no_cells(svc):
     with svc.db.session() as conn:
-        r = weather.deep(conn, now=T0)
+        r = weather_deep.deep(conn, now=T0)
     assert r["switches"]["supported"] is False
     assert all(x["verdict"] == "malo_dat" for x in r["lag"]["rows"] + r["icing"]["rows"] + r["season"]["seasons"])
     assert r["season"]["leaf_extra_db"] is None and r["season"]["months"] == []
@@ -110,12 +110,12 @@ def test_cache_and_web(svc, net):
     assert "Hlubší rozbor" not in c.get("/pocasi").text          # bez zapnutého počasí ne
     _set_place(svc)
     svc.db.set_setting("weather_enabled", "1")
-    a = weather.deep_cached(svc.db, now=T0)
+    a = weather_deep.deep_cached(svc.db, now=T0)
     with svc.db.session() as conn:
         _w(conn, T0 - H)
         _lte(conn, T0 - H - 60)
-    assert weather.deep_cached(svc.db, now=T0 + 60)["matched"] == a["matched"] == 0   # z cache
-    assert weather.deep_cached(svc.db, now=T0 + 60, force=True)["matched"] == 1
+    assert weather_deep.deep_cached(svc.db, now=T0 + 60)["matched"] == a["matched"] == 0   # z cache
+    assert weather_deep.deep_cached(svc.db, now=T0 + 60, force=True)["matched"] == 1
     page = c.get("/pocasi").text
     assert "Hlubší rozbor" in page and "Zpoždění po dešti" in page and "Přepínání buněk" in page
     assert "1 h po dešti" in page and "zatím málo dat" in page
@@ -145,20 +145,20 @@ def test_rozbor_jen_jednou_denne_v_noci(svc, net):
     _set_place(svc)
     svc.db.set_setting("weather_enabled", "1")
     t = _local(14)
-    assert weather.deep_due(svc.db, t)                                  # chybí -> hned
-    weather.deep_cached(svc.db, now=t, force=True)
-    assert not weather.deep_due(svc.db, t + 3600)                       # odpoledne znovu ne
-    assert not weather.deep_due(svc.db, t + 10 * 3600)                  # 0:00 - ještě není noc
-    assert weather.deep_due(svc.db, t + 13 * 3600)                      # 3:00 další den
-    assert not weather.deep_due(svc.db, t + 13 * 3600 - 3 * 3600)       # 0:00 ne
-    weather.deep_cached(svc.db, now=t + 13 * 3600, force=True)
-    assert not weather.deep_due(svc.db, t + 14 * 3600)                  # tutéž noc jen jednou
-    assert weather.deep_due(svc.db, t + 13 * 3600 + weather.DEEP_MAX_AGE)   # PC v noci neběželo
+    assert weather_deep.deep_due(svc.db, t)                                  # chybí -> hned
+    weather_deep.deep_cached(svc.db, now=t, force=True)
+    assert not weather_deep.deep_due(svc.db, t + 3600)                       # odpoledne znovu ne
+    assert not weather_deep.deep_due(svc.db, t + 10 * 3600)                  # 0:00 - ještě není noc
+    assert weather_deep.deep_due(svc.db, t + 13 * 3600)                      # 3:00 další den
+    assert not weather_deep.deep_due(svc.db, t + 13 * 3600 - 3 * 3600)       # 0:00 ne
+    weather_deep.deep_cached(svc.db, now=t + 13 * 3600, force=True)
+    assert not weather_deep.deep_due(svc.db, t + 14 * 3600)                  # tutéž noc jen jednou
+    assert weather_deep.deep_due(svc.db, t + 13 * 3600 + weather_deep.DEEP_MAX_AGE)   # PC v noci neběželo
     # hodinová údržba bez nového rozboru, když není čas
     weather.hourly_update(svc.db, t + 15 * 3600)
     assert json.loads(svc.db.get_setting("weather_deep"))["computed"] == t + 13 * 3600
     # stránka bere výsledek z cache celý den (nepočítá v požadavku)
-    assert weather.deep_cached(svc.db, now=t + 13 * 3600 + 20 * 3600)["computed"] == t + 13 * 3600
+    assert weather_deep.deep_cached(svc.db, now=t + 13 * 3600 + 20 * 3600)["computed"] == t + 13 * 3600
 
 
 def test_mereni_v_rozboru_jako_slovnik():
