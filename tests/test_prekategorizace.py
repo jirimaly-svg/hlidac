@@ -87,7 +87,7 @@ def test_manual_category_set_during_recompute_is_kept(svc):
 
 
 def _client(svc):
-    from hlidac.web import app as webapp
+    from hlidac.web import app as webapp, settings_routes
     c = TestClient(webapp.create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     with svc.db.session() as conn:
@@ -101,14 +101,14 @@ def _enabled(svc, sid):
 
 
 def test_toggle_runs_in_background_and_busy_toggle_changes_nothing(svc, monkeypatch):
-    from hlidac.web import app as webapp
+    from hlidac.web import app as webapp, settings_routes
     calls, gate = [], threading.Event()
 
     def slow(db, categorizer):
         calls.append(1)
         gate.wait(5)
         return 0
-    monkeypatch.setattr(webapp, "recategorize_all", slow)
+    monkeypatch.setattr(settings_routes, "recategorize_all", slow)
     webapp, c, sid = _client(svc)
     before = _enabled(svc, sid)
     t0 = time.time()
@@ -131,10 +131,10 @@ def test_toggle_runs_in_background_and_busy_toggle_changes_nothing(svc, monkeypa
 
 def test_lock_released_when_thread_cannot_start(svc, monkeypatch):
     """Vlákno se nespustí (málo paměti): zámek se nesmí zaseknout až do restartu Hlídače."""
-    from hlidac.web import app as webapp
+    from hlidac.web import app as webapp, settings_routes
     calls = []
-    monkeypatch.setattr(webapp, "update_source", lambda db, sid: (calls.append(sid), (0, None))[1])
-    monkeypatch.setattr(webapp, "recategorize_all", lambda db, cat: 0)
+    monkeypatch.setattr(settings_routes, "update_source", lambda db, sid: (calls.append(sid), (0, None))[1])
+    monkeypatch.setattr(settings_routes, "recategorize_all", lambda db, cat: 0)
     c = TestClient(webapp.create_app(svc), raise_server_exceptions=False)
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     real_start, failed = threading.Thread.start, []
