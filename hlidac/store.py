@@ -21,6 +21,8 @@ from .db import Database, now
 log = logging.getLogger(__name__)
 
 SELF_IPS = {"127.0.0.1", "::1"}
+SELF_NAME = "Tento počítač (Hlídač)"
+PREVIOUS_SELF_NAME = "Předchozí počítač s Hlídačem"
 MAX_DOMAIN_ALERTS_PER_HOUR = 20
 
 
@@ -60,7 +62,7 @@ def upsert_device(conn, ip: str, mac: str | None, ts: int, is_self: bool = False
             "INSERT INTO devices(key, mac, vendor, ip, is_self, random_mac, first_seen, last_seen, name, "
             "known, unknown_alerted) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (key, mac, vendor, ip, int(is_self), int(bool(mac and netutil.is_random_mac(mac))),
-             ts, ts, "Tento počítač (Hlídač)" if is_self else None, known, ts if known else None),
+             ts, ts, SELF_NAME if is_self else None, known, ts if known else None),
         )
         dev_id = cur.lastrowid
     conn.execute(
@@ -73,15 +75,49 @@ def upsert_device(conn, ip: str, mac: str | None, ts: int, is_self: bool = False
     return dev_id
 
 
-def fix_self_device(conn, mac: str, ip: str) -> None:
-    """Starší verze mohla u 'Tento počítač' uložit MAC jiné síťové karty - opravíme ji."""
-    row = conn.execute("SELECT id, key FROM devices WHERE is_self=1 ORDER BY id LIMIT 1").fetchone()
+def _self_host() -> str:
+    import platform
+    import socket
+    return f"{socket.gethostname()}|{platform.system()}"
+
+
+def fix_self_device(conn, mac: str, ip: str, host: str | None = None) -> None:
+    """Srovná záznam 'Tento počítač' s počítačem, na kterém Hlídač právě běží.
+
+    - Starší verze mohla uložit MAC jiné síťové karty téhož počítače: záznam se přepíše na správnou MAC.
+    - Přenos zálohy na jiný počítač (notebook → Linux Mint): v DB je jako 'Tento počítač' starý počítač.
+      Ten se stane běžným známým zařízením („Předchozí počítač s Hlídačem“, historie zůstane jeho)
+      a 'Tento počítač' je nový. Jiný počítač pozná podle toho, že jeho MAC už v DB je jako jiné
+      zařízení, nebo že se změnilo jméno počítače či systém (``settings.self_host``).
+    """
+    host = host or _self_host()
+    prev = conn.execute("SELECT value FROM settings WHERE key='self_host'").fetchone()
+    prev_host = prev[0] if prev else None
+    conn.execute("INSERT INTO settings(key, value) VALUES('self_host', ?) "
+                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (host,))
+    if not mac:
+        return
+    row = conn.execute("SELECT id, key, name FROM devices WHERE is_self=1 ORDER BY id LIMIT 1").fetchone()
     if not row or row["key"] == mac:
         return
-    if conn.execute("SELECT 1 FROM devices WHERE key=?", (mac,)).fetchone():
-        return  # záznam se správnou MAC už existuje, nic nepřepisujeme
-    conn.execute("UPDATE devices SET key=?, mac=?, vendor=?, ip=?, random_mac=? WHERE id=?",
-                 (mac, mac, netutil.vendor_for_mac(mac), ip, int(netutil.is_random_mac(mac)), row["id"]))
+    other = conn.execute("SELECT id, name FROM devices WHERE key=?", (mac,)).fetchone()
+    if prev_host == host or (prev_host is None and other is None):
+        # stejný počítač, jen dřív uložená MAC jiné síťové karty
+        if other is not None:
+            return  # záznam se správnou MAC už existuje, nic nepřepisujeme
+        conn.execute("UPDATE devices SET key=?, mac=?, vendor=?, ip=?, random_mac=? WHERE id=?",
+                     (mac, mac, netutil.vendor_for_mac(mac), ip, int(netutil.is_random_mac(mac)), row["id"]))
+        return
+    # Hlídač teď běží na jiném počítači
+    old_name = PREVIOUS_SELF_NAME if row["name"] in (None, SELF_NAME) else row["name"]
+    conn.execute("UPDATE devices SET is_self=0, known=1, name=? WHERE is_self=1", (old_name,))
+    if other is None:
+        upsert_device(conn, ip, mac, now(), is_self=True)
+    else:
+        conn.execute("UPDATE devices SET is_self=1, known=1, name=COALESCE(name, ?) WHERE id=?",
+                     (SELF_NAME, other["id"]))
+    log.info("Hlídač běží na jiném počítači než dřív: %s je nově 'Tento počítač', původní je %r",
+             mac, old_name)
 
 
 def _merge_ip_placeholder(conn, ip: str, real_id: int) -> None:

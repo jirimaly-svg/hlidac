@@ -149,6 +149,10 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 
 ### Přenos z notebooku (Windows)
 
+Celý postup přechodu krok za krokem (příprava PC, instalace, přenos, přepnutí routeru, návrat zpět):
+[docs/PRECHOD_NA_MINT.md](docs/PRECHOD_NA_MINT.md). Po obnově zálohy na jiném počítači se záznam
+„Tento počítač (Hlídač)“ sám přesune na nové PC a notebook zůstane jako „Předchozí počítač s Hlídačem“.
+
 0. **Nejjednodušší – celá databáze:** na notebooku v **Nastavení → Zálohy databáze** klikni na *Zálohovat teď*
    a zálohu *Stáhni*. Na Linuxu ji tamtéž nahraj tlačítkem *Obnovit ze zálohy*. Přenese se všechno
    (zařízení, historie, měření, nastavení, heslo k routeru i Telegram) a Hlídač se sám restartuje.
