@@ -14,6 +14,8 @@ DATA_DIR=/var/lib/hlidac
 SVC_USER=hlidac
 UNIT_FILE=/etc/systemd/system/hlidac.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
+NM_DROPIN=/etc/NetworkManager/conf.d/hlidac-dns.conf
+WATCHDOG_DROPIN=/etc/systemd/system.conf.d/hlidac-watchdog.conf
 IMPORT_CMD=/usr/local/bin/hlidac-import
 ROLLBACK_CMD=/usr/local/bin/hlidac-vratit
 DESKTOP_FILE=/usr/share/applications/hlidac.desktop
@@ -58,6 +60,19 @@ if [ -f "$RESOLVED_DROPIN" ]; then
         systemctl restart systemd-resolved
     fi
     echo "  Záložní DNS pro systemd-resolved odebráno (původní nastavení)."
+fi
+
+if [ -f "$NM_DROPIN" ]; then
+    rm -f "$NM_DROPIN"
+    if [ -d /run/systemd/system ] && systemctl is-active --quiet NetworkManager; then
+        systemctl reload NetworkManager || true
+    fi
+    echo "  DNS routeru pro NetworkManager odebráno (původní nastavení)."
+fi
+if [ -f "$WATCHDOG_DROPIN" ]; then
+    rm -f "$WATCHDOG_DROPIN"
+    rmdir --ignore-fail-on-non-empty "$(dirname "$WATCHDOG_DROPIN")" 2>/dev/null || true
+    echo "  Hardwarový hlídací pes odebrán (projeví se po restartu)."
 fi
 
 if command -v ufw >/dev/null; then

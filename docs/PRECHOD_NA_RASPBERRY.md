@@ -165,6 +165,19 @@ nahradí SSH tunel:
       Další verze už půjdou tlačítkem *Aktualizovat teď*, bez ZIPu.
 - [ ] **Nastavení → Upozornění do mobilu:** *Poslat zkušební upozornění*. Zpráva musí přijít.
 
+- [ ] **Zkouška restartu** (ověří, že Hlídač naběhne i po výpadku proudu – před přepnutím routeru nejdůležitější):
+  ```
+  sudo reboot
+  ```
+  Po minutě se znovu připojte přes `ssh` a zkontrolujte:
+  ```
+  systemctl status hlidac
+  systemctl show -p RuntimeWatchdogUSec
+  cat /etc/resolv.conf
+  ```
+  Služba má být `active (running)`, hlídací pes `RuntimeWatchdogUSec=15s` a v `resolv.conf` adresa routeru
+  (Raspberry Pi se samo ptá routeru, aby mělo internet i když Hlídač stojí).
+
 ### 8. Zkouška na telefonu
 
 - [ ] Na telefonu nastavte DNS ručně na IP Raspberry Pi
@@ -183,8 +196,10 @@ nahradí SSH tunel:
 
 ### 10. Hlídání zvenku a přístup z mobilu mimo domov
 
-- [ ] **healthchecks.io** (Nastavení → Upozornění do mobilu → Hlídání Hlídače zvenku): napíše vám, když
-      Raspberry Pi nebo celý dům přestane hlásit. Volbu **Hlídač neběžel** nechte zapnutou.
+- [ ] **healthchecks.io – povinné** (Nastavení → Upozornění do mobilu → Hlídání Hlídače zvenku): napíše vám
+      e-mailem nebo do mobilu, když Raspberry Pi přestane hlásit. Na healthchecks.io nastavte **Period 5 minut,
+      Grace 10–15 minut**. Volbu **Hlídač neběžel** nechte zapnutou. Upozornění přijde i při výpadku LTE
+      celého domu – to je v pořádku.
 - [ ] Volitelně **Tailscale** pro přístup z mobilu mimo domov: postup v
       [README](../README.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné). Příkazy se zadávají přes SSH.
 
@@ -281,10 +296,26 @@ Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když
 
 ---
 
+## G. Když Raspberry Pi selže
+
+Hlídač je jediný DNS server domácnosti. Co se postará samo a co připravit předem:
+
+- **Samo:** zaseknutý Hlídač restartuje systemd (do 2–7 minut), zamrzlé Raspberry Pi restartuje hardwarový
+  hlídací pes (do 15 s, pak asi 2 minuty start). Při nedostatku paměti ustoupí aktualizace, ne DNS.
+- [ ] **Vytištěný nouzový postup u routeru:** adresa `http://tplinkmodem.net` → Advanced → Network → LAN Settings
+      → Primary DNS `0.0.0.0` → Save, zařízení znovu připojit. **Heslo k routeru na papír nepište.**
+- [ ] **Záložní SD karta v šuplíku:** podle kroků 1–5 nahrajte druhou kartu se systémem a nainstalovaným Hlídačem
+      (dočasné heslo z kroku 5). Když karta odejde: vyměnit kartu, zapnout a v kroku 6 obnovit poslední staženou
+      zálohu. Stejné Raspberry Pi má stejnou MAC adresu i rezervovanou IP, v routeru se nic nemění.
+
+---
+
 ## Když se to nepovede
 
 - **Nejde internet:** v routeru Primary DNS `0.0.0.0` a zařízení znovu připojit
   ([Nouzový postup](../README.md#nouzový-postup)).
 - **Zpět na notebook:** na notebooku spusťte Hlídač (data až do zálohy tam jsou), zapněte měření připojení
   a v routeru nastavte Primary DNS na IP notebooku. Na Raspberry Pi: `sudo systemctl stop hlidac`.
+- **Raspberry Pi se samo restartuje:** `vcgencmd get_throttled` – jiná hodnota než `throttled=0x0` znamená slabý
+  zdroj (podpětí). Použijte oficiální 5 V / 2,5 A.
 - **Něco nefunguje a nevíte proč:** pošlete výpis z Raspberry Pi: `journalctl -u hlidac -n 200`.

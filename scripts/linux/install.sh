@@ -30,6 +30,8 @@ DATA_DIR=/var/lib/hlidac
 SVC_USER=hlidac
 UNIT_FILE=/etc/systemd/system/hlidac.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
+NM_DROPIN=/etc/NetworkManager/conf.d/hlidac-dns.conf
+WATCHDOG_DROPIN=/etc/systemd/system.conf.d/hlidac-watchdog.conf
 IMPORT_CMD=/usr/local/bin/hlidac-import
 ROLLBACK_CMD=/usr/local/bin/hlidac-vratit
 DESKTOP_FILE=/usr/share/applications/hlidac.desktop
@@ -356,6 +358,8 @@ Environment=HLIDAC_WATCHDOG=120
 NotifyAccess=main
 # výpis paměti při pádu by obsahoval heslo k routeru a tokeny
 LimitCORE=0
+# při nedostatku paměti (pip během aktualizace na RPi s 1 GB) má zemřít aktualizace, ne DNS domácnosti
+OOMScoreAdjust=-500
 # rezerva deskriptorů pro souběžné DNS dotazy (výchozích 1024 jde vyčerpat z LAN)
 LimitNOFILE=8192
 TimeoutStopSec=20
@@ -408,6 +412,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/bin/bash $APP_DIR/update.sh
+# ustoupí běžícímu Hlídači: při nedostatku paměti zemře aktualizace (stará verze běží dál)
+OOMScoreAdjust=500
+Nice=10
 TimeoutStartSec=1800
 UNIT
 cat > "$UPDATE_PATH" <<UNIT
@@ -442,8 +449,37 @@ DNS=$UPSTREAM"
         systemctl restart systemd-resolved
     fi
     ok "systemd-resolved zůstává (127.0.0.53), záložní DNS = $UPSTREAM"
+elif [ "$HAVE_SYSTEMD" = 1 ] && systemctl is-active --quiet NetworkManager; then
+    # Raspberry Pi OS: router dává přes DHCP jako DNS adresu Hlídače i tomuto počítači. Když se DNS
+    # Hlídače zasekne, nepřeloží si jména ani on sám (Telegram, healthchecks, čas, aktualizace).
+    # Tento počítač se proto ptá přímo routeru; domácnost dál chodí jen přes Hlídač (posudek P1).
+    mkdir -p "$(dirname "$NM_DROPIN")"
+    NEW_DROPIN="# Hlídač: tento počítač se ptá na DNS přímo routeru, aby měl internet i když Hlídač neběží.
+# Vrácení: smaž tento soubor a spusť  sudo systemctl reload NetworkManager
+[global-dns-domain-*]
+servers=$UPSTREAM"
+    if [ ! -f "$NM_DROPIN" ] || [ "$(cat "$NM_DROPIN")" != "$NEW_DROPIN" ]; then
+        printf '%s\n' "$NEW_DROPIN" > "$NM_DROPIN"
+        systemctl reload NetworkManager || warn "NetworkManager se nepodařilo znovu načíst – DNS routeru platí po restartu"
+    fi
+    ok "DNS tohoto počítače = router $UPSTREAM (NetworkManager)"
 else
-    ok "systemd-resolved neběží – nic neměním"
+    ok "systemd-resolved ani NetworkManager neběží – nic neměním"
+fi
+
+# ---------------------------------------------------------------- 9b) hardwarový hlídací pes (jen Raspberry Pi)
+step "Hardwarový hlídací pes"
+if [ "$HAVE_SYSTEMD" != 1 ]; then
+    ok "Bez systemd – přeskočeno"
+elif systemctl is-enabled --quiet watchdog 2>/dev/null; then
+    ok "Hlídacího psa obsluhuje služba watchdog – nic neměním"
+else
+    case "$(hw_watchdog_dropin "$WATCHDOG_DROPIN")" in
+        zapsano) ok "Zapnut hlídací pes Raspberry Pi (15 s) – projeví se po příštím restartu" ;;
+        stejne)  ok "Hlídací pes Raspberry Pi je nastavený" ;;
+        jinde)   ok "Hlídacího psa už nastavuje jiný soubor – nic neměním" ;;
+        *)       ok "Není Raspberry Pi – hlídací pes se nezapíná" ;;
+    esac
 fi
 
 # ---------------------------------------------------------------- 10) firewall
