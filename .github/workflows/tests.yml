@@ -36,3 +36,24 @@ jobs:
             requirements.lock
       - run: pip install -c requirements.lock -e ".[dev]"
       - run: pytest -q
+  raspberry:
+    # Hlídač běží na Raspberry Pi 3B+ (64bitový Raspberry Pi OS): všechny balíky musí mít hotové
+    # sestavení pro aarch64, jinak by se na Raspberry Pi kompilovaly (chybí překladače, 1 GB RAM).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]     # Raspberry Pi OS bookworm / trixie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Balíky pro aarch64 (Python ${{ matrix.python }})
+        run: |
+          set -eu
+          sed 's/ *#.*//' requirements.lock | grep -v '^$' | grep -v '^pyobjc' > /tmp/req.txt
+          pip download -q -r /tmp/req.txt -d /tmp/whl --only-binary=:all: --implementation cp \
+            --python-version ${{ matrix.python }} --platform manylinux2014_aarch64 \
+            --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64
+          ls /tmp/whl | wc -l

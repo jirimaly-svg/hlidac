@@ -86,6 +86,12 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
    - **Riziko – Hlídač na herním PC:** Linux Mint PC je zároveň herní sestava. Když je vypnuté nebo se
      restartuje, domácnost nemá DNS. Rozhodnuto (5. 12. 2026): zatím záložní DNS = router v DHCP MR600
      (část dotazů Hlídač neuvidí), později malý úsporný box jen pro Hlídač (mini PC / Raspberry Pi 5).
+     **Změna (7. 12. 2026): celý Hlídač na vlastním Raspberry Pi 3B+** (64bitový Raspberry Pi OS Lite, bez
+     monitoru, SSH), stále zapnutém; Secondary DNS v routeru prázdné. Herní PC Hlídač neprovozuje, později jen
+     lokální AI (fáze 4) přes API. Postup a nákupní seznam: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
+     Hlídání: CI kontroluje, že všechny balíky z `requirements.lock` mají sestavení pro aarch64 (job `raspberry`).
+     Na 3B+ nepatří: lokální AI, režim brány (fáze 3, conntrack). Slabé místo je SD karta → týdenní stažení
+     zálohy, po dostavbě PC automatické kopírování záloh na PC.
    - **5a – obecný HTTP příjem čidel (hotovo)** (`hlidac/sensors.py`, odvozený od `ecowitt.py`: `_Server`, strop spojení,
      `is_lan`, schvalování neznámého zařízení, token pro každé zařízení jen v DB, strop frekvence a zápisů).
      JSON `{sensor, metrics, battery_v, rssi}`. Tabulky `sensors` a `sensor_readings` jen přidané

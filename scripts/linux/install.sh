@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Instalace / aktualizace Hlídače na Linux Mint 22 / Ubuntu 24.04 (stále zapnuté PC v domácí síti).
+# Instalace / aktualizace Hlídače na Linux Mint 22 / Ubuntu 24.04 / Raspberry Pi OS 64-bit (stále zapnutý
+# počítač v domácí síti; Raspberry Pi bez monitoru: docs/PRECHOD_NA_RASPBERRY.md).
 #
 #   Ze staženého repozitáře:   sudo bash scripts/linux/install.sh
 #   Repozitář je soukromý: stáhni ZIP z GitHubu (Code → Download ZIP), rozbal a spusť skript z něj.

@@ -1,0 +1,247 @@
+# Hlídač na Raspberry Pi 3B+ – co koupit a postup přechodu
+
+Všechno v jednom: nákupní seznam, přechod z notebooku na Raspberry Pi a připojení meteostanice
+Ecowitt a včelí váhy. Rozhodnuto 7. 12. 2026: **celý Hlídač běží na Raspberry Pi 3B+**, které je
+stále zapnuté. Herní PC Hlídač nepotřebuje, později na něm poběží jen lokální AI, která čte data
+z Raspberry Pi.
+
+Raspberry Pi nemá monitor ani klávesnici. Hlídač je webová aplikace, otevírá se v prohlížeči
+z notebooku, PC nebo mobilu na adrese `http://<IP Raspberry Pi>:8080`. Upozornění chodí do Telegramu.
+
+Internet se dá kdykoli vrátit do stavu bez Hlídače: v routeru **Primary DNS `0.0.0.0`**
+([Nouzový postup](../README.md#nouzový-postup)).
+
+---
+
+## A. Co koupit
+
+Ceny jsou orientační (prosinec 2026), u položek bez ceny záleží na obchodě.
+
+### Raspberry Pi (Raspberry Pi 3B+, zdroj a SD kartu už máte)
+
+| Položka | Ks | Cena | Poznámka |
+|---|---|---|---|
+| microSD karta s vysokou odolností, 32–64 GB (Samsung PRO Endurance, Kingston High Endurance, SanDisk High Endurance) | 1 | ~400–700 Kč | **Doporučeno.** Hlídač zapisuje nepřetržitě a běžná karta se časem opotřebí. Pokud máte běžnou kartu, na začátek stačí i ona, zálohy viz krok 12. |
+| Síťový kabel k routeru | 1 | doma bývá | Kabel, ne Wi-Fi. |
+| Krabička pro Raspberry Pi 3B+ | 1 | ~100–200 Kč | Jen pokud ho máte bez krabičky. |
+| SSD disk | — | **nekupovat** | Na 3B+ se nevyplatí. Disk přes USB (např. Kingston A400 240 GB, 600–1 700 Kč, plus adaptér) bere proud z USB portů Raspberry Pi, které dohromady dají jen asi 1,2 A, a to vede k chybám na disku. Karta s vysokou odolností a denní zálohy stačí. |
+
+Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
+
+### Meteostanice Ecowitt (bez displeje)
+
+| Položka | Ks | Cena | Poznámka |
+|---|---|---|---|
+| Brána **Ecowitt GW2000** | 1 | ~1 200–1 500 Kč (49,99 USD u Ecowittu) | Kabelem do routeru. Měří i teplotu, vlhkost a tlak uvnitř. |
+| Venkovní jednotka **Ecowitt WS90** (7 v 1: teplota, vlhkost, vítr, déšť, světlo, UV) | 1 | od ~4 950 Kč | Bez pohyblivých dílů, napájí ji solární článek, záloha 2× AA. Prodává se i se značkou Shelly. Výhodnější bývá sada **Wittboy** (WS90 + GW2000). |
+| Teploměr a vlhkoměr **Ecowitt WN31 (WH31)** | 4 | ~11 € za kus | Čtyři místa, kde chcete měřit teplotu (dílna, sklep, sklad medu, venku pod stříškou…). Do vody, půdy nebo úlu místo něj **WN34** se sondou. Brána jich přijme až 8. |
+| Baterie AA lithium (Energizer Ultimate Lithium L91) | 2 + 4× 1 | ~50 Kč za kus | 2 do WS90 jako záloha, 1 do každého WN31 (vydrží i mráz). |
+
+### Včelí váha – prototyp na 2 úly
+
+| Položka | Ks | Cena | Kde |
+|---|---|---|---|
+| Seeed **XIAO ESP32S3 & Wio-SX1262 Kit** (868 MHz) | 2 | ~13,60 € (~340 Kč) | openelab.io, The Pi Hut. Jeden k úlům (uzel), jeden domů (přijímač). |
+| Tenzometr **YZC-1B 200 kg** | 2 | ~24,76 € (~620 Kč) | LaskaKit (kód LA131068G), AliExpress. Jeden na úl. |
+| Převodník **HX711** (modul) | 3 | ~40–80 Kč | LaskaKit, GME, AliExpress. Jeden na úl, jeden do zásoby. |
+| Energizer Ultimate Lithium AA (L91) | 3 (+3 do zásoby) | ~50 Kč | Napájení uzlu, vydrží zhruba rok. |
+| Držák 3× AA s vodiči | 1 | ~30 Kč | LaskaKit, GME, Hadex |
+| Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | ~150–250 Kč | GME, Hadex |
+| Rezistory 1 MΩ | 2 | ~2 Kč | měření napětí baterie |
+| Kabel 4žilový stíněný, k úlům | pár metrů | ~20 Kč/m | GME, Hadex |
+| Šrouby a distanční podložky k tenzometru (M5/M6 podle kusu) | 2 sady | drobné | železářství |
+| Voděodolná překližka 18 mm, 2 desky ~55 × 45 cm na každý úl (Langstroth) | 2 sady | doma / dřevo | podložka pod úl |
+
+Přijímač doma nepotřebuje vlastní nabíječku: napájí se USB kabelem z Raspberry Pi.
+
+**Shrnutí:** Raspberry Pi 0–700 Kč (jen karta), meteostanice zhruba 7 000–8 000 Kč, včelí váha
+na 2 úly zhruba 2 500 Kč (každý další úl ~800 Kč: tenzometr, HX711, podložka, kabel).
+
+---
+
+## B. Přechod Hlídače z notebooku na Raspberry Pi
+
+Počítejte zhruba se 2 hodinami, většinu času se jen čeká. Všechno se dělá z notebooku. Hlídač na notebooku
+nechte běžet, dokud v kroku 9 nepřepnete router.
+
+### 1. Připravit SD kartu (na notebooku)
+
+- [ ] Stáhněte a nainstalujte **Raspberry Pi Imager** z https://www.raspberrypi.com/software/.
+- [ ] Vložte SD kartu do notebooku (případně přes čtečku) a v Imageru zvolte:
+  - **Zařízení:** Raspberry Pi 3
+  - **Operační systém:** Raspberry Pi OS (other) → **Raspberry Pi OS Lite (64-bit)**.
+    Musí být 64bitový, na 32bitovém se Hlídač nenainstaluje.
+  - **Úložiště:** vaše SD karta
+- [ ] Na dotaz „Použít vlastní nastavení?“ zvolte **Upravit nastavení**:
+  - jméno počítače (hostname): `hlidac`
+  - uživatelské jméno a heslo: vlastní (heslo si zapište, budete ho potřebovat při přihlášení přes SSH)
+  - Wi-Fi **nenastavovat** (Raspberry Pi bude na kabelu)
+  - místní nastavení: časové pásmo **Europe/Prague**, klávesnice `cz`. Na časovém pásmu závisí noční
+    rozbor počasí i čas denního souhrnu.
+  - záložka Služby: **Povolit SSH**, přihlášení heslem
+- [ ] Uložte, potvrďte a nechte kartu zapsat.
+
+### 2. Zapojit Raspberry Pi
+
+- [ ] SD kartu do Raspberry Pi, síťový kabel do routeru, nakonec zdroj. Za 2–3 minuty je připravené.
+- [ ] V routeru (http://tplinkmodem.net → Advanced → Network → LAN Settings → **Address Reservation**)
+      najděte zařízení `hlidac` a zarezervujte mu jeho IP adresu. Adresu si zapište, dál se jí říká
+      **IP Raspberry Pi**.
+
+### 3. Připojit se z notebooku (SSH)
+
+- [ ] Na notebooku otevřete **PowerShell** (Start → napište „PowerShell“) a zadejte:
+  ```
+  ssh uzivatel@hlidac.local
+  ```
+  (`uzivatel` = jméno z kroku 1; když `hlidac.local` nefunguje, napište místo něj IP Raspberry Pi).
+  Na otázku o otisku napište `yes`, pak heslo (při psaní se nic nezobrazuje).
+- [ ] Jste v terminálu Raspberry Pi. Aktualizujte systém a restartujte:
+  ```
+  sudo apt update && sudo apt full-upgrade -y && sudo reboot
+  ```
+  Spojení se ukončí. Po minutě se připojte znovu stejným příkazem `ssh`.
+
+### 4. Nainstalovat Hlídač
+
+- [ ] Na notebooku na GitHubu (přihlášený) **Code → Download ZIP**. Soubor `hlidac-main.zip` se uloží
+      do Stažených souborů.
+- [ ] V **novém** okně PowerShellu na notebooku ho pošlete do Raspberry Pi:
+  ```
+  scp $HOME\Downloads\hlidac-main.zip uzivatel@hlidac.local:
+  ```
+- [ ] V okně se SSH (na Raspberry Pi) ho rozbalte a spusťte instalaci:
+  ```
+  python3 -m zipfile -e hlidac-main.zip .
+  cd hlidac-main
+  sudo bash scripts/linux/install.sh
+  ```
+  Na Raspberry Pi 3B+ trvá instalace 10–15 minut. Na konci vypíše adresu webu.
+- [ ] Kontrola: `systemctl status hlidac` má ukazovat zeleně `active (running)` (ukončíte klávesou `q`).
+
+### 5. První heslo do Hlídače (přes tunel)
+
+První heslo jde z bezpečnostních důvodů nastavit jen přímo na počítači, kde Hlídač běží. Monitor
+nahradí SSH tunel:
+
+- [ ] V novém okně PowerShellu na notebooku:
+  ```
+  ssh -L 8081:localhost:8080 uzivatel@hlidac.local
+  ```
+  Okno nechte otevřené. Port 8081 je proto, že 8080 na notebooku používá jeho vlastní Hlídač.
+- [ ] Otevřete **anonymní okno** prohlížeče (Ctrl+Shift+N). Hlídač na notebooku i na Raspberry Pi
+      by si jinak na adrese `localhost` přepisovaly přihlášení. Zadejte `http://localhost:8081`.
+- [ ] Nastavte **dočasné heslo** (aspoň 8 znaků). Obnova zálohy v dalším kroku ho nahradí heslem z notebooku.
+
+### 6. Přenést data z notebooku
+
+- [ ] V **běžném okně** prohlížeče na Hlídači notebooku (`http://localhost:8080`): **Nastavení → Zálohy
+      databáze → Zálohovat teď**, pak u nejnovější zálohy zadejte heslo do Hlídače a **Stáhnout**.
+      Záloha obsahuje heslo k routeru a tokeny: neposílejte ji e-mailem ani přes cloud.
+- [ ] V **anonymním okně** (Hlídač na Raspberry Pi přes tunel): **Nastavení → Zálohy databáze →
+      Obnova ze zálohy**, vyberte stažený soubor `.db.gz`, zadejte dočasné heslo a **Obnovit ze zálohy**.
+      Hlídač se sám restartuje (na Raspberry Pi asi minutu).
+- [ ] Na notebooku hned vypněte **měření připojení** (stránka Připojení). Jinak se k routeru přihlašují
+      oba a SMS i upozornění chodí dvakrát.
+- [ ] Tunel už není potřeba (okno PowerShellu zavřete). Od teď otevírejte Hlídač normálně
+      na `http://<IP Raspberry Pi>:8080` a přihlašujte se **heslem z notebooku**. Adresu si uložte
+      do záložek na notebooku i v mobilu.
+
+### 7. Zkontrolovat
+
+- [ ] **Zařízení:** „Tento počítač (Hlídač)“ je Raspberry Pi, notebook je „Předchozí počítač s Hlídačem“
+      s celou svou historií.
+- [ ] **Připojení:** měření je zapnuté a do pár minut přibude nové měření (heslo k routeru se přeneslo).
+- [ ] **Počasí:** obec je nastavená a do hodiny přibudou nová data.
+- [ ] **Nastavení → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
+- [ ] **Nastavení → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.
+      Další verze už půjdou tlačítkem *Aktualizovat teď*, bez ZIPu.
+- [ ] **Nastavení → Upozornění do mobilu:** *Poslat zkušební upozornění*. Zpráva musí přijít.
+
+### 8. Zkouška na telefonu
+
+- [ ] Na telefonu nastavte DNS ručně na IP Raspberry Pi
+      ([Varianta A](../README.md#varianta-a-test-na-jednom-zařízení-doporučený-začátek)).
+- [ ] Otevřete pár stránek a v Hlídači zkontrolujte, že u telefonu přibývají dotazy.
+- [ ] Na telefonu vraťte DNS na automatické.
+
+### 9. Přepnout celou síť
+
+- [ ] V routeru: LAN Settings → DHCP → **Primary DNS = IP Raspberry Pi**, Secondary DNS nechte prázdné
+      (Raspberry Pi běží pořád, Hlídač tak uvidí všechny dotazy) → Save.
+- [ ] Zařízení odpojte a znovu připojte k Wi-Fi (nebo restartujte), ať si nový DNS vezmou.
+- [ ] Na notebooku v ikoně Hlídače u hodin vypněte **Spouštět po přihlášení** a dejte **Ukončit Hlídač**.
+      Vypněte také `lte_monitor.py`, pokud ještě běží.
+- [ ] Do 10 minut se na hlavní stránce objeví zařízení z celé sítě a zelená tečka „DNS běží“.
+
+### 10. Hlídání zvenku a přístup z mobilu mimo domov
+
+- [ ] **healthchecks.io** (Nastavení → Upozornění do mobilu → Hlídání Hlídače zvenku): napíše vám, když
+      Raspberry Pi nebo celý dům přestane hlásit. Volbu **Hlídač neběžel** nechte zapnutou.
+- [ ] Volitelně **Tailscale** pro přístup z mobilu mimo domov: postup v
+      [README](../README.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné). Příkazy se zadávají přes SSH.
+
+---
+
+## C. Meteostanice Ecowitt (až ji budete mít)
+
+1. **GW2000** připojte kabelem do routeru a napájením. V aplikaci **Ecowitt** v mobilu ji přidejte
+   podle návodu v krabici. V routeru jí zarezervujte IP adresu.
+2. **WS90** postavte venku na tyč (Ø 25 mm) volně, mimo střechu a stromy, natočenou podle návodu (šipka na sever).
+   Do WS90 dejte 2× AA lithium. Brána ji najde sama do pár minut.
+3. **WN31** (4×): na každém přepínejte jiný kanál (1–4), vložte baterii a rozmístěte. Brána je najde sama.
+4. V Hlídači: **Počasí → Vlastní meteostanice Ecowitt → zapnout příjem** (port 8091).
+5. V aplikaci Ecowitt (nebo WS View Plus) u brány: **Weather Services → Customized**: Enable,
+   protokol **Ecowitt**, Server IP = **IP Raspberry Pi**, Path `/data/report/`, Port `8091`, Interval `60`.
+6. Do minuty se v Hlídači ukáže stanice s tlačítkem **Přijmout**. Po přijetí se WN31 a baterie objeví
+   na stránce **Čidla**, kde je pojmenujete podle místa a nastavíte případné hranice.
+
+Hlídač pak bere srážky a vítr přímo od domu místo z Open-Meteo, ukazuje trend tlaku a po 2 týdnech
+začne opravovat předpověď podle vaší stanice. Všechno se počítá na Raspberry Pi.
+
+---
+
+## D. Včelí váha (až dorazí díly)
+
+Podrobnosti k nahrání firmwaru a zapojení: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md),
+návrh a podložka: [VCELI_VAHA.md](VCELI_VAHA.md).
+
+1. **Firmware:** na GitHubu Actions → **firmware** → poslední zelený běh → Artifacts →
+   `vceli-vaha-firmware`. Na notebooku v Chrome nebo Edge otevřete https://espressif.github.io/esptool-js/
+   a nahrajte do jedné desky `vceli-vaha-prijimac.bin`, do druhé `vceli-vaha-uzel.bin` (adresa 0x0).
+   **Antény nasaďte dřív, než desky zapnete.**
+2. **Hlídač:** **Čidla → Příjem dat z čidel** zapnout (port 8092).
+3. **Přijímač:** zapojte ho USB kabelem do Raspberry Pi. Vytvoří Wi-Fi `VceliVaha-prijimac`
+   (heslo `vcelivaha`). Připojte se z mobilu, otevřete http://192.168.4.1 a zadejte domácí Wi-Fi,
+   adresu Hlídače `<IP Raspberry Pi>:8092` a **klíč** (náhodný řetězec aspoň 16 znaků, nikam ho nepište).
+   V Hlídači na stránce Čidla přijměte čidlo `vaha-prijimac`.
+4. **Uzel:** zapojte podle firmwaru (tenzometr YZC-1B → HX711 u úlu → kabel k uzlu, baterie do pinu 5V).
+   Při prvním zapnutí vytvoří Wi-Fi `VceliVaha-uzel`: zadejte **stejný klíč** a počet úlů.
+5. **Dosah:** prvních 10 minut posílá uzel zprávu každých 30 s. Postavte ho u úlů a v Hlídači sledujte,
+   že přicházejí data od `ul-1`, `ul-2` a jaký je signál (`rssi`).
+6. **Kalibrace** (Čidla → u úlu → Kalibrace váhy): na prázdné podložce **Tára**, pak položte známé závaží
+   (třeba 10 kg), počkejte na další měření a zadejte jeho hmotnost.
+7. **Upozornění na roj:** u úlu nastavte náhlou změnu, např. `weight_kg - - 1.5`. Při prohlídce nebo
+   vytáčení zapněte režim údržby, ať nechodí planá upozornění.
+
+---
+
+## E. Zálohy
+
+Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když karta odejde, zálohy s ní.
+
+- [ ] **Jednou týdně** si zálohu stáhněte do notebooku: Nastavení → Zálohy databáze → u nejnovější zálohy
+      heslo → **Stáhnout**. Ukládejte ji jen u sebe, ne do cloudu.
+- Až bude herní PC, doplníme automatické kopírování záloh na něj, kdykoli bude zapnuté.
+
+**Když karta odejde:** nová karta, kroky 1–5 a v kroku 6 obnovíte poslední staženou zálohu.
+
+---
+
+## Když se to nepovede
+
+- **Nejde internet:** v routeru Primary DNS `0.0.0.0` a zařízení znovu připojit
+  ([Nouzový postup](../README.md#nouzový-postup)).
+- **Zpět na notebook:** na notebooku spusťte Hlídač (data až do zálohy tam jsou), zapněte měření připojení
+  a v routeru nastavte Primary DNS na IP notebooku. Na Raspberry Pi: `sudo systemctl stop hlidac`.
+- **Něco nefunguje a nevíte proč:** pošlete výpis z Raspberry Pi: `journalctl -u hlidac -n 200`.

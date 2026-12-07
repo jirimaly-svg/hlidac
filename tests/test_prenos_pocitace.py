@@ -90,5 +90,5 @@ def test_zapise_jmeno_pocitace(db):
 def test_postup_prechodu_je_v_readme():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    assert (root / "docs" / "PRECHOD_NA_MINT.md").exists()
-    assert "docs/PRECHOD_NA_MINT.md" in (root / "README.md").read_text(encoding="utf-8")
+    assert (root / "docs" / "PRECHOD_NA_RASPBERRY.md").exists()
+    assert "docs/PRECHOD_NA_RASPBERRY.md" in (root / "README.md").read_text(encoding="utf-8")
