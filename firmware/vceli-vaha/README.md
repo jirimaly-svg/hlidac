@@ -59,9 +59,22 @@ pak už jen podle intervalu.
 | D6, D7 (GPIO43, 44) | DT HX711 úlů 5–6 přes rezistor 1 kΩ | sdílené s UART, rezistor chrání při startu |
 | D8–D10 a konektor B2B | LoRa modul Wio-SX1262 | nepoužívat |
 
-HX711 dej ke každému úlu (krátké vodiče od tenzometrů), k uzlu vede 4žilový kabel
-(3V3, GND, SCK, DT). Čtyři půlmůstkové tenzometry 50 kg zapoj do plného můstku podle návodu sady
-(E+, E−, A+, A−). Nezapojený úl uzel pozná a přijímač ho neposílá.
+HX711 dej ke každému úlu (krátké vodiče od tenzometru), k uzlu vede 4žilový kabel
+(3V3, GND, SCK, DT). Nezapojený úl uzel pozná a přijímač ho neposílá.
+
+**Tenzometr YZC-1B 200 kg** (jeden na úl, plný můstek, 4 vodiče) → HX711:
+
+| Vodič tenzometru | HX711 |
+|---|---|
+| červený | E+ |
+| černý | E− |
+| zelený (u některých kusů modrý) | A+ |
+| bílý | A− |
+
+Barvy se u levných kusů občas liší. Ověř je ohmmetrem: napájecí pár (E+/E−) má o něco vyšší odpor
+(~400 Ω) než signálový (A+/A−, ~350 Ω). Prohozené A+ a A− nevadí, kalibrace v Hlídači si poradí
+i se zápornou změnou. HX711 napájej z 3V3 a propojku/pájecí plošku *RATE* nech na 10 SPS (výchozí).
+Plný rozsah tenzometru dává při 3,3 V asi 6,6 mV, HX711 se zesílením 128 to rozliší na desítky gramů.
 
 ## Rádio
 
