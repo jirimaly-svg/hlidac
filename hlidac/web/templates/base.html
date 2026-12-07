@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Hlídač{% endblock %} · Hlídač</title>
   <link rel="stylesheet" href="/static/app.css?v={{ ASSET_V }}">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-title" content="Hlídač">
   <script src="/static/chart.umd.min.js"></script>
   <script src="/static/app.js?v={{ ASSET_V }}"></script>
 </head>
@@ -18,7 +23,8 @@
       <label for="hledat" class="sr-only">Hledat doménu</label>
       <input id="hledat" type="search" name="q" placeholder="Hledat doménu" value="{{ request.query_params.get('q', '') if path.startswith('/domains') else '' }}">
     </form>
-    <span class="small muted" title="Verze Hlídače: {{ VERSION }}">v{{ VERSION_SHORT }}</span>
+    <a class="menu-link btn small" href="#menu">Menu</a>
+    <span class="small muted ver" title="Verze Hlídače: {{ VERSION }}">v{{ VERSION_SHORT }}</span>
     {% block autorefresh %}{% endblock %}
     <span class="small muted" title="Stav DNS senzoru"><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>DNS {{ 'běží' if dns_ok else 'neběží' }}</span>
     <form class="inline" method="post" action="/logout"><button class="btn small">Odhlásit</button></form>
@@ -28,7 +34,7 @@
   <a class="side-item{% if on %} active{% endif %}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}><span>{{ label }}</span>{% if badge %}<span class="side-badge {{ tone }}">{{ badge }}</span>{% endif %}</a>
 {%- endmacro %}
 <div class="layout">
-<aside class="side" aria-label="Podrobnosti">
+<aside class="side" id="menu" aria-label="Podrobnosti">
   <nav aria-label="Podrobnosti">
     {{ side('/', 'Přehled', path == '/') }}
     <div class="side-head">Síť</div>
@@ -49,6 +55,7 @@
     {{ side('/souhrny', 'Týdenní souhrny', path.startswith('/souhrny')) }}
     {{ side('/trendy', 'Trendy', path.startswith('/trendy')) }}
     <div class="side-head">Systém</div>
+    {{ side('/stav', 'Stav systému', path.startswith('/stav')) }}
     {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
     {{ side('/settings#update', 'Aktualizace', False) }}
     {{ side('/settings#backup', 'Zálohy', False) }}

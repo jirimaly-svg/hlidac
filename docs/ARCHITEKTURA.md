@@ -47,6 +47,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `wifi.py`, `routercheck.py`, `sms.py` | zařízení u routeru a historie připojení; hlídání nastavení routeru (zabezpečení Wi-Fi, hosté, firmware, WPS, vzdálená správa); SMS ze SIM v routeru (schránka, přeposlání) |
 | `notify.py`, `summary.py`, `home.py` | upozornění přes ntfy nebo Telegram; týdenní a denní souhrn; hlavní stránka „je to v pořádku?“ |
 | `health.py`, `systemd.py` | Hlídač hlídá sám sebe: mezera v běhu, kontrola DNS dotazem, zaseknutí, healthchecks.io, watchdog systemd (sd_notify) |
+| `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h, jen SQL, mezipaměť 5 min), stáří stažené zálohy; jen čte, chybějící údaj = „—“ |
 | `backup.py`, `update.py` | denní zálohy DB, stažení a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
 | `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (Windows); přenosná zkušební verze s ukázkovými daty |
@@ -125,7 +126,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      a obešly by ochranu `/setup`). Vzdálený dohled = **Tailscale (5b) na data + healthchecks.io na výpadek
      domu**. Obojí zapnout až na stále běžícím Raspberry Pi 3B+ (na herním PC by healthchecks hlásil každé
      vypnutí).
-   - **5g – mobilní pohled (plán):** hlavní stránka a stránka Čidla (včelí váha, udírna, Ecowitt) dobře
+   - **5g – mobilní pohled (hotovo, 7. 12. 2026: manifest, ikony, na telefonu obsah před menu):** hlavní stránka a stránka Čidla (včelí váha, udírna, Ecowitt) dobře
      čitelné na telefonu; web app manifest a ikona, aby šel Hlídač přidat na plochu telefonu a otevíral se
      jako aplikace. Bez service workeru a bez ukládání dat v telefonu (vždy živá data přes Tailscale).
      Manifest a ikona musí být v `PUBLIC_PATHS` (jen statické soubory, žádná data).

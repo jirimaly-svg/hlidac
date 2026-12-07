@@ -1,4 +1,4 @@
-"""Stránky: přehled, souhrny, trendy, síť, zařízení, domény, upozornění."""
+"""Stránky: přehled, souhrny, trendy, síť, zařízení, domény, upozornění, stav systému."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ from datetime import datetime
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import home, queries, store, traffic, wifi
+from .. import home, queries, store, sysinfo, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 from .app import DEVICE_TYPES
 
@@ -188,6 +188,10 @@ def register(app: FastAPI, ctx) -> None:
                 conn.execute("UPDATE domains SET category=?, category_source='manual' WHERE id=?",
                              (category, domain_id))
         return RedirectResponse(request.headers.get("referer") or "/domains", status_code=303)
+
+    @app.get("/stav", response_class=HTMLResponse)
+    def system_status(request: Request):
+        return render(request, "stav.html", info=sysinfo.collect(svc))
 
     @app.get("/alerts", response_class=HTMLResponse)
     def alerts_page(request: Request, all: int = 0):
