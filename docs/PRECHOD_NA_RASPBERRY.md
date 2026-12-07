@@ -33,7 +33,7 @@ Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
 | Položka | Ks | Cena | Poznámka |
 |---|---|---|---|
 | Brána **Ecowitt GW1200** (místo nedostupné GW2000) | 1 | ~32 € | Jen Wi-Fi, jinak pro Hlídač stejná. Měří i teplotu, vlhkost a tlak uvnitř. Jde i **GW2000** (navíc síťový kabel) nebo **GARNI GTway Plus** (Alza) – Hlídači stačí jakákoli brána, která umí *Customized* s protokolem Ecowitt. |
-| Venkovní jednotka **Ecowitt WS90** (7 v 1: teplota, vlhkost, vítr, déšť, světlo, UV) | 1 | od ~4 950 Kč | Bez pohyblivých dílů, napájí ji solární článek, záloha 2× AA. Prodává se i se značkou Shelly. Výhodnější bývá sada **Wittboy** (WS90 + GW2000). |
+| Venkovní jednotka **Ecowitt WS90** (7 v 1: teplota, vlhkost, vítr, déšť, světlo, UV) | 1 | od ~4 950 Kč | Bez pohyblivých dílů, napájí ji solární článek, záloha 2× AA. **Pozor: verze „powered by Shelly“ nekupovat** – vysílá přes Bluetooth/Zigbee a s bránou Ecowitt/GARNI nefunguje. Potřebná je standardní verze 868 MHz (RF). Výhodnější bývá sada **Wittboy** (WS90 + GW2000). |
 | Teploměr a vlhkoměr **Ecowitt WN31 (WH31)** | 4 | ~11 € za kus | Čtyři místa, kde chcete měřit teplotu (dílna, sklep, sklad medu, venku pod stříškou…). Do vody, půdy nebo úlu místo něj **WN34** se sondou. Brána jich přijme až 8. |
 | Baterie AA lithium (Energizer Ultimate Lithium L91) | 2 + 4× 1 | ~50 Kč za kus | 2 do WS90 jako záloha, 1 do každého WN31 (vydrží i mráz). |
 
