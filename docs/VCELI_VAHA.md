@@ -1,6 +1,7 @@
 # Včelí váha (fáze 5d) – návrh a nákupní seznam
 
-Stav: odsouhlaseno 6. 12. 2026 – stavba vlastní, prototyp s levnými tenzometry (varianta A).
+Stav: odsouhlaseno 6. 12. 2026 – stavba vlastní. **7. 12. 2026 změna: prototyp s tenzometry YZC-1B 200 kg
+(jeden na úl), bez solárního panelu.** Úly Langstroth.
 Firmware: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md) (nahrání z prohlížeče, zapojení, nastavení).
 
 ## Co to dělá
@@ -39,7 +40,16 @@ baterie „nabíjet“.
   firmware to ošetří.
 - **Na každý úl jeden převodník HX711** přímo u úlu (krátký analogový signál z tenzometrů, k uzlu vede
   digitální linka). Všechny HX711 sdílí hodiny, data má každý svoje – uzel změří všechny úly naráz.
-- **Tenzometry – zvolena A pro prototyp (6. 12. 2026), B jen kdyby vadil zimní drift:**
+- **Tenzometr – zvolen YZC-1B 200 kg (7. 12. 2026):** hliníkový jednobodový tenzometr (plný můstek,
+  4 vodiče, 2 mV/V), jeden na úl. Jednobodový snese, že úl nestojí přesně uprostřed podložky, a ve srovnání
+  se sadou A odpadá skládání můstku ze čtyř půlmůstků. Teplotně kompenzovaný je od −10 °C, provoz snese
+  do −35 °C. V mrazu se nula trochu hýbe, s tím počítá teplotní kompenzace z nočních dat.
+  Zapojení do HX711: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md#zapojení-uzlu).
+- **Podložka pro Langstroth:** dvě pevné desky (voděodolná překližka 18 mm nebo lepené desky) o něco větší
+  než dno úlu (~55 × 45 cm). Tenzometr přišroubovaný uprostřed mezi nimi: jeden konec ke spodní desce, druhý
+  k horní, přes distanční podložky, aby se ohýbal jen tenzometr a desky se nikde jinde nedotýkaly. Pod spodní
+  desku nožky nebo hranoly, ať nestojí ve vodě. HX711 do malé krabičky pod podložku.
+- *Původně zvažované varianty:*
   - **A) levná sada 4× 50 kg půlmůstek + HX711** (osobní váha, 200 kg dohromady). Na relativní změny
     (snůška, roj) stačí, ale výrobce udává provoz jen do −10 °C, v mrazu se víc hýbe nula. Hlídač to
     zčásti srovná teplotní kompenzací z nočních dat.
@@ -56,16 +66,18 @@ Ceny orientační k 6. 12. 2026, ověřené jen tam, kde je zdroj.
 | Položka | Ks | Cena za kus | Kde |
 |---|---|---|---|
 | XIAO ESP32S3 & Wio-SX1262 Kit (868 MHz pásmo) | 2 | 13,60 € (~340 Kč), předobjednávka | openelab.io (EU), The Pi Hut |
-| Sada 4× tenzometr 50 kg + HX711 | 2 | 149–299 Kč + doprava | fruugo.cz, AliExpress |
+| Tenzometr YZC-1B 200 kg | 2 | dle prodejce | AliExpress, LaskaKit, GME |
+| Převodník HX711 (modul) | 2 (+1 do zásoby) | ~40–80 Kč | LaskaKit, GME, AliExpress |
+| Šrouby a distanční podložky k tenzometru (M5/M6 podle kusu) | 2 sady | drobné | železářství |
 | Energizer Ultimate Lithium AA (L91) | 3 (+3 do zásoby) | ~2 € | běžně (Alza, Kaufland, nkon.nl) |
 | Držák 3× AA s vodiči | 1 | ~30 Kč | LaskaKit, GME, Hadex |
 | Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | ~150–250 Kč | GME, Hadex |
 | Rezistory 2× 1 MΩ (měření napětí baterie) | 2 | ~2 Kč | GME, Hadex |
 | Kabel 4žilový (stíněný) k úlům, pár metrů | — | ~20 Kč/m | GME, Hadex |
 | USB-C kabel + nabíječka 5 V pro přijímač doma | 1 | doma bývá | — |
-| Desky na podložku pod úl (2 desky + 4 tenzometry v rozích) | 1–2 | doma / dřevo | — |
+| Desky na podložku pod úl (2 desky ~55 × 45 cm, tenzometr uprostřed) | 1–2 | doma / dřevo | — |
 
-Prototyp vyjde zhruba na **1 500 Kč**. Každý další úl: jedna sada tenzometrů + HX711 a kabel (~300 Kč).
+Každý další úl: jeden tenzometr YZC-1B, HX711, podložka a kabel.
 K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (ESP Web Tools), nic se neinstaluje.
 
 ## Firmware (hotovo, viz firmware/vceli-vaha)
