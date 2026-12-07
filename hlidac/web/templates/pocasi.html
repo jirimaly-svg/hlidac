@@ -217,6 +217,30 @@
 <tr><th>{{ first }}</th><th class="num">Měření</th><th class="num">Dní</th><th class="num">Problémová</th>
   <th class="num">Za klidu by bylo</th><th class="num">SNR</th><th>Závěr</th></tr>
 {%- endmacro %}
+{% if tv %}
+<div class="panel" id="televize" style="margin-top:16px">
+  <h2>Počasí a televizní signál <span class="muted small">posledních 90 dní · z měření tuneru DVB-T2</span></h2>
+  <p class="small muted">Odstup signálu od šumu (C/N) a jak často se multiplex nenaladil, proti klidnému počasí.
+    Závěr až od 30 měření ve 3 různých dnech. Hranice pro upozornění (např. <span class="mono">cn_db 15</span> nebo
+    <span class="mono">lock 1</span>) se nastavují u čidla na stránce <a href="/cidla">Čidla</a>.</p>
+  {% for t in tv %}
+  <h3 style="margin-top:12px">{{ t.name }} <span class="muted small">za klidu: C/N {{ t.baseline.cn|num(1) }} dB,
+    nenaladěno {{ t.baseline.loss_pct|num(1) }} % ({{ t.baseline.n }} měření)</span></h3>
+  <table>
+    <tr><th>Počasí</th><th class="num">Měření</th><th class="num">Dní</th><th class="num">C/N</th>
+      <th class="num">Nenaladěno</th><th>Závěr</th></tr>
+    {% for r in t.rows %}
+    <tr><td><strong>{{ r.label }}</strong><div class="small muted">{{ r.desc }}</div></td>
+      <td class="num">{{ r.n }}</td><td class="num">{{ r.days }}</td>
+      <td class="num">{{ r.cn|num(1) }}{% if r.cn_diff is not none %} <span class="muted small">({{ '%+.1f'|format(r.cn_diff) }})</span>{% endif %}</td>
+      <td class="num">{% if r.loss_pct is not none %}{{ r.loss_pct|num(1) }} %{% else %}—{% endif %}</td>
+      <td class="small">{% if r.verdict in ('vypadava', 'slabsi_signal') %}<strong>{{ tv_verdicts[r.verdict] }}</strong>{% else %}{{ tv_verdicts[r.verdict] }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if ws.enabled and ws.location %}
 <div class="panel" id="rozbor" style="margin-top:16px">
   <h2>Hlubší rozbor <span class="muted small">za poslední rok · spočteno {{ deep.computed|ago }}

@@ -24,6 +24,7 @@ rozsah, náhlá změna. S hysterezí a opakováním nejdřív po REPEAT_H hodin�
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import logging
 import math
@@ -71,7 +72,11 @@ METRICS = {
     "lightning_count": ("blesky dnes", ""), "battery_low": ("slabá baterie", ""),
     "raw": ("surová hodnota", ""), "snr": ("odstup signálu", "dB"), "uptime_h": ("běží", "h"),
     "wifi_dbm": ("Wi-Fi", "dBm"),
+    # televizní signál DVB-T2 (tv.py, čidla tv-k<kanál>)
+    "lock": ("naladěno", ""), "signal_dbm": ("síla signálu", "dBm"), "signal_pct": ("síla signálu", "%"),
+    "cn_db": ("odstup signálu od šumu", "dB"), "ucb": ("neopravitelné chyby", ""), "quality": ("kvalita (0–3)", ""),
 }
+TV_PREFIX = "tv-k"             # čidla televizního signálu (tv.py)
 
 ECOWITT_PREFIX = "ecowitt-"    # čidla z meteostanice (ecowitt.py): bez tokenu, přes HTTP je podvrhnout nejde
 ECOWITT_STORE_EVERY = 300      # s - stanice posílá každou minutu; do historie stačí po 5 minutách
@@ -89,6 +94,16 @@ def port(db) -> int:
     except ValueError:
         return DEFAULT_PORT
     return p if 1024 <= p <= 65535 else DEFAULT_PORT
+
+
+def _is_loopback(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    return a.is_loopback
 
 
 def token_hash(token: str) -> str:
@@ -158,6 +173,10 @@ def handle(db, data, client_ip: str, received: float | None = None, state: State
     m = parse(data, received)
     if m is None:
         return "bad"
+    if m["key"].startswith(TV_PREFIX) and not _is_loopback(client_ip):
+        # televizní signál měří služba hlidac-tv na tomtéž počítači; jména tv-k21… jsou předvídatelná,
+        # takže by si je jinak mohlo zabrat cizí zařízení v síti dřív, než je služba pošle
+        return "ignored"
     th = token_hash(m["token"])
     now = int(received)
     with db.session() as conn:

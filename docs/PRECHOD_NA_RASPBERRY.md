@@ -1,7 +1,7 @@
 # Hlídač na Raspberry Pi 3B+ – co koupit a postup přechodu
 
 Všechno v jednom: nákupní seznam, přechod z notebooku na Raspberry Pi a připojení meteostanice
-Ecowitt a včelí váhy. Rozhodnuto 7. 12. 2026: **celý Hlídač běží na Raspberry Pi 3B+**, které je
+Ecowitt, měření televizního signálu a včelí váhy. Rozhodnuto 7. 12. 2026: **celý Hlídač běží na Raspberry Pi 3B+**, které je
 stále zapnuté. Herní PC Hlídač nepotřebuje, později na něm poběží jen lokální AI, která čte data
 z Raspberry Pi.
 
@@ -32,10 +32,17 @@ Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
 
 | Položka | Ks | Cena | Poznámka |
 |---|---|---|---|
-| Brána **Ecowitt GW2000** | 1 | ~1 200–1 500 Kč (49,99 USD u Ecowittu) | Kabelem do routeru. Měří i teplotu, vlhkost a tlak uvnitř. |
+| Brána **Ecowitt GW1200** (místo nedostupné GW2000) | 1 | ~32 € | Jen Wi-Fi, jinak pro Hlídač stejná. Měří i teplotu, vlhkost a tlak uvnitř. Jde i **GW2000** (navíc síťový kabel) nebo **GARNI GTway Plus** (Alza) – Hlídači stačí jakákoli brána, která umí *Customized* s protokolem Ecowitt. |
 | Venkovní jednotka **Ecowitt WS90** (7 v 1: teplota, vlhkost, vítr, déšť, světlo, UV) | 1 | od ~4 950 Kč | Bez pohyblivých dílů, napájí ji solární článek, záloha 2× AA. Prodává se i se značkou Shelly. Výhodnější bývá sada **Wittboy** (WS90 + GW2000). |
 | Teploměr a vlhkoměr **Ecowitt WN31 (WH31)** | 4 | ~11 € za kus | Čtyři místa, kde chcete měřit teplotu (dílna, sklep, sklad medu, venku pod stříškou…). Do vody, půdy nebo úlu místo něj **WN34** se sondou. Brána jich přijme až 8. |
 | Baterie AA lithium (Energizer Ultimate Lithium L91) | 2 + 4× 1 | ~50 Kč za kus | 2 do WS90 jako záloha, 1 do každého WN31 (vydrží i mráz). |
+
+### Televizní signál
+
+| Položka | Ks | Cena | Poznámka |
+|---|---|---|---|
+| USB tuner **Hauppauge WinTV-dualHD** (DVB-T2) | 1 | ~70 € (oficiální obchod) | Ověřený pod Linuxem a na Raspberry Pi. Pozor na přemrštěné ceny u některých prodejců. |
+| Anténní rozbočovač 1→2 (F konektory) + krátký koaxiální kabel s redukcí na tuner (IEC) | 1 | ~100–200 Kč | Jeden výstup do televize, druhý do tuneru. |
 
 ### Včelí váha – prototyp na 2 úly
 
@@ -54,7 +61,7 @@ Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
 
 Přijímač doma nepotřebuje vlastní nabíječku: napájí se USB kabelem z Raspberry Pi.
 
-**Shrnutí:** Raspberry Pi 0–700 Kč (jen karta), meteostanice zhruba 7 000–8 000 Kč, včelí váha
+**Shrnutí:** Raspberry Pi 0–700 Kč (jen karta), meteostanice zhruba 6 500–7 500 Kč, televizní tuner zhruba 2 000 Kč, včelí váha
 na 2 úly zhruba 2 500 Kč (každý další úl ~800 Kč: tenzometr, HX711, podložka, kabel).
 
 ---
@@ -185,8 +192,8 @@ nahradí SSH tunel:
 
 ## C. Meteostanice Ecowitt (až ji budete mít)
 
-1. **GW2000** připojte kabelem do routeru a napájením. V aplikaci **Ecowitt** v mobilu ji přidejte
-   podle návodu v krabici. V routeru jí zarezervujte IP adresu.
+1. **Bránu** (GW1200, GW2000 nebo GARNI) zapojte do napájení (GW2000 i kabelem do routeru). V aplikaci
+   **Ecowitt** v mobilu ji přidejte podle návodu v krabici a připojte k domácí Wi-Fi. V routeru jí zarezervujte IP adresu.
 2. **WS90** postavte venku na tyč (Ø 25 mm) volně, mimo střechu a stromy, natočenou podle návodu (šipka na sever).
    Do WS90 dejte 2× AA lithium. Brána ji najde sama do pár minut.
 3. **WN31** (4×): na každém přepínejte jiný kanál (1–4), vložte baterii a rozmístěte. Brána je najde sama.
@@ -201,7 +208,43 @@ začne opravovat předpověď podle vaší stanice. Všechno se počítá na Ras
 
 ---
 
-## D. Včelí váha (až dorazí díly)
+## D. Televizní signál (až budete mít tuner)
+
+Televizor sílu signálu nikomu nepředává, proto ji měří tuner v Raspberry Pi na stejné anténě. Hlídač pak
+upozorní, když signál slábne nebo multiplex vypadne, a na stránce **Počasí** ukáže, jestli vadí sníh,
+námraza nebo déšť.
+
+1. Anténní kabel ze zdi zapojte do **rozbočovače**, z něj jeden kabel do televize a druhý do **tuneru**.
+   Tuner zapojte do USB Raspberry Pi. Televize se musí dál naladit stejně jako dřív.
+2. Přes SSH (krok 3) v Raspberry Pi:
+   ```
+   cd hlidac-main
+   sudo bash scripts/linux/tv-install.sh
+   ```
+   Skript doinstaluje program pro tuner, založí měření každých 15 minut a asi za 2 minuty najde
+   multiplexy, které u vás jdou chytit (vypíše třeba „K21 … naladěno“).
+3. V Hlídači zapněte **Čidla → Příjem dat z čidel** (pokud ještě není) a u čidel `tv-k21`, `tv-k…`
+   klikněte **Přijmout**. Pojmenujte je třeba podle multiplexu (MUX 21 – ČT).
+4. U každého nastavte upozornění, např. `lock 1` (multiplex se nenaladil) a `cn_db 15` (odstup signálu
+   od šumu pod 15 dB = obraz brzy začne kostičkovat). Přesnou hranici upravíte po týdnu podle naměřených hodnot.
+
+5. **Pošlete mi jeden surový výpis tuneru**, ať ověřím, že Hlídač hodnoty čte správně (každý tuner je
+   vypisuje trochu jinak):
+   ```
+   sudo -u hlidac-tv /opt/hlidac/venv/bin/python -I -m hlidac.tv vypis --kanaly 21
+   ```
+   (místo 21 jeden z nalezených kanálů).
+6. **Napájení:** tuner bere z USB stovky mA a na Raspberry Pi 3B+ je na stejné sběrnici i síťová karta.
+   Se slabým zdrojem může vypadnout síť a s ní DNS celé domácnosti. Používejte oficiální zdroj 5 V / 2,5 A;
+   když skript na konci hlásí podpětí, zapojte tuner přes napájený USB hub.
+
+Televizní čidla přijímá Hlídač jen z Raspberry Pi samotného (cizí zařízení v síti je nepodvrhne).
+Znovu najít multiplexy (po přeladění vysílačů): `sudo bash scripts/linux/tv-install.sh --scan`.
+Odebrat: `sudo bash scripts/linux/tv-install.sh --remove`.
+
+---
+
+## E. Včelí váha (až dorazí díly)
 
 Podrobnosti k nahrání firmwaru a zapojení: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md),
 návrh a podložka: [VCELI_VAHA.md](VCELI_VAHA.md).
@@ -226,7 +269,7 @@ návrh a podložka: [VCELI_VAHA.md](VCELI_VAHA.md).
 
 ---
 
-## E. Zálohy
+## F. Zálohy
 
 Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když karta odejde, zálohy s ní.
 
