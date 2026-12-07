@@ -39,10 +39,14 @@ if [ "$YES" = 0 ] && [ -t 0 ]; then
 fi
 
 if [ -d /run/systemd/system ]; then
+    # volitelné měření televizního signálu (tv-install.sh) – bez programu v /opt/hlidac by jen selhávalo
+    systemctl disable --now hlidac-tv.timer >/dev/null 2>&1 || true
+    systemctl stop hlidac-tv.service >/dev/null 2>&1 || true
     systemctl disable --now hlidac-update.path >/dev/null 2>&1 || true
     systemctl disable --now hlidac >/dev/null 2>&1 || true
 fi
-rm -f "$UNIT_FILE" /etc/systemd/system/hlidac-update.service /etc/systemd/system/hlidac-update.path
+rm -f "$UNIT_FILE" /etc/systemd/system/hlidac-update.service /etc/systemd/system/hlidac-update.path \
+    /etc/systemd/system/hlidac-tv.service /etc/systemd/system/hlidac-tv.timer
 rm -rf /var/lib/hlidac-update
 [ -d /run/systemd/system ] && systemctl daemon-reload
 echo "  Služba hlidac odebrána."
@@ -72,8 +76,9 @@ rm -rf "$APP_DIR" "$IMPORT_CMD" "$ROLLBACK_CMD" "$DESKTOP_FILE"
 echo "  Program ($APP_DIR) odebrán."
 
 if [ "$PURGE" = 1 ]; then
-    rm -rf "$DATA_DIR"
+    rm -rf "$DATA_DIR" /var/lib/hlidac-tv
     if id -u "$SVC_USER" >/dev/null 2>&1; then userdel "$SVC_USER" 2>/dev/null || true; fi
+    if id -u hlidac-tv >/dev/null 2>&1; then userdel hlidac-tv 2>/dev/null || true; fi
     getent group "$SVC_USER" >/dev/null && groupdel "$SVC_USER" 2>/dev/null || true
     echo "  Data a uživatel $SVC_USER smazány."
 else

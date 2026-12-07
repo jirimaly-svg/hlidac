@@ -359,6 +359,15 @@ při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlíd
 
 Na Linuxu instalace povolí výchozí port 8092 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
 
+### Televizní signál (DVB-T2)
+
+Volitelný doplněk pro Linux: USB tuner DVB-T2 (ověřený Hauppauge WinTV-dualHD) zapojený přes anténní rozbočovač
+na stejnou anténu jako televize. `sudo bash scripts/linux/tv-install.sh` doinstaluje `dvb-tools`, založí
+samostatnou službu `hlidac-tv` (měření každých 15 minut, služba Hlídače a DNS se nemění) a najde multiplexy.
+Každý multiplex pak přichází jako čidlo `tv-k<kanál>` (naladěno, síla signálu, odstup C/N, neopravitelné chyby)
+– stačí ho na stránce **Čidla** přijmout a nastavit upozornění, např. `lock 1` a `cn_db 15`. Na stránce
+**Počasí** se ukáže, jestli signál zhoršuje sníh, námraza, déšť nebo vítr. Postup: [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md#d-televizní-signál-až-budete-mít-tuner).
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři

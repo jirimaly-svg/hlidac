@@ -134,6 +134,7 @@ def register(app: FastAPI, ctx) -> None:
             ctx["outlook"] = forecast.outlook(fc, ctx["wx"])
             ctx["acc"] = forecast.accuracy(conn)
             ctx["ptrend"] = ecowitt.pressure_trend(conn)
+            ctx["tv"] = weather.tv_effect(conn)
         with db.session() as conn:
             ctx["cell"] = weather_path.current_cell(conn)
         ctx["fmodel"] = forecast.load_model(db)
@@ -146,7 +147,7 @@ def register(app: FastAPI, ctx) -> None:
         ctx["deep"] = weather_deep.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
         ctx["deep_verdicts"] = weather_deep.DEEP_VERDICTS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
-                      wx_status=weather.status(db), wx_verdicts=weather.VERDICTS,
+                      wx_status=weather.status(db), wx_verdicts=weather.VERDICTS, tv_verdicts=weather.TV_VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
 
     @app.post("/pocasi/ecowitt")

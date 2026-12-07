@@ -410,21 +410,26 @@ class _M:
         return getattr(self, key, default)
 
 
+def weather_hours(conn, since: int) -> tuple[dict[int, dict], dict[int, dict]]:
+    """Počasí po hodinách od ``since`` (vlastní stanice má přednost) a srážky na trase k vysílači."""
+    weather: dict[int, dict] = {}
+    for r in conn.execute("SELECT * FROM weather WHERE ts>=? ORDER BY ts", (since - 86400,)):
+        r = dict(r)
+        if r["source"] not in SOURCE_PRIORITY:
+            continue
+        cur = weather.get(r["ts"])
+        if cur is None or SOURCE_PRIORITY.index(r["source"]) < SOURCE_PRIORITY.index(cur["source"]):
+            weather[r["ts"]] = r
+    paths = {r["ts"]: dict(r) for r in conn.execute("SELECT * FROM weather_path WHERE ts>=?", (since - 86400,))}
+    return weather, paths
+
+
 class _Data:
     """Počasí, trasa a měření LTE za období + srovnávací „klidné počasí“ (sdílí lte_effect a deep)."""
 
     def __init__(self, conn, days: int, now: int):
         since = now - days * 86400
-        self.weather: dict[int, dict] = {}
-        for r in conn.execute("SELECT * FROM weather WHERE ts>=? ORDER BY ts", (since - 86400,)):
-            r = dict(r)
-            if r["source"] not in SOURCE_PRIORITY:
-                continue
-            cur = self.weather.get(r["ts"])
-            if cur is None or SOURCE_PRIORITY.index(r["source"]) < SOURCE_PRIORITY.index(cur["source"]):
-                self.weather[r["ts"]] = r
-        self.paths = {r["ts"]: dict(r) for r in conn.execute("SELECT * FROM weather_path WHERE ts>=?",
-                                                              (since - 86400,))}
+        self.weather, self.paths = weather_hours(conn, since)
         rows = conn.execute(
             "SELECT ts, verdict, rsrp, snr, latency_ms, "
             "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, "
@@ -523,6 +528,72 @@ VERDICTS = {
     "slabsi_signal": "slabší signál, problémů ale ne víc",
     "bez_vlivu": "bez zjevného vlivu",
 }
+
+
+# ------------------------------------------------------------------ televizní signál (tv.py)
+TV_CN_DROP_DB = 2.0          # o tolik nižší odstup C/N než za klidu = „slabší signál“
+TV_LOSS_PP = 5.0             # o tolik procentních bodů častější výpadek naladění = „vypadává“
+TV_VERDICTS = {"malo_dat": "zatím málo dat", "vypadava": "multiplex vypadává častěji",
+               "slabsi_signal": "slabší signál", "bez_vlivu": "bez zjevného vlivu"}
+
+
+def tv_effect(conn, days: int = 90, now: float | None = None) -> list[dict]:
+    """Vliv počasí na televizní signál: pro každý přijatý multiplex (čidlo tv-k…) srovná odstup
+    signálu od šumu (C/N) a podíl měření bez naladění za jednotlivých podmínek s klidným počasím.
+    Televizní vysílač je silný a daleko výš než LTE buňka, takže se čeká hlavně vliv sněhu a námrazy
+    na anténě a silného deště; srovnání přímo (bez hodin dne – TV nemá večerní přetížení)."""
+    from .sensors import TV_PREFIX
+    now = int(now or time.time())
+    since = now - days * 86400
+    sensors = [dict(r) for r in conn.execute(
+        "SELECT id, key, name FROM sensors WHERE status='ok' AND key LIKE ? ORDER BY key", (TV_PREFIX + "%",))]
+    if not sensors:
+        return []
+    wx, paths = weather_hours(conn, since)
+    out = []
+    for s in sensors:
+        hours: dict[int, dict] = {}
+        for r in conn.execute("SELECT ts, metric, value FROM sensor_readings WHERE sensor_id=? AND ts>=? "
+                              "AND metric IN ('lock', 'cn_db')", (s["id"], since)):
+            m = hours.setdefault(r["ts"], {"ts": r["ts"]})
+            m[r["metric"]] = r["value"]
+        meas = []
+        for m in hours.values():
+            hour = hour_of(m["ts"])
+            w = wx.get(hour)
+            if w is None or "lock" not in m:
+                continue
+            m["w"], m["path"] = w, paths.get(hour)
+            m["day"] = time.strftime("%Y-%m-%d", time.localtime(m["ts"]))
+            meas.append(m)
+
+        def summary(g):
+            loss = [1 - (m["lock"] >= 0.5) for m in g]
+            return {"n": len(g), "days": len({m["day"] for m in g}),
+                    "cn": _median(m.get("cn_db") for m in g if m["lock"] >= 0.5),
+                    "loss_pct": round(100 * sum(loss) / len(loss), 1) if loss else None}
+
+        base = summary([m for m in meas if is_calm(m["w"], m["path"])])
+        rows = []
+        for key, (label, desc) in CONDITIONS.items():
+            if key == "dest_trasa":            # trasa k vysílači LTE s televizním vysílačem nesouvisí
+                continue
+            row = {"key": key, "label": label, "desc": desc,
+                   **summary([m for m in meas if key in conditions_of(m["w"], m["path"])])}
+            row["cn_diff"] = _diff(row["cn"], base["cn"])
+            row["loss_diff"] = _diff(row["loss_pct"], base["loss_pct"])
+            if row["n"] < MIN_N or row["days"] < MIN_DAYS or base["n"] < MIN_N or base["days"] < MIN_DAYS:
+                row["verdict"] = "malo_dat"
+            elif row["loss_diff"] is not None and row["loss_diff"] >= TV_LOSS_PP:
+                row["verdict"] = "vypadava"
+            elif row["cn_diff"] is not None and row["cn_diff"] <= -TV_CN_DROP_DB:
+                row["verdict"] = "slabsi_signal"
+            else:
+                row["verdict"] = "bez_vlivu"
+            rows.append(row)
+        out.append({"key": s["key"], "name": s["name"] or s["key"].replace(TV_PREFIX, "K"),
+                    "baseline": base, "rows": rows, "measurements": len(hours), "matched": len(meas)})
+    return out
 
 
 # ------------------------------------------------------------------ varování z předpovědi

@@ -50,6 +50,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `backup.py`, `update.py` | denní zálohy DB, stažení a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
 | `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (Windows); přenosná zkušební verze s ukázkovými daty |
+| `tv.py` | volitelné měření televizního signálu DVB-T2 přes USB tuner: samostatná služba `hlidac-tv` (`scripts/linux/tv-install.sh`, uživatel ve skupině `video`), `dvbv5-zap -m` po multiplexech, výsledek jako čidla `tv-k<kanál>` přes příjem 5a; vliv počasí `weather.tv_effect` |
 | `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně. `app.py` = sestavení aplikace, přihlášení a ochrana (Host, Origin, session); cesty po stránkách v `pages.py`, `settings_routes.py`, `connection_routes.py`, `api.py` |
 
 ## Datový model
@@ -130,4 +131,10 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      Manifest a ikona musí být v `PUBLIC_PATHS` (jen statické soubory, žádná data).
    - **5f – MQTT (volitelně, později):** jen pokud přibudou zařízení, která jinak neumí (Home Assistant,
      Zigbee2MQTT, Tasmota). Mosquitto samostatným volitelným skriptem, ne v `PKGS` v `install.sh`.
-   - **Pořadí:** 5a → 5e → 5c → 5d (prototyp 1–2 úly) → zbytek úlů; 5b kdykoli; 5g po přechodu na RPi; 5f volitelně.
+   - **5h – televizní signál (hotovo, 7. 12. 2026):** televizor Hisense sílu signálu nevydává, proto USB tuner
+     DVB-T2 (Hauppauge WinTV-dualHD, Si2168) na Raspberry Pi přes anténní rozbočovač. Měří **samostatná služba**
+     `hlidac-tv` (oneshot + časovač 15 min), ne služba Hlídače: ta má `PrivateDevices=yes` a do DNS služby se kvůli
+     tuneru nesahá. Výsledky jdou jako čidla přes příjem 5a (token v `/var/lib/hlidac-tv/tv.json`, přijetí v GUI),
+     takže upozornění (`lock 1`, `cn_db 15`, nehlásí) a grafy jsou společné s ostatními čidly; vliv počasí na stránce
+     Počasí (C/N a výpadky naladění proti klidu, bez trasy k LTE vysílači). Obraz se nedekóduje.
+   - **Pořadí:** 5a → 5e → 5c → 5d (prototyp 1–2 úly) → zbytek úlů; 5b kdykoli; 5g po přechodu na RPi; 5h po zapojení tuneru; 5f volitelně.
