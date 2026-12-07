@@ -9,7 +9,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import cause, lte, outbound, queries, sms, traffic, weather
+from .. import cause, lte, outbound, queries, sms, traffic, weather, weather_deep, weather_path
 
 
 def register(app: FastAPI, ctx) -> None:
@@ -135,16 +135,16 @@ def register(app: FastAPI, ctx) -> None:
             ctx["acc"] = forecast.accuracy(conn)
             ctx["ptrend"] = ecowitt.pressure_trend(conn)
         with db.session() as conn:
-            ctx["cell"] = weather.current_cell(conn)
+            ctx["cell"] = weather_path.current_cell(conn)
         ctx["fmodel"] = forecast.load_model(db)
         ctx["eco"] = ecowitt.status(db)
         ctx["eco"]["running"] = bool(getattr(svc, "ecowitt", None) and svc.ecowitt.running)
         from .. import netutil
         ctx["my_ip"] = netutil.local_ip()
         ctx["my_net"] = ".".join(ctx["my_ip"].split(".")[:3]) + ".0/24" if ctx["my_ip"] else "192.168.1.0/24"
-        ctx["wpath"] = weather.path_status(db)
-        ctx["deep"] = weather.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
-        ctx["deep_verdicts"] = weather.DEEP_VERDICTS
+        ctx["wpath"] = weather_path.path_status(db)
+        ctx["deep"] = weather_deep.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
+        ctx["deep_verdicts"] = weather_deep.DEEP_VERDICTS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=weather.status(db), wx_verdicts=weather.VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
@@ -250,25 +250,25 @@ def register(app: FastAPI, ctx) -> None:
         """Poloha vysílače LTE: klik do mapy (vyplní souřadnice) nebo ruční zadání."""
         from urllib.parse import quote
         if action == "clear":
-            weather.clear_tower(db)
+            weather_path.clear_tower(db)
             msg = "Poloha vysílače smazána"
         else:
             try:
-                lat, lon = weather.parse_coords(coords)
-                tw = weather.set_tower(db, lat, lon, name)
+                lat, lon = weather_path.parse_coords(coords)
+                tw = weather_path.set_tower(db, lat, lon, name)
             except ValueError as exc:
                 msg = str(exc)
             else:
                 msg = f"Vysílač uložen: {tw['km']:.1f} km směrem {tw['dir']}".replace(".", ",")
                 if weather.enabled(db):
-                    threading.Thread(target=weather.fetch_path, args=(db,), name="weather-path", daemon=True).start()
+                    threading.Thread(target=weather_path.fetch_path, args=(db,), name="weather-path", daemon=True).start()
                     msg += " – stahuji srážky na trase, obnov stránku za chvíli"
         return RedirectResponse("/pocasi?msg=" + quote(msg) + "#mapa", status_code=303)
 
     @app.get("/api/weather/deep")
     def api_weather_deep():
         """Hlubší rozbor: zpoždění po dešti, námraza, sezóna, přepínání buněk (cache 1 h)."""
-        return weather.deep_cached(db)
+        return weather_deep.deep_cached(db)
 
     @app.get("/api/weather/history")
     def api_weather_history(days: int = 7):
