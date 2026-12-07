@@ -111,6 +111,17 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      `tailscale up --accept-dns=false`, box není exit node, Hlídač není DNS tailnetu, nepoužívat
      `tailscale serve` (obešel by ochranu `/setup`) ani Funnel. Instaluje uživatel podle oficiálního návodu,
      ne `install.sh`. README doplnit o přiznání, že Tailscale je cizí koordinační služba.
+   - **Vzdálený dohled – rozhodnutí (7. 12. 2026):** samostatná webová stránka v cloudu (Vercel + Supabase,
+     Hlídač by tam posílal souhrny) **zamítnuta**. Data o provozu sítě by ležela u cizí služby (proti zásadě
+     „nic ven“), šlo by o druhou aplikaci s vlastním přihlášením a ukazovala by jen kopii. Zamítnut i
+     Cloudflare Tunnel (vlastní doména není zdarma, Cloudflare vidí provoz, požadavky jdou jako z 127.0.0.1
+     a obešly by ochranu `/setup`). Vzdálený dohled = **Tailscale (5b) na data + healthchecks.io na výpadek
+     domu**. Obojí zapnout až na stále běžícím Raspberry Pi 3B+ (na herním PC by healthchecks hlásil každé
+     vypnutí).
+   - **5g – mobilní pohled (plán):** hlavní stránka a stránka Čidla (včelí váha, udírna, Ecowitt) dobře
+     čitelné na telefonu; web app manifest a ikona, aby šel Hlídač přidat na plochu telefonu a otevíral se
+     jako aplikace. Bez service workeru a bez ukládání dat v telefonu (vždy živá data přes Tailscale).
+     Manifest a ikona musí být v `PUBLIC_PATHS` (jen statické soubory, žádná data).
    - **5f – MQTT (volitelně, později):** jen pokud přibudou zařízení, která jinak neumí (Home Assistant,
      Zigbee2MQTT, Tasmota). Mosquitto samostatným volitelným skriptem, ne v `PKGS` v `install.sh`.
-   - **Pořadí:** 5a → 5e → 5c → 5d (prototyp 1–2 úly) → zbytek úlů; 5b kdykoli; 5f volitelně.
+   - **Pořadí:** 5a → 5e → 5c → 5d (prototyp 1–2 úly) → zbytek úlů; 5b kdykoli; 5g po přechodu na RPi; 5f volitelně.
