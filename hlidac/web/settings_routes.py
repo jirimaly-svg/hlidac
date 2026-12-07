@@ -1,0 +1,451 @@
+"""Nastavení: aktualizace, zálohy, router, upozornění, seznamy, heslo."""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+
+from .. import backup, fwcheck, lte, notify, routercheck
+from ..lists import recategorize_all, update_source
+from .app import TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
+
+
+def register(app: FastAPI, ctx) -> None:
+    """Zaregistruje cesty do aplikace; ctx nese sdílený stav z create_app."""
+    svc = ctx.svc
+    db = ctx.db
+    render = ctx.render
+    check_password = ctx.check_password
+    list_job = {"running": False, "message": None}   # stav aktualizace seznamů na pozadí
+    sessions = ctx.sessions
+    trial = ctx.trial
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request, msg: str | None = None):
+        with db.session() as conn:
+            sources = [dict(r) for r in conn.execute("SELECT * FROM list_sources ORDER BY id")]
+            db_stats = {
+                "queries": conn.execute("SELECT COUNT(*) FROM dns_queries").fetchone()[0],
+                "domains": conn.execute("SELECT COUNT(*) FROM domains").fetchone()[0],
+            }
+        size_mb = round(Path(db.path).stat().st_size / 1e6, 1) if Path(db.path).exists() else 0
+        return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
+                      job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
+                      size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
+                      health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
+                      upd=_update_ctx(),
+                      rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
+                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
+                      lte_on=lte.load_settings(db).enabled,
+                      backups=backup.list_backups(svc.cfg.home),
+                      bak_last=int(db.get_setting("backup_last") or 0),
+                      bak_error=db.get_setting("backup_error") or "",
+                      restore_pending=backup.has_pending(svc.cfg.home),
+                      restored=getattr(svc, "restored", False),
+                      under_systemd=running_as_service(), oui=_oui_info())
+
+    def _oui_info() -> dict:
+        from .. import oui
+        return oui.info()
+
+    # ------------------------------------------------------------ aktualizace
+    def _update_ctx() -> dict:
+        from .. import update
+        try:
+            latest = json.loads(db.get_setting("update_latest") or "null")
+        except ValueError:
+            latest = None
+        return {
+            "has_token": bool(db.get_setting("update_github_token")),
+            "latest": latest, "latest_date": update.fmt_date(latest["date"]) if latest else "",
+            "newer": update.is_newer(latest) if latest else None,
+            "error": db.get_setting("update_error") or "",
+            "checked": int(float(db.get_setting("update_checked") or 0)),
+            "can_update": update.can_update(svc.cfg.home), "pending": update.pending(svc.cfg.home),
+            "state": update.last_state(), "commit": update.current_commit(),
+            "previous": update.previous_release(), "branch": (latest or {}).get("branch", update.BRANCH),
+        }
+
+    def _upd(msg: str):
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#update", status_code=303)
+
+    def _check_now() -> str:
+        from .. import update
+        db.set_setting("update_checked", str(int(time.time())))
+        try:
+            latest = update.check_latest(db.get_setting("update_github_token") or "")
+        except RuntimeError as exc:
+            db.set_setting("update_error", str(exc))
+            return f"Kontrola selhala: {exc}"
+        db.set_setting("update_error", "")
+        db.set_setting("update_latest", json.dumps(latest))
+        newer = update.is_newer(latest)
+        if newer is None:
+            return f"Na GitHubu je verze z {update.fmt_date(latest['date'])} ({latest['sha']}); tahle kopie verzi nezná"
+        return (f"Je k dispozici nová verze z {update.fmt_date(latest['date'])}: {latest['message']}" if newer
+                else "Máš nejnovější verzi")
+
+    @app.post("/settings/update/token")
+    def update_token(token: str = Form(""), clear: str = Form("")):
+        from .. import update
+        if clear:
+            db.set_setting("update_github_token", "")
+            return _upd("Token smazán")
+        token = token.strip()
+        if not update.valid_token(token):
+            return _upd("Tohle nevypadá jako token GitHubu (github_pat_… nebo ghp_…)")
+        db.set_setting("update_github_token", token)
+        return _upd("Token uložen. " + _check_now())
+
+    @app.post("/settings/update/check")
+    def update_check():
+        return _upd(_check_now())
+
+    @app.post("/settings/update/run")
+    def update_run():
+        from .. import update
+        if trial or not update.can_update(svc.cfg.home):
+            return _upd("Aktualizace z webu jde jen v instalaci na Linuxu")
+        if not db.get_setting("update_github_token"):
+            return _upd("Nejdřív vlož token GitHubu")
+        update.request_update(svc.cfg.home)
+        return _upd("Aktualizace spuštěna – Hlídač se za chvíli na pár desítek sekund vypne. "
+                    "Stránka se sama obnoví.")
+
+    @app.post("/settings/update/rollback")
+    def update_rollback():
+        from .. import update
+        if trial or not update.can_update(svc.cfg.home):
+            return _upd("Návrat na předchozí verzi jde jen v instalaci na Linuxu")
+        st = update.last_state() or {}
+        if update.pending(svc.cfg.home) or st.get("state") == "running":
+            return _upd("Právě běží aktualizace nebo návrat – počkej, až doběhne")
+        if not update.previous_release():
+            return _upd("Starší verze není k dispozici")
+        update.request_rollback(svc.cfg.home)
+        return _upd("Návrat na předchozí verzi spuštěn – Hlídač se za chvíli na pár sekund vypne. "
+                    "Stránka se sama obnoví.")
+
+    # ------------------------------------------------------------ zálohy
+    def _bak(msg: str):
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#backup", status_code=303)
+
+    @app.post("/settings/backup/now")
+    def backup_now():
+        path = svc.backup_if_due(force=True)
+        if not path:
+            return _bak("Záloha se nepodařila: " + (db.get_setting("backup_error") or "neznámá chyba"))
+        return _bak(f"Záloha vytvořena: {path.name}")
+
+    @app.post("/settings/backup/download")
+    def backup_download(request: Request, name: str = Form(...), password: str = Form("")):
+        # Záloha obsahuje i heslo k routeru a tokeny (posudek S3): stažení chce heslo do GUI
+        # znovu, i když je uživatel přihlášený (otevřený prohlížeč, sdílený počítač).
+        err = check_password(request, password)
+        if err:
+            return _bak(f"Záloha se nestáhla: {err} Pro stažení zálohy zadej heslo do Hlídače.")
+        path = backup.backup_path(svc.cfg.home, name)
+        if not path:
+            raise HTTPException(404, "Záloha nenalezena")
+        return FileResponse(path, media_type="application/gzip", filename=name)
+
+    @app.post("/settings/backup/restore")
+    def backup_restore(request: Request, file: UploadFile = File(...), gui_password: str = Form("")):
+        # Obnova nahradí všechno včetně hesla do Hlídače a kanálu upozornění - bez hesla by si
+        # kdokoli s přihlášenou relací nahrál vlastní databázi a Hlídač převzal.
+        err = check_password(request, gui_password)
+        if err:
+            return _bak(f"Obnova nepřipravena: {err} Obnova ze zálohy chce heslo do Hlídače.")
+        err = backup.stage_restore(file.file, svc.cfg.home)
+        if err:
+            return _bak(f"Obnova nepřipravena: {err}")
+        if running_as_service():                # služba systemd: po ukončení ji systemd spustí znovu
+            def _restart():
+                time.sleep(1.5)
+                try:
+                    svc.stop()
+                finally:
+                    os._exit(75)                # nenulový kód -> Restart=on-failure
+            threading.Thread(target=_restart, daemon=True).start()
+            return _bak("Záloha nahrána. Hlídač se teď restartuje a obnoví ji – za 10–20 s obnov stránku "
+                        "a přihlas se heslem, které platilo v době zálohy.")
+        return _bak("Záloha nahrána. Obnova proběhne při příštím spuštění: ukonči Hlídač (ikona vedle hodin → "
+                    "Ukončit) a spusť ho znovu. Pak se přihlas heslem, které platilo v době zálohy.")
+
+    @app.post("/settings/backup/cancel-restore")
+    def backup_cancel_restore():
+        backup.cancel_pending(svc.cfg.home)
+        return _bak("Čekající obnova zrušena")
+
+    @app.post("/settings/router-check")
+    def router_check_now():
+        svc.lte.check_config_now()
+        return RedirectResponse("/settings?msg=Kontrola+routeru+proběhne+při+nejbližším+měření+(do+minuty)#router",
+                                status_code=303)
+
+    @app.post("/settings/router-firmware")
+    def router_firmware(enabled: str = Form(""), action: str = Form("save")):
+        if action == "check" and fwcheck.enabled(db):
+            threading.Thread(target=fwcheck.check, args=(db,), name="fwcheck", daemon=True).start()
+            msg = "Kontrola firmwaru běží – obnov stránku za pár vteřin"
+        else:
+            db.set_setting("fwcheck_enabled", "1" if enabled else "0")
+            if enabled:
+                db.set_setting("fwcheck_checked", "0")   # první kontrola při nejbližší údržbě
+            msg = "Kontrola nového firmwaru zapnuta" if enabled else "Kontrola nového firmwaru vypnuta"
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#router", status_code=303)
+
+    def _back(msg: str):
+        from urllib.parse import quote
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#notify", status_code=303)
+
+    @app.post("/settings/notify")
+    def notify_settings(request: Request, channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
+                        tg_token: str = Form(""), tg_chat: str = Form(""), detail: str = Form("full"),
+                        new_device: str = Form(""), malware: str = Form(""), domains: str = Form(""),
+                        router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
+                        health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
+                        activity: str = Form(""), daily: str = Form(""), daily_hour: int = Form(20),
+                        info_digest: str = Form(""), sensors: str = Form(""),
+                        outage_min: int = Form(3), data_daily_mb: int = Form(0),
+                        gui_password: str = Form("")):
+        old = notify.load_settings(db)
+        channel = channel if channel in ("ntfy", "telegram") else ""
+        # Kam upozornění chodí (a zapnutí přeposílání SMS s ověřovacími kódy) mění jen ten, kdo
+        # zná heslo: jinak by si kdokoli s otevřeným přihlášeným Hlídačem přesměroval zprávy k sobě.
+        tg_token = tg_token.strip()
+        if tg_token and (not TG_TOKEN_RE.fullmatch(tg_token)
+                         or verify_password(tg_token, db.get_setting("password_hash") or "")):
+            # správce hesel umí do pole tokenu vyplnit heslo do Hlídače - to by pak odcházelo
+            # v adrese na api.telegram.org
+            return _back("Nic se neuložilo: token bota nemá správný tvar (číslo:znaky od @BotFather).")
+        old_health = db.get_setting("health_ping_url") or ""
+        sensitive = (channel != old.channel
+                     or health_url.strip() != old_health
+                     or (ntfy_url.strip() and ntfy_url.strip() != old.ntfy_url)
+                     or (tg_chat.strip() and tg_chat.strip() != old.tg_chat)
+                     or bool(ntfy_token.strip()) or bool(tg_token.strip())
+                     or (bool(sms_fwd) and not old.sms))
+        if sensitive:
+            err = check_password(request, gui_password)
+            if err:
+                return _back(f"Nic se neuložilo: {err} Změna kanálu, adresy upozornění nebo zapnutí "
+                             "přeposílání SMS chce heslo do Hlídače.")
+        if channel == "ntfy" and not (ntfy_url.strip() or old.ntfy_url):
+            ntfy_url = notify.new_ntfy_url()
+        sets = {
+            "notify_channel": channel,
+            "notify_ntfy_url": ntfy_url.strip() or old.ntfy_url,
+            "notify_tg_chat": tg_chat.strip() or old.tg_chat,
+            "notify_detail": "short" if detail == "short" else "full",
+            "notify_new_device": "1" if new_device else "0",
+            "notify_malware": "1" if malware else "0",
+            "notify_domains": "1" if domains else "0",
+            "notify_router": "1" if router else "0",
+            "notify_sms": "1" if sms_fwd else "0",
+            "notify_health": "1" if health else "0",
+            "notify_weekly": "1" if weekly else "0",
+            "notify_upload": "1" if upload else "0",
+            "notify_activity": "1" if activity else "0",
+            "notify_daily": "1" if daily else "0",
+            "notify_daily_hour": str(max(0, min(daily_hour, 23))),
+            "notify_info_digest": "1" if info_digest else "0",
+            "notify_sensors": "1" if sensors else "0",
+            "notify_outage_min": str(max(0, min(outage_min, 1440))),
+            "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
+        }
+        from ..health import valid_ping_url
+        if not health_url.strip() or valid_ping_url(health_url):
+            sets["health_ping_url"] = health_url.strip()
+        if ntfy_token.strip():
+            sets["notify_ntfy_token"] = ntfy_token.strip()
+        if tg_token.strip():
+            sets["notify_tg_token"] = tg_token.strip()
+        for k, v in sets.items():
+            db.set_setting(k, v)
+        if channel and not old.channel:
+            svc.notifier.mark_current()   # starší upozornění už neposílat
+        if daily and not old.daily and datetime.now().hour >= max(0, min(daily_hour, 23)):
+            # zapnuto po nastavené hodině: dnešní souhrn už nechodí zpětně, první přijde zítra
+            from ..summary import DAILY_SENT_KEY
+            db.set_setting(DAILY_SENT_KEY, datetime.now().strftime("%Y-%m-%d"))
+        return _back("Nastavení upozornění uloženo")
+
+    @app.post("/settings/notify/test")
+    def notify_test():
+        st = notify.load_settings(db)
+        if not st.ready:
+            return _back("Nejdřív vyber a vyplň kanál upozornění")
+        try:
+            notify.send(st, "Hlídač: zkušební upozornění", "Upozornění do mobilu fungují.", "info")
+        except Exception as exc:
+            return _back(f"Zkušební upozornění se nepodařilo odeslat: {notify.describe_error(exc, st.channel)}")
+        return _back("Zkušební upozornění odesláno – zkontroluj mobil")
+
+    @app.post("/settings/notify/telegram-chat")
+    def notify_tg_chat(request: Request, tg_token: str = Form(""), gui_password: str = Form("")):
+        if tg_token.strip() and not TG_TOKEN_RE.fullmatch(tg_token.strip()):
+            return _back("Token bota nemá správný tvar (číslo:znaky od @BotFather).")
+        # chat ID = poslední, kdo botovi napsal - bez hesla by si ho mohl „najít“ kdokoli
+        err = check_password(request, gui_password)
+        if err:
+            return _back(f"Chat se nehledal: {err} Hledání chatu chce heslo do Hlídače.")
+        token = tg_token.strip() or notify.load_settings(db).tg_token
+        if not token:
+            return _back("Vlož nejdřív token bota")
+        try:
+            chat = notify.telegram_chat_id(token)
+        except Exception as exc:
+            return _back(f"Chat se nepodařilo načíst: {notify.describe_error(exc, 'telegram')}")
+        if not chat:
+            return _back("Chat nenalezen – pošli svému botovi v Telegramu libovolnou zprávu a zkus to znovu")
+        db.set_setting("notify_tg_token", token)
+        db.set_setting("notify_tg_chat", chat)
+        return _back(f"Chat nalezen ({chat})")
+
+    @app.post("/settings/notify/show-topic", response_class=HTMLResponse)
+    def notify_show_topic(request: Request, gui_password: str = Form("")):
+        # celé téma = kdo ho zná, dostává všechna upozornění (i SMS) - proto jen s heslem
+        err = check_password(request, gui_password)
+        if err:
+            return _back(f"Téma se nezobrazilo: {err}")
+        url = db.get_setting("notify_ntfy_url") or ""
+        from html import escape
+        return HTMLResponse("<!doctype html><meta charset='utf-8'><title>Téma ntfy · Hlídač</title>"
+                            "<link rel='stylesheet' href='/static/app.css'><main style='max-width:640px;margin:40px auto'>"
+                            "<h1>Téma ntfy</h1><p>V aplikaci ntfy se přihlas k odběru tohoto tématu:</p>"
+                            f"<p class='mono' style='font-size:16px;word-break:break-all'>{escape(url) or '–'}</p>"
+                            "<p class='small muted'>Kdo téma zná, dostává všechna upozornění Hlídače. Nikomu ho neposílej."
+                            "</p><p><a class='btn' href='/settings#notify'>Zpět do nastavení</a></p></main>",
+                            headers={"Cache-Control": "no-store"})
+
+    @app.post("/settings/notify/new-topic")
+    def notify_new_topic(request: Request, gui_password: str = Form("")):
+        err = check_password(request, gui_password)
+        if err:
+            return _back(f"Téma se nezměnilo: {err} Nové téma ntfy chce heslo do Hlídače.")
+        db.set_setting("notify_ntfy_url", notify.new_ntfy_url())
+        return _back("Vytvořeno nové téma ntfy – v aplikaci ntfy se přihlas k novému")
+
+    list_lock = threading.Lock()   # jen jedna aktualizace / přepnutí seznamů najednou
+
+    def _run_list_update(source_id: int):
+        errors = []
+        try:
+            with db.session() as conn:
+                ids = ([source_id] if source_id else
+                       [r[0] for r in conn.execute("SELECT id FROM list_sources WHERE enabled=1")])
+            for sid in ids:
+                _, err = update_source(db, sid)
+                if err:
+                    errors.append(err)
+            with db.session() as conn:
+                n = svc.categorizer.load_lists(conn)
+            changed = recategorize_all(db, svc.categorizer)
+            list_job["message"] = (f"Hotovo: {n} domén v seznamech, překategorizováno {changed}."
+                                   + (f" Chyby: {len(errors)}" if errors else ""))
+        except Exception:
+            log.exception("Aktualizace seznamů selhala")
+            list_job["message"] = "Aktualizace seznamů selhala – podrobnosti v hlidac.log."
+        finally:
+            list_job["running"] = False
+            list_lock.release()
+
+    def _run_list_toggle():
+        try:
+            with db.session() as conn:
+                svc.categorizer.load_lists(conn)
+            changed = recategorize_all(db, svc.categorizer)
+            list_job["message"] = f"Hotovo: překategorizováno {changed} domén."
+        except Exception:
+            log.exception("Přepočet kategorií selhal")
+            list_job["message"] = "Přepočet kategorií selhal – podrobnosti v hlidac.log."
+        finally:
+            list_job["running"] = False
+            list_lock.release()
+
+    def _start_list_job(target, args, message) -> bool:
+        """Spustí úlohu se seznamy na pozadí, jen když žádná jiná neběží. Zámek uvolňuje
+        úloha sama; když se vlákno nepodaří spustit, uvolní se hned (jinak by zůstal navždy)."""
+        if not list_lock.acquire(blocking=False):
+            return False
+        try:
+            list_job["running"] = True
+            list_job["message"] = message
+            threading.Thread(target=target, args=args, daemon=True).start()
+        except BaseException:
+            list_job["running"] = False
+            list_lock.release()
+            raise
+        return True
+
+    def _lists_busy():
+        from urllib.parse import quote
+        return RedirectResponse("/settings?msg=" + quote("Právě běží aktualizace nebo přepočet seznamů, "
+                                                         "zkus to za chvíli.") + "#lists", status_code=303)
+
+    @app.post("/settings/lists/update")
+    def lists_update(source_id: int = Form(0)):
+        if not _start_list_job(_run_list_update, (source_id,), "Stahuji seznamy…"):
+            return _lists_busy()
+        return RedirectResponse("/settings", status_code=303)
+
+    def _run_oui_update():
+        from .. import oui
+        try:
+            list_job["message"] = oui.update(db)
+        except Exception as exc:
+            log.warning("Aktualizace databáze výrobců selhala: %s", exc)
+            list_job["message"] = "Databázi výrobců se nepodařilo stáhnout – podrobnosti v hlidac.log."
+        finally:
+            list_job["running"] = False
+            list_lock.release()
+
+    @app.post("/settings/oui/update")
+    def oui_update():
+        if not _start_list_job(_run_oui_update, (), "Stahuji databázi výrobců…"):
+            return _lists_busy()
+        return RedirectResponse("/settings", status_code=303)   # nahoru: tam je zpráva o průběhu
+
+    @app.post("/settings/lists/{source_id}/toggle")
+    def lists_toggle(source_id: int):
+        # nejdřív zámek, pak změna: přepnutí během jiné úlohy by se jinak tiše ztratilo
+        # (GUI by ukazovalo seznam vypnutý, ale kategorie by se podle něj dál počítaly)
+        if not list_lock.acquire(blocking=False):
+            return _lists_busy()
+        try:
+            with db.session() as conn:
+                conn.execute("UPDATE list_sources SET enabled=1-enabled WHERE id=?", (source_id,))
+            list_job["running"] = True
+            list_job["message"] = "Přepočítávám kategorie…"
+            threading.Thread(target=_run_list_toggle, daemon=True).start()
+        except BaseException:
+            list_job["running"] = False
+            list_lock.release()
+            raise
+        return RedirectResponse("/settings", status_code=303)
+
+    @app.post("/settings/scan")
+    def scan_now():
+        svc.discovery.scan_now()
+        return RedirectResponse("/settings?msg=Sken+sítě+spuštěn", status_code=303)
+
+    @app.post("/settings/password")
+    def change_password(request: Request, old: str = Form(...), new: str = Form(...)):
+        from urllib.parse import quote
+        if len(new) < 8:
+            return RedirectResponse("/settings?msg=Heslo+nezměněno+(nové+je+kratší+než+8+znaků)", status_code=303)
+        err = check_password(request, old)
+        if err:
+            return RedirectResponse("/settings?msg=" + quote(f"Heslo nezměněno: {err}"), status_code=303)
+        db.set_setting("password_hash", hash_password(new))
+        sessions.drop_others(request.session.get("sid"))  # ostatní zařízení se musí přihlásit znovu
+        return RedirectResponse("/settings?msg=Heslo+změněno+(ostatní+zařízení+byla+odhlášena)",
+                                status_code=303)

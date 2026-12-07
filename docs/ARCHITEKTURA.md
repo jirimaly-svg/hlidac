@@ -50,7 +50,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `backup.py`, `update.py` | denní zálohy DB, stažení a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
 | `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (Windows); přenosná zkušební verze s ukázkovými daty |
-| `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně |
+| `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně. `app.py` = sestavení aplikace, přihlášení a ochrana (Host, Origin, session); cesty po stránkách v `pages.py`, `settings_routes.py`, `connection_routes.py`, `api.py` |
 
 ## Datový model
 

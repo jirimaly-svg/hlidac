@@ -1,0 +1,33 @@
+"""Web je rozdělený do modulů podle stránek: všechny cesty se musí zaregistrovat a nic se neztratit."""
+import pytest
+from fastapi.routing import APIRoute
+
+
+@pytest.fixture()
+def svc(tmp_path):
+    (tmp_path / "hlidac.toml").write_text('[dns]\nport=53530\n', encoding="utf-8")
+    from hlidac.__main__ import Services
+    return Services(str(tmp_path))
+
+
+def test_vsechny_cesty_jsou_zaregistrovane(svc):
+    from hlidac.web import app as webapp
+    app = webapp.create_app(svc)
+    paths = {(m, r.path) for r in app.routes if isinstance(r, APIRoute) for m in r.methods}
+    for expected in [("GET", "/"), ("GET", "/login"), ("POST", "/setup"), ("GET", "/devices"),
+                     ("GET", "/settings"), ("POST", "/settings/lists/update"), ("GET", "/connection"),
+                     ("GET", "/pocasi"), ("GET", "/cidla"), ("GET", "/api/status"), ("GET", "/api/lte/series")]:
+        assert expected in paths, expected
+    assert len(paths) == 78                          # stejně jako před rozdělením
+
+
+def test_zadna_cesta_neni_dvakrat(svc):
+    from hlidac.web import app as webapp
+    app = webapp.create_app(svc)
+    seen = [(m, r.path) for r in app.routes if isinstance(r, APIRoute) for m in r.methods]
+    assert len(seen) == len(set(seen))
+
+
+def test_soubor_pomlcka_v_koreni_neni():
+    from pathlib import Path
+    assert not (Path(__file__).resolve().parents[1] / "-").exists()
