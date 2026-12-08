@@ -73,6 +73,17 @@ trap 'exit 143' TERM INT HUP
 exec 9>/run/hlidac-install.lock
 flock -n 9 || die "Už běží jiná instalace nebo aktualizace Hlídače – počkej, až doběhne."
 command -v apt-get >/dev/null || die "Tento skript je pro Linux Mint / Ubuntu (chybí apt-get)."
+# --- architektura (začátek)
+# 32bitový systém (Raspberry Pi OS 32-bit = armhf) nemá hotové balíčky knihoven (pillow, pydantic-core…),
+# pip by spadl až po minutách s nesrozumitelnou chybou. Ověřit hned, dřív než se cokoli změní.
+ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
+case "$ARCH" in
+    amd64|x86_64|arm64|aarch64) ;;
+    armhf|armel|armv6l|armv7l|i386|i686)
+        die "Systém je 32bitový ($ARCH). Hlídač potřebuje 64bitový. Na Raspberry Pi nahraj v Raspberry Pi Imageru Raspberry Pi OS Lite (64-bit)." ;;
+    *) warn "Neznámá architektura $ARCH – zkouším pokračovat." ;;
+esac
+# --- architektura (konec)
 command -v systemctl >/dev/null || die "Chybí systemd (systemctl) – tento skript je pro Linux Mint / Ubuntu."
 if [ -r /etc/os-release ]; then
     # shellcheck disable=SC1091

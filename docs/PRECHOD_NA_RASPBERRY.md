@@ -87,6 +87,10 @@ nechte běžet, dokud v kroku 9 nepřepnete router.
     rozbor počasí i čas denního souhrnu.
   - záložka Služby: **Povolit SSH**, přihlášení heslem
 - [ ] Uložte, potvrďte a nechte kartu zapsat.
+- Místo SD karty jde použít i **USB flashku** (8 GB a víc): v Imageru ji zvolte jako úložiště, z Raspberry Pi
+  vyndejte SD kartu a flashku zapojte do USB. Raspberry Pi 3B+ z ní nastartuje samo (první start trvá 3–5 minut).
+  Hodí se, když nemáte čtečku karet. Když se Raspberry Pi ani po 5 minutách neozve, zkuste jinou flashku.
+- Instalace v kroku 4 32bitový systém hned na začátku odmítne. Kdyby se to stalo, nahrajte znovu **64-bit**.
 
 ### 2. Zapojit Raspberry Pi
 
