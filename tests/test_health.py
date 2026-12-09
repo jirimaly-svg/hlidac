@@ -273,3 +273,45 @@ def test_sluzba_hlidaciho_psa_nezapina_v_unite():
     inst = (Path(__file__).resolve().parents[1] / "scripts/linux/install.sh").read_text(encoding="utf-8")
     assert "WatchdogSec=" not in inst.replace("Záměrně ne WatchdogSec", "")
     assert "Environment=HLIDAC_WATCHDOG=120" in inst and "NotifyAccess=main" in inst and "LimitCORE=0" in inst
+
+
+# ------------------------------------------------------------------ napájení a teplota Raspberry Pi
+
+UV_NOW = {"undervoltage_now": True, "undervoltage_past": True}
+UV_PAST = {"undervoltage_now": False, "undervoltage_past": True}
+OK_PI = {"undervoltage_now": False, "undervoltage_past": False}
+
+
+def test_undervoltage_alert_once_per_boot(svc):
+    h = health.HealthMonitor(svc.db, FakeDNS())
+    h.check_power(1000, power=UV_NOW, temp=50.0, boot="b1")
+    h.check_power(1300, power=UV_NOW, temp=50.0, boot="b1")       # stejný běh: znovu ne
+    a = alerts(svc)
+    assert len(a) == 1 and a[0]["severity"] == "high" and "podpětí" in a[0]["title"]
+    h.check_power(2000, power=UV_PAST, temp=50.0, boot="b2")      # po restartu znovu
+    a = alerts(svc)
+    assert len(a) == 2 and a[1]["severity"] == "warn"
+    assert notify.wanted(a[0], notify.load_settings(svc.db))      # jde do mobilu
+
+
+def test_power_ok_and_not_a_pi_send_nothing(svc):
+    h = health.HealthMonitor(svc.db, FakeDNS())
+    h.check_power(1000, power=OK_PI, temp=60.0, boot="b1")
+    h.check_power(1000, power={}, temp=95.0, boot="b1")           # PC/Windows: bez firmwaru Pi
+    assert not alerts(svc)
+
+
+def test_overheat_alert_with_cooldown(svc):
+    h = health.HealthMonitor(svc.db, FakeDNS())
+    h.check_power(10_000, power=OK_PI, temp=82.5, boot="b1")
+    h.check_power(10_000 + 3600, power=OK_PI, temp=83.0, boot="b1")
+    assert len(alerts(svc)) == 1 and "82.5" in alerts(svc)[0]["title"]
+    h.check_power(10_000 + 7 * 3600, power=OK_PI, temp=81.0, boot="b1")
+    assert len(alerts(svc)) == 2
+
+
+def test_tick_power_check_failure_does_not_break_tick(svc, monkeypatch):
+    h = health.HealthMonitor(svc.db, FakeDNS())
+    monkeypatch.setattr(health.sysinfo, "throttled", lambda: (_ for _ in ()).throw(RuntimeError("x")))
+    h.tick(5000)                                                  # nesmí spadnout
+    assert svc.db.get_setting("alive_ts") == "5000"
