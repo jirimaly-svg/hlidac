@@ -16,8 +16,10 @@ import threading
 import time
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import sysinfo
 from .db import Database, now
 from .store import add_alert
 
@@ -31,6 +33,17 @@ PROBE_NAME = "hlidac-kontrola.invalid"   # Recorder ho nezaznamenává (stejně 
 PROBE_FAILS = 3              # tolik neodpovězených kontrol po sobě = DNS je zaseknuté
 WATCHDOG_STALE = 5 * 60      # bez úspěšné kontroly déle než tohle -> systemd Hlídač restartuje
 STUCK_ALERT_EVERY = 3600     # upozornění na zaseknuté DNS nejvýš jednou za hodinu (i přes restarty)
+POWER_EVERY = 5 * 60         # napájení a teplotu Raspberry Pi kontrolovat každých 5 minut
+TEMP_ALERT_EVERY = 6 * 3600  # upozornění na přehřátí nejvýš jednou za 6 hodin (i přes restarty)
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+
+
+def boot_id(path: Path = BOOT_ID) -> str:
+    """Identifikátor běhu systému: příznak „podpětí od startu“ se maže až restartem Raspberry Pi."""
+    try:
+        return path.read_text().strip() or "?"
+    except OSError:
+        return "?"
 
 
 def fmt_duration(sec: int) -> str:
@@ -79,6 +92,7 @@ class HealthMonitor:
         self._dns_down_since: float | None = None
         self._dns_alerted = False
         self._last_ping = 0.0
+        self._last_power = 0.0
         self.last_ping_ok: int | None = None
         self.last_ping_error: str | None = None
         self._probe_fails = 0
@@ -131,6 +145,41 @@ class HealthMonitor:
         url = (self.db.get_setting("health_ping_url") or "").strip()
         if url and not self.trial and (t - self._last_ping >= PING_EVERY or not healthy):
             self._ping(url, healthy, t)
+        if not self.trial and t - self._last_power >= POWER_EVERY:
+            self._last_power = t
+            try:
+                self.check_power(t)
+            except Exception:
+                log.exception("Kontrola napájení selhala")
+
+    def check_power(self, t: float, power: dict | None = None, temp: float | None = None,
+                    boot: str | None = None) -> None:
+        """Podpětí a přehřátí Raspberry Pi do mobilu. Jen čte; mimo Raspberry Pi nedělá nic."""
+        p = sysinfo.throttled() if power is None else power
+        if not p:
+            return      # není Raspberry Pi (Windows, PC): teplota PC pod zátěží by dělala planá upozornění
+        if p.get("undervoltage_now") or p.get("undervoltage_past"):
+            boot = boot or boot_id()
+            if self.db.get_setting("power_alert_boot") != boot:     # jednou za běh systému
+                self.db.set_setting("power_alert_boot", boot)
+                now_ = bool(p.get("undervoltage_now"))
+                with self.db.session() as conn:
+                    add_alert(conn, "health", "high" if now_ else "warn",
+                              "Raspberry Pi má málo proudu (podpětí)" if now_ else
+                              "Raspberry Pi mělo od startu podpětí",
+                              detail={"příčina": "slabý zdroj nebo kabel",
+                                      "co dělat": "oficiální zdroj 5 V / 2,5 A, krátký kvalitní kabel",
+                                      "hrozí": "restarty, poškození karty, výpadek DNS celé domácnosti"},
+                              ts=int(t))
+        temp = sysinfo.temperature() if temp is None else temp
+        if temp is not None and temp >= sysinfo.TEMP_WARN:
+            last = self.db.get_setting("temp_alert_ts")
+            if not last or t - int(last) >= TEMP_ALERT_EVERY:
+                self.db.set_setting("temp_alert_ts", str(int(t)))
+                with self.db.session() as conn:
+                    add_alert(conn, "health", "warn", f"Raspberry Pi je přehřáté ({temp} °C)",
+                              detail={"co dělat": "zkontroluj větrání krabičky, nedávej ho k topení"},
+                              ts=int(t))
 
     def _check_dns(self, t: float) -> bool:
         if self.dns.running:
