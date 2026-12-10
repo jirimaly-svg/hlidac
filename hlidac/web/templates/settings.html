@@ -30,6 +30,7 @@
     <h2>Soukromí</h2>
     <p>Hlídač nemá žádnou telemetrii a nic neodesílá. Navenek komunikuje jen:</p>
     <ul>
+      {% if blk.categories %}<li><strong>blokuje</strong> reklamy a sledování (Blokování níže) – zablokovaná doména dostane adresu 0.0.0.0.</li>{% endif %}
       <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
       <li>stažením seznamů domén níže – <strong>jen když klikneš na tlačítko</strong>.</li>
       <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/connection">Připojení</a>.</li>
@@ -287,6 +288,38 @@ https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }
   <p class="small muted">Nahraj soubor <span class="mono">.db.gz</span> stažený odsud (třeba z notebooku). Nahradí se všechno:
     zařízení, historie, nastavení i heslo do Hlídače (platí heslo z doby zálohy). Současná data se předtím uloží jako záloha.
     <strong>Záloha obsahuje i heslo k routeru a token Telegramu</strong> – neposílej ji nikomu a neukládej do cloudu.</p>
+</div>
+
+<div class="panel" id="blokovani" style="margin-top:16px">
+  <h2>Blokování reklam a sledování</h2>
+  <p class="small muted">Hlídač může zařízením v síti nevydat adresy reklam a sledování – stránky se načítají rychleji,
+    šetří se data z LTE a výrobci méně vidí. Blokuje jen domény ze <a href="#lists">stažených seznamů</a> (přesný
+    název) a domény, kterým ručně dáš kategorii na stránce Domény – ruční kategorie má vždy přednost. Když něco
+    přestane fungovat, pozastav blokování nebo přidej doménu do výjimek. Funguje, až je Hlídač DNS celé sítě
+    (v routeru); zařízení s vlastním DNS (např. 8.8.8.8, iCloud Soukromý přenos) ho obejdou.</p>
+  {% if blk.categories %}
+  <p>{% if blk.paused %}<strong>Pozastaveno</strong> do {{ blk.pause_until|int|ts('%H:%M') }}
+    {% else %}<span class="dot on"></span><strong>Blokuje</strong>{% endif %}
+    · za 24 h zablokováno {{ blk.blocked_24h }} dotazů{% if not blk.list_domains %} · <span style="color:var(--high)">
+    seznamy nejsou stažené – zatím se blokují jen ručně označené domény</span>{% endif %}</p>
+  <form method="post" action="/settings/blocking/pause" class="row" style="gap:8px;margin-bottom:10px">
+    {% if blk.paused %}<button class="btn small" name="minutes" value="0">Zapnout hned</button>
+    {% else %}<button class="btn small" name="minutes" value="30">Pozastavit na 30 min</button>
+    <button class="btn small" name="minutes" value="240">na 4 h</button>{% endif %}
+  </form>
+  {% endif %}
+  <form method="post" action="/settings/blocking">
+    <div class="row" style="gap:14px;flex-wrap:wrap">
+      {% for c, label in blk.choices %}<label><input type="checkbox" name="categories" value="{{ c }}"
+        {% if c in blk.categories %}checked{% endif %}> {{ label }}</label>{% endfor %}
+    </div>
+    <p class="small muted" style="margin:6px 0">Doporučení: Reklama, Sledování a Škodlivé. Telemetrie umí rozbít
+      aplikace některých zařízení (televize, mobilní aplikace) – zapni ji, až blokování týden běží bez potíží.</p>
+    <label class="small">Nikdy neblokovat (doména po řádcích, platí i pro poddomény):</label>
+    <textarea name="allow" rows="3" style="width:100%" placeholder="napr. doubleclick.net">{{ blk.allow }}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn primary">Uložit</button>
+      <span class="small muted">nic nezaškrtnuté = blokování vypnuté (Hlídač jen sleduje)</span></div>
+  </form>
 </div>
 
 <div class="panel" id="lists" style="margin-top:16px">

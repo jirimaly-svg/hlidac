@@ -205,6 +205,8 @@ def register(app: FastAPI, ctx) -> None:
             elif category in CATEGORIES:
                 conn.execute("UPDATE domains SET category=?, category_source='manual' WHERE id=?",
                              (category, domain_id))
+        if getattr(svc, "blocker", None):
+            svc.blocker.reload(db)          # ruční kategorie = výjimka nebo blokování
         return RedirectResponse(request.headers.get("referer") or "/domains", status_code=303)
 
     @app.get("/zmeny", response_class=HTMLResponse)
