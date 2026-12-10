@@ -74,11 +74,38 @@ def parse_throttled(value: str) -> dict | None:
             "temp_limit_past": bool(v & 1 << 19)}
 
 
-def throttled(sysfs: Path = THROTTLED_SYSFS) -> dict | None:
+HWMON = Path("/sys/class/hwmon")
+_hwmon_seen_low = False   # podpětí zachycené čidlem od startu Hlídače (čidlo samo historii nemá)
+
+
+def hwmon_power(root: Path = HWMON) -> dict | None:
+    """Podpětí z čidla rpi_volt (in0_lcrit_alarm). Novější jádra (např. 6.18 v Raspberry Pi OS 13)
+    už nemají firmware/get_throttled a vcgencmd služba nesmí (PrivateDevices), čidlo ale číst jde."""
+    global _hwmon_seen_low
+    try:
+        for d in sorted(root.iterdir()):
+            try:
+                if (d / "name").read_text().strip() != "rpi_volt":
+                    continue
+                now = (d / "in0_lcrit_alarm").read_text().strip() == "1"
+            except OSError:
+                continue
+            _hwmon_seen_low = _hwmon_seen_low or now
+            return {"raw": "rpi_volt", "undervoltage_now": now, "throttled_now": False, "temp_limit_now": False,
+                    "undervoltage_past": _hwmon_seen_low, "throttled_past": False, "temp_limit_past": False}
+    except OSError:
+        pass
+    return None
+
+
+def throttled(sysfs: Path = THROTTLED_SYSFS, hwmon: Path = HWMON) -> dict | None:
     try:
         return parse_throttled(sysfs.read_text())
     except OSError:
         pass
+    p = hwmon_power(hwmon)
+    if p is not None:
+        return p
     exe = shutil.which("vcgencmd")
     if not exe:
         return None
