@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.0.1 – 10. 12. 2026
+
+- Stav systému zase ukazuje napájení i na novém Raspberry Pi OS: čte se z čidla napětí, protože
+  dřívější cesta v novém jádře chybí. Upozornění na podpětí do mobilu tak funguje i tam.
+
 ## 1.0.0 – 10. 12. 2026
 
 První verze s číslem a první verze na Raspberry Pi.
