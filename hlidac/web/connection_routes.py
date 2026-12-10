@@ -287,6 +287,21 @@ def register(app: FastAPI, ctx) -> None:
         svc.lte.reload()
         return RedirectResponse("/connection?msg=Měřím+–+obnov+stránku+za+chvíli", status_code=303)
 
+    @app.post("/connection/router-break")
+    def connection_router_break(action: str = Form("start"), back: str = Form("")):
+        """„Pustit mě do routeru“: router pustí do správy jen jedno přihlášení, Hlídač se proto
+        na pár minut nepřihlašuje. „Číst router hned“ přestávku ukončí."""
+        if action == "end":
+            svc.lte.router_break_end()
+            msg = "Hlídač zase čte router"
+        else:
+            svc.lte.router_break()
+            until = datetime.fromtimestamp(svc.lte.router_break_until).strftime("%H:%M")
+            msg = (f"Hlídač se do {until} k routeru nepřihlásí – za pár vteřin se do jeho správy dostaneš. "
+                   "Až budeš hotový, z routeru se odhlas.")
+        path = "/" if back == "home" else "/connection"
+        return RedirectResponse(f"{path}?msg={quote(msg)}", status_code=303)
+
     @app.post("/connection/import")
     async def connection_import(file: UploadFile = File(...)):
         raw = await file.read()

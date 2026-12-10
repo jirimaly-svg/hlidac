@@ -15,6 +15,19 @@
 </div>
 
 {% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if st.enabled and st.password %}
+<form method="post" action="/connection/router-break" class="row" style="gap:10px;align-items:center;margin-bottom:12px">
+  {% if mon.router_break_active %}
+  <span class="small">Hlídač se do <strong>{{ mon.router_break_until|ts('%H:%M') }}</strong> k routeru nepřihlásí,
+    správa routeru je volná pro tebe.</span>
+  <button class="btn small" name="action" value="end">Číst router hned</button>
+  {% else %}
+  <button class="btn small" name="action" value="start">Pustit mě do routeru (5 min)</button>
+  <span class="small muted">Router pustí do správy jen jedno přihlášení najednou. Hlídač se k němu přihlašuje
+    při každém měření, takže tě občas nepustí – tímhle se na 5 minut stáhne.</span>
+  {% endif %}
+</form>
+{% endif %}
 {% if not st.enabled %}
 <div class="info-banner">
   <strong>Měření je vypnuté.</strong> Zapni ho v nastavení dole. Hlídač pak každou minutu pošle pár pingů na internet

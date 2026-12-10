@@ -329,6 +329,7 @@ class RouterAuthError(RouterLoginError):
 
 
 LOGIN_BACKOFF = (15 * 60, 3600, 6 * 3600)  # odklad po 2., 3., 4.+ neúspěšném přihlášení v řadě
+ROUTER_BREAK = 5 * 60  # „Pustit mě do routeru“: router pustí do správy jen jedno přihlášení najednou
 
 
 def auth_pause_key(url: str, password: str) -> str:
@@ -601,6 +602,7 @@ class LteMonitor:
         self.router_auth_paused = False  # router odmítl heslo – čtení stojí do uložení nastavení
         self._login_failures = 0          # neúspěšná přihlášení v řadě (jiná chyba než špatné heslo)
         self._login_next = 0.0            # dřív se o přihlášení nepokoušet
+        self.router_break_until = 0.0     # do té doby se k routeru nepřihlašovat (je v něm uživatel)
 
     def _cell_probe(self) -> dict:
         try:
@@ -647,6 +649,27 @@ class LteMonitor:
         self._config_now = True
         self._wake.set()
 
+    def router_break(self, seconds: int = ROUTER_BREAK) -> None:
+        """Na chvíli se k routeru nepřihlašovat, ať se do jeho správy dostane uživatel.
+        Jen v paměti: restart Hlídače přestávku ukončí, nic se neukládá."""
+        self.router_break_until = time.time() + max(0, seconds)
+        log.info("Přestávka ve čtení routeru na %d min (uživatel jde do správy routeru)", seconds // 60)
+
+    def router_break_end(self) -> None:
+        """Přestávku ukončit a router přečíst hned."""
+        self._router_break_over()
+        self._wake.set()
+
+    def _router_break_over(self) -> None:
+        # uživatel v routeru nejspíš něco měnil: nastavení routeru porovnat hned, ne až za CONFIG_INTERVAL
+        self.router_break_until = 0.0
+        self._config_now = True
+        log.info("Přestávka ve čtení routeru skončila")
+
+    @property
+    def router_break_active(self) -> bool:
+        return time.time() < self.router_break_until
+
     def reload(self, resume_auth: bool = False) -> None:
         """Nové přihlášení k routeru a měření hned. Pauzu kvůli heslu a odklad přihlášení ruší jen
         uložení nastavení (resume_auth) – „Měřit teď“ ne, jinak by pět kliknutí router zablokovalo."""
@@ -686,9 +709,13 @@ class LteMonitor:
         paused = bool(st.password) and \
             self.db.get_setting("lte_auth_paused") == auth_pause_key(st.router_url, st.password)
         self.router_auth_paused = paused
+        if self.router_break_until and not self.router_break_active:
+            self._router_break_over()         # přestávka doběhla sama
         if paused:
             router_err = "router: čtení pozastaveno – router odmítl heslo"
             errors.append(router_err)
+        elif st.password and self.router_break_active:
+            pass  # uživatel je ve správě routeru: signál se teď nečte, internet se měří dál (není to chyba)
         elif st.password and time.time() < self._login_next:
             router_err = "router: přihlášení se nedaří – další pokus v " + \
                 time.strftime("%H:%M", time.localtime(self._login_next))

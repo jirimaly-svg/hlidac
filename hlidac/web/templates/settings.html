@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Nastavení</h1>
 <div class="sub">Konfigurace se mění v souboru <span class="mono">{{ cfg.home }}/hlidac.toml</span> (po změně restartuj aplikaci).</div>
-{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if msg and not msg_at %}<div class="info-banner">{{ msg }}</div>{% endif %}
 {% if job.message %}<div class="info-banner">{{ job.message }}{% if job.running %} (obnov stránku za chvíli){% endif %}</div>{% endif %}
 
 <div class="grid g2">
@@ -90,6 +90,7 @@
 
 <div class="panel" style="margin-top:16px" id="notify">
   <h2>Upozornění do mobilu</h2>
+  {% if msg and msg_at == 'notify' %}<div class="info-banner">{{ msg }}</div>{% endif %}
   {% if trial %}<div class="alert-banner small"><strong>Zkušební verze:</strong> upozornění jsou vypnutá a po každém spuštění
     se vypnou znovu, aby do mobilu nechodily zprávy dvakrát (SMS už přeposílá <span class="mono">lte_monitor.py</span>).</div>{% endif %}
   <form method="post" action="/settings/notify">
@@ -107,7 +108,8 @@
               Název tématu je náhodný – kdo ho nezná, zprávy neuvidí.</div></td></tr>
           <tr><td>Telegram</td><td>
             <input type="password" name="tg_token" placeholder="{{ 'token bota uložen' if ns.tg_token else 'token bota od @BotFather' }}" autocomplete="new-password" style="width:100%">
-            <input name="tg_chat" value="{{ ns.tg_chat }}" placeholder="chat ID" style="width:100%;margin-top:4px">
+            <input name="tg_chat" value="{{ ns.tg_chat }}" placeholder="chat ID (číslo)" style="width:100%;margin-top:4px"
+                   autocomplete="off" inputmode="numeric" spellcheck="false" data-lpignore="true" data-1p-ignore>
             <div class="small muted">Bota vytvoříš v Telegramu u @BotFather, pošli mu libovolnou zprávu
               a klikni na „Najít chat ID“.</div></td></tr>
           <tr><td>Obsah zpráv</td><td>
@@ -151,6 +153,9 @@
     <div class="row" style="margin-top:10px">
       <button class="btn primary">Uložit</button>
       <label class="small" style="display:flex;align-items:center;gap:6px">Heslo do Hlídače
+        {# skryté „jméno“ pro správce hesel: jinak si za jméno vezmou chat ID nebo jiné pole a vyplňují ho #}
+        <input type="text" autocomplete="username" value="hlidac" tabindex="-1" aria-hidden="true"
+               style="position:absolute;left:-9999px;width:1px;height:1px" readonly>
         <input type="password" name="gui_password" autocomplete="current-password" style="width:150px"></label>
       <span class="small muted">potřeba jen při změně kanálu nebo adresy, zapnutí SMS, hledání chatu a novém tématu</span>
       {% if ns.ready %}<button class="btn" formaction="/settings/notify/test">Poslat zkušební upozornění</button>{% endif %}

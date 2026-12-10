@@ -7,7 +7,9 @@
   <p class="muted">Lokální monitor domácí sítě</p>
   {% if error %}<div class="alert-banner">{{ error }}</div>{% endif %}
   <form method="post" action="/login">
-    <input type="password" name="password" placeholder="Heslo" autofocus required>
+    <input type="text" autocomplete="username" value="hlidac" tabindex="-1" aria-hidden="true"
+           style="position:absolute;left:-9999px;width:1px;height:1px" readonly>
+    <input type="password" name="password" placeholder="Heslo" autocomplete="current-password" autofocus required>
     <button class="btn primary" style="width:100%">Přihlásit</button>
   </form>
   <p class="small muted" style="margin-top:12px">Verze {{ VERSION }}</p>
