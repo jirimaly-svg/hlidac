@@ -18,7 +18,7 @@ def test_vsechny_cesty_jsou_zaregistrovane(svc):
                      ("GET", "/settings"), ("POST", "/settings/lists/update"), ("GET", "/connection"),
                      ("GET", "/pocasi"), ("GET", "/cidla"), ("GET", "/api/status"), ("GET", "/api/lte/series")]:
         assert expected in paths, expected
-    assert len(paths) == 82          # 78 před rozdělením + /stav + /connection/router-break + /zmeny + wake
+    assert len(paths) == 83          # 78 před rozdělením + /stav + router-break + /zmeny + wake + weby
 
 
 def test_zadna_cesta_neni_dvakrat(svc):

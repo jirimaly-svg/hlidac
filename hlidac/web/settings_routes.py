@@ -12,7 +12,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
-from .. import backup, fwcheck, lte, notify, routercheck
+from .. import backup, fwcheck, lte, notify, routercheck, weby
 from ..lists import recategorize_all, update_source
 from .app import TG_CHAT_RE, TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
 
@@ -44,6 +44,7 @@ def register(app: FastAPI, ctx) -> None:
                       upd=_update_ctx(),
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
                       fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
+                      web_sites=weby.load_sites(db), web_state=weby.load_state(db),
                       lte_on=lte.load_settings(db).enabled,
                       backups=backup.list_backups(svc.cfg.home),
                       bak_last=int(db.get_setting("backup_last") or 0),
@@ -192,6 +193,17 @@ def register(app: FastAPI, ctx) -> None:
         svc.lte.check_config_now()
         return RedirectResponse("/settings?msg=Kontrola+routeru+proběhne+při+nejbližším+měření+(do+minuty)#router",
                                 status_code=303)
+
+    @app.post("/settings/weby")
+    def settings_weby(sites: str = Form("")):
+        """Hlídání vlastních webů: seznam adres (řádek = adresa a volitelně jméno)."""
+        from .. import weby
+        parsed, errors = weby.parse_sites(sites)
+        weby.save_sites(db, parsed)
+        msg = f"Hlídané weby uloženy ({len(parsed)})" + (f" – přeskočeno: {', '.join(errors)}" if errors else "")
+        if parsed:
+            msg += ". První kontrola proběhne do 5 minut."
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#weby", status_code=303)
 
     @app.post("/settings/router-firmware")
     def router_firmware(enabled: str = Form(""), action: str = Form("save")):

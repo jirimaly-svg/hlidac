@@ -155,6 +155,9 @@ class Services:
         self.discovery.start()
         self.lte.start()
         self.notifier.start()
+        from .weby import WebMonitor
+        self.weby = WebMonitor(self.db)
+        self.weby.start()
         try:
             self.ecowitt.apply()
         except Exception:
@@ -174,7 +177,7 @@ class Services:
         if self.health:
             self.health.stop(clean=True)
         self.dns.stop()
-        for s in (self.ecowitt, self.sensors, self.discovery, self.lte, self.notifier):
+        for s in (self.ecowitt, self.sensors, self.discovery, self.lte, self.notifier, getattr(self, "weby", None)):
             if s:
                 s.stop()
         self.recorder.stop()

@@ -50,6 +50,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení (soubor firmwaru, na novějších jádrech čidlo `rpi_volt` v hwmon, nakonec `vcgencmd`) a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h, jen SQL, mezipaměť 5 min), stáří stažené zálohy; jen čte, chybějící údaj = „—“ |
 | `backup.py`, `update.py` | denní zálohy DB, stažení a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
 | `wol.py` | Wake-on-LAN: magický paket (UDP 9) na všesměrovou adresu domácí sítě, tlačítko Probudit u zařízení; nic nepřijímá |
+| `weby.py` | hlídání vlastních webů: každých 5 min GET (bez cookies, tělo nečte), výpadek po 2 neúspěších, upozornění `web_down`/`web_up`; když nejde ani ping na internet, kolo se přeskočí |
 | `__init__.py`, `data/CHANGELOG.md` | číslo verze (`__version__`, jediný zdroj, `pyproject.toml` ho čte), štítek s datem a commitem sestavení, seznam změn pro stránku **Co je nového** (`/zmeny`). Číslo je jen informativní – o aktualizaci rozhoduje commit na `stabilni` |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
 | `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (Windows); přenosná zkušební verze s ukázkovými daty |

@@ -34,6 +34,7 @@
       <li>stažením seznamů domén níže – <strong>jen když klikneš na tlačítko</strong>.</li>
       <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/connection">Připojení</a>.</li>
       {% if health_url %}<li>voláním hlídací služby <span class="mono">{{ health_url.split('/')[2] if '//' in health_url else health_url }}</span> každých 5 minut (bez jakýchkoli dat).</li>{% endif %}
+      {% if web_sites %}<li>hlídáním tvých webů ({{ web_sites|length }}) každých 5 minut – obyčejné otevření stránky.</li>{% endif %}
       {% if upd.has_token %}<li>kontrolou nové verze na GitHubu jednou denně (a stažením, když klikneš na Aktualizovat).</li>{% endif %}
       <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> níže.</li>
     </ul>
@@ -171,6 +172,31 @@
 </div>
 
 {% if not trial %}
+<div class="panel" style="margin-top:16px" id="weby">
+  <h2>Hlídání webů</h2>
+  <p class="small muted">Hlídač každých 5 minut otevře zadané adresy (jako návštěvník, bez přihlášení a bez dat).
+    Když web dvakrát po sobě neodpoví, přijde upozornění do mobilu, po obnovení zpráva s délkou výpadku.
+    Když doma nejde internet, nehlásí nic.</p>
+  {% if web_sites %}
+  <table>
+    {% for w in web_sites %}{% set st = web_state.get(w.url) or {} %}
+    <tr><td>{{ w.name }}<div class="small muted mono">{{ w.url }}</div></td>
+      <td>{% if not st.checked %}<span class="muted">zatím nezkontrolováno</span>
+        {% elif st.ok %}<span class="dot on"></span>běží · {{ st.ms }} ms
+        {% else %}<span class="dot off"></span><strong>neběží</strong> ({{ st.result }}) od {{ st.down_since|ts }}{% endif %}
+        {% if st.checked %}<span class="small muted"> · {{ st.checked|ago }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form method="post" action="/settings/weby" style="margin-top:8px">
+    <textarea name="sites" rows="3" style="width:100%" placeholder="https://moje-aplikace.vercel.app Správa SSZ
+https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }} {{ w.name }}
+{% endfor %}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn primary">Uložit</button>
+      <span class="small muted">řádek = adresa a za mezerou jméno; prázdné = hlídání vypnuté; nejvýš 10</span></div>
+  </form>
+</div>
+
 <div class="panel" style="margin-top:16px" id="update">
   <div class="row" style="justify-content:space-between">
     <h2>Aktualizace</h2>

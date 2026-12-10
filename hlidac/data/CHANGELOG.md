@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.2.0 – 10. 12. 2026
+
+- Hlídání vlastních webů (Nastavení → Hlídání webů): Hlídač každých 5 minut otevře zadané adresy
+  (třeba Správu SSZ nebo StockWatcher). Když web neběží, přijde zpráva do mobilu, po obnovení další
+  s délkou výpadku. Když doma nejde internet, nehlásí nic.
+
 ## 1.1.0 – 10. 12. 2026
 
 - Probuzení počítače na dálku (Wake-on-LAN): na stránce zařízení tlačítko Probudit. Hodí se pro herní PC,
