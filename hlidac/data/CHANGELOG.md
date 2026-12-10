@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.4.0 – 10. 12. 2026
+
+- Nová stránka LTE, nebo Starlink? (v menu pod Připojení): porovná vaše změřené LTE (rychlost, večerní
+  propady, ztráty, výpadky, spotřeba dat, signál) s typickým Starlinkem v Česku a ceníkem, spočítá rozdíl
+  v ceně a jak dlouho trvá stažení 100 GB. Ceny LTE i Starlinku jde zadat přímo na stránce.
+
 ## 1.3.0 – 10. 12. 2026
 
 - Blokování reklam a sledování (Nastavení → Blokování reklam a sledování), výchozí vypnuté. Blokuje jen
