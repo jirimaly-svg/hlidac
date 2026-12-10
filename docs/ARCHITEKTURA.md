@@ -43,12 +43,13 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `sensors.py` | volitelný HTTP příjem z vlastních čidel (JSON, port 8092, jen z LAN, přijetí čidla a otisk tokenu), tabulky `sensors` a `sensor_readings`, upozornění (nehlásí, baterie, rozsah, náhlá změna, údržba) |
 | `activity.py` | 1× za hodinu: známé zařízení je v noci (0–5 h) mnohem aktivnější než za 4 týdny, nebo pravidelně komunikující zařízení den mlčí (jen čte DNS dotazy, do DNS cesty nezasahuje) |
 | `lte.py`, `cause.py`, `import_lte.py` | měření kvality LTE (ping, rychlost, signál z routeru); proč měření nedopadlo dobře (plná linka doma / slabý signál / síť operátora); import starého `lte_log.csv` |
-| `traffic.py`, `outbound.py` | spotřeba dat celkem a podle zařízení ze statistik routeru; neobvyklý tok dat ven (zařízení odesílá mnohem víc než dřív) |
+| `traffic.py`, `outbound.py` | spotřeba dat celkem a podle zařízení ze statistik routeru (nemožný skok počítadla nad 50 MB/s = chyba čtení, nepočítá se); neobvyklý tok dat ven (zařízení odesílá mnohem víc než dřív) |
 | `wifi.py`, `routercheck.py`, `sms.py` | zařízení u routeru a historie připojení; hlídání nastavení routeru (zabezpečení Wi-Fi, hosté, firmware, WPS, vzdálená správa); SMS ze SIM v routeru (schránka, přeposlání) |
 | `notify.py`, `summary.py`, `home.py` | upozornění přes ntfy nebo Telegram; týdenní a denní souhrn; hlavní stránka „je to v pořádku?“ |
 | `health.py`, `systemd.py` | Hlídač hlídá sám sebe: mezera v běhu, kontrola DNS dotazem, zaseknutí, healthchecks.io, watchdog systemd (sd_notify) |
-| `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h, jen SQL, mezipaměť 5 min), stáří stažené zálohy; jen čte, chybějící údaj = „—“ |
+| `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení (soubor firmwaru, na novějších jádrech čidlo `rpi_volt` v hwmon, nakonec `vcgencmd`) a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h, jen SQL, mezipaměť 5 min), stáří stažené zálohy; jen čte, chybějící údaj = „—“ |
 | `backup.py`, `update.py` | denní zálohy DB, stažení a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
+| `__init__.py`, `data/CHANGELOG.md` | číslo verze (`__version__`, jediný zdroj, `pyproject.toml` ho čte), štítek s datem a commitem sestavení, seznam změn pro stránku **Co je nového** (`/zmeny`). Číslo je jen informativní – o aktualizaci rozhoduje commit na `stabilni` |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
 | `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (Windows); přenosná zkušební verze s ukázkovými daty |
 | `tv.py` | volitelné měření televizního signálu DVB-T2 přes USB tuner: samostatná služba `hlidac-tv` (`scripts/linux/tv-install.sh`, uživatel ve skupině `video`), `dvbv5-zap -m` po multiplexech, výsledek jako čidla `tv-k<kanál>` přes příjem 5a; vliv počasí `weather.tv_effect` |

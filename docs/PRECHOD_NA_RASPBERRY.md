@@ -8,6 +8,10 @@ z Raspberry Pi.
 Raspberry Pi nemá monitor ani klávesnici. Hlídač je webová aplikace, otevírá se v prohlížeči
 z notebooku, PC nebo mobilu na adrese `http://<IP Raspberry Pi>:8080`. Upozornění chodí do Telegramu.
 
+> **Stav k 10. 12. 2026:** kroky 1–7 a Telegram hotové (Raspberry Pi 192.168.1.101, verze 1.0.x,
+> aktualizace tlačítkem funguje). Zbývá krok 8 (zkouška DNS – `nslookup seznam.cz 192.168.1.101` z notebooku
+> prošla), krok 9 (přepnutí routeru), krok 10 (healthchecks.io) a vypnutí Hlídače na notebooku.
+
 Internet se dá kdykoli vrátit do stavu bez Hlídače: v routeru **Primary DNS `0.0.0.0`**
 ([Nouzový postup](../README.md#nouzový-postup)).
 
@@ -87,6 +91,10 @@ nechte běžet, dokud v kroku 9 nepřepnete router.
     rozbor počasí i čas denního souhrnu.
   - záložka Služby: **Povolit SSH**, přihlášení heslem
 - [ ] Uložte, potvrďte a nechte kartu zapsat.
+- **Kontrola, že se nastavení použilo:** když Raspberry Pi v routeru (nebo na stránce Zařízení v Hlídači) vidíte
+  jako `raspberrypi` a `ssh` hlásí *Connection refused*, Imager vlastní nastavení nezapsal (SSH je vypnuté).
+  Kartu nahrajte znovu a na dotaz „Použít vlastní nastavení?“ opravdu zvolte **Upravit nastavení → Uložit → Ano**.
+  Jméno v routeru se může chvíli držet staré – rozhoduje, jestli `ssh` pustí k zadání hesla.
 - Místo SD karty jde použít i **USB flashku** (8 GB a víc): v Imageru ji zvolte jako úložiště, z Raspberry Pi
   vyndejte SD kartu a flashku zapojte do USB. Raspberry Pi 3B+ z ní nastartuje samo (první start trvá 3–5 minut).
   Hodí se, když nemáte čtečku karet. Když se Raspberry Pi ani po 5 minutách neozve, zkuste jinou flashku.
@@ -115,8 +123,10 @@ nechte běžet, dokud v kroku 9 nepřepnete router.
 
 ### 4. Nainstalovat Hlídač
 
-- [ ] Na notebooku na GitHubu (přihlášený) **Code → Download ZIP**. Soubor `hlidac-main.zip` se uloží
-      do Stažených souborů.
+- [ ] Ve Stažených souborech nejdřív smažte staré `hlidac-main*.zip` – jinak se nový uloží pod jiným jménem
+      a omylem pošlete starý.
+- [ ] Na notebooku na GitHubu (přihlášený) **Code → Download ZIP**. Soubor `hlidac-main.zip` (kolem 650 KB) se
+      uloží do Stažených souborů.
 - [ ] V **novém** okně PowerShellu na notebooku ho pošlete do Raspberry Pi:
   ```
   scp $HOME\Downloads\hlidac-main.zip uzivatel@hlidac.local:
@@ -158,6 +168,10 @@ nahradí SSH tunel:
       na `http://<IP Raspberry Pi>:8080` a přihlašujte se **heslem z notebooku**. Adresu si uložte
       do záložek na notebooku i v mobilu.
 
+> **Prohlížeč a hesla:** Edge (i jiné) do formulářů Hlídače rád doplňuje uložené heslo a jméno – do políčka
+> *Heslo do Hlídače* i do *chat ID*. Heslo pište ručně a na „Uložit heslo?“ dávejte **Teď ne**. Po obnově
+> zálohy platí **heslo z notebooku**, ne dočasné.
+
 ### 7. Zkontrolovat
 
 - [ ] **Zařízení:** „Tento počítač (Hlídač)“ je Raspberry Pi, notebook je „Předchozí počítač s Hlídačem“
@@ -167,7 +181,13 @@ nahradí SSH tunel:
 - [ ] **Nastavení → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
 - [ ] **Nastavení → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.
       Další verze už půjdou tlačítkem *Aktualizovat teď*, bez ZIPu.
-- [ ] **Nastavení → Upozornění do mobilu:** *Poslat zkušební upozornění*. Zpráva musí přijít.
+      Když token chybí (na notebooku nebyl): https://github.com/settings/personal-access-tokens/new → název
+      `Hlídač Raspberry`, Expiration co nejdelší, *Only select repositories* → `hlidac`, *Add permissions* →
+      **Contents: Read-only** → *Generate token*, zkopírovat a vložit do Hlídače (nikam jinam ho neposílejte).
+- [ ] **Nastavení → Upozornění do mobilu:** kanál **Telegram**, token bota (zapomenutý najdete u @BotFather:
+      `/mybots` → bot → *API Token*), dole ručně heslo do Hlídače a **Najít chat ID** (Telegram se tím zapne).
+      Když chat nenajde, napište botovi `ahoj`, nebo zjistěte chat ID u `@userinfobot` a vepište ho (jen číslice)
+      a dejte **Uložit**. Pak *Poslat zkušební upozornění* – zpráva musí přijít.
 
 - [ ] **Zkouška restartu** (ověří, že Hlídač naběhne i po výpadku proudu – před přepnutím routeru nejdůležitější):
   ```
@@ -191,6 +211,9 @@ nahradí SSH tunel:
 
 ### 9. Přepnout celou síť
 
+- [ ] Když vás router nepustí do správy, v Hlídači na stránce **Signál a odezva** klikněte na
+      *Pustit mě do routeru (5 min)* – router pustí jen jedno přihlášení a Hlídač se k němu jinak přihlašuje
+      každou minutu.
 - [ ] V routeru: LAN Settings → DHCP → **Primary DNS = IP Raspberry Pi**, Secondary DNS nechte prázdné
       (Raspberry Pi běží pořád, Hlídač tak uvidí všechny dotazy) → Save.
 - [ ] Zařízení odpojte a znovu připojte k Wi-Fi (nebo restartujte), ať si nový DNS vezmou.
@@ -300,6 +323,14 @@ Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když
 
 ---
 
+## Aktualizace
+
+- **Tlačítkem (běžně):** Nastavení → Aktualizace → *Zkontrolovat teď* → *Aktualizovat teď*. Nová verze se
+  nejdřív zkusí naprázdno, pak se přepne (DNS vypadne na pár sekund); když nefunguje, Hlídač se vrátí sám.
+  Číslo verze a co je nového: klik na číslo verze nahoře. Novou verzi Hlídač ohlásí sám (jednou denně).
+- **Ručně ZIPem (když tlačítko nejde):** krok 4, jen na Raspberry Pi místo `rm` použijte
+  `sudo rm -rf hlidac-main` (rozbalená složka z verzí před 1.0.0 obsahuje soubory roota).
+
 ## G. Když Raspberry Pi selže
 
 Hlídač je jediný DNS server domácnosti. Co se postará samo a co připravit předem:
@@ -321,5 +352,6 @@ Hlídač je jediný DNS server domácnosti. Co se postará samo a co připravit 
 - **Zpět na notebook:** na notebooku spusťte Hlídač (data až do zálohy tam jsou), zapněte měření připojení
   a v routeru nastavte Primary DNS na IP notebooku. Na Raspberry Pi: `sudo systemctl stop hlidac`.
 - **Raspberry Pi se samo restartuje:** `vcgencmd get_throttled` – jiná hodnota než `throttled=0x0` znamená slabý
-  zdroj (podpětí). Použijte oficiální 5 V / 2,5 A.
+  zdroj (podpětí). Použijte oficiální 5 V / 2,5 A. Hlídač napájení ukazuje na stránce **Stav systému**
+  (na Raspberry Pi OS 13 z čidla `rpi_volt`, od verze 1.0.1).
 - **Něco nefunguje a nevíte proč:** pošlete výpis z Raspberry Pi: `journalctl -u hlidac -n 200`.
