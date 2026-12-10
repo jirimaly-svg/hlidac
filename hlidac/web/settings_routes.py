@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from .. import backup, fwcheck, lte, notify, routercheck
 from ..lists import recategorize_all, update_source
-from .app import TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
+from .app import TG_CHAT_RE, TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
 
 
 def register(app: FastAPI, ctx) -> None:
@@ -28,7 +28,7 @@ def register(app: FastAPI, ctx) -> None:
     trial = ctx.trial
 
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request, msg: str | None = None):
+    def settings_page(request: Request, msg: str | None = None, at: str | None = None):
         with db.session() as conn:
             sources = [dict(r) for r in conn.execute("SELECT * FROM list_sources ORDER BY id")]
             db_stats = {
@@ -37,6 +37,7 @@ def register(app: FastAPI, ctx) -> None:
             }
         size_mb = round(Path(db.path).stat().st_size / 1e6, 1) if Path(db.path).exists() else 0
         return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
+                      msg_at=at if at == "notify" else None,
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
                       size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
@@ -205,7 +206,8 @@ def register(app: FastAPI, ctx) -> None:
 
     def _back(msg: str):
         from urllib.parse import quote
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#notify", status_code=303)
+        # zpráva se ukáže přímo u upozornění, ne nahoře na stránce, kam není vidět
+        return RedirectResponse("/settings?msg=" + quote(msg) + "&at=notify#notify", status_code=303)
 
     @app.post("/settings/notify")
     def notify_settings(request: Request, channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
@@ -227,6 +229,10 @@ def register(app: FastAPI, ctx) -> None:
             # správce hesel umí do pole tokenu vyplnit heslo do Hlídače - to by pak odcházelo
             # v adrese na api.telegram.org
             return _back("Nic se neuložilo: token bota nemá správný tvar (číslo:znaky od @BotFather).")
+        if tg_chat.strip() and not TG_CHAT_RE.fullmatch(tg_chat.strip()):
+            # prohlížeč sem umí doplnit uložené jméno (např. „haha“) - Telegram by ho pak odmítl
+            return _back("Nic se neuložilo: chat ID musí být číslo (zjistíš ho tlačítkem „Najít chat ID“ "
+                         "nebo v Telegramu u @userinfobot). Pokud ho tam doplnil prohlížeč, přepiš ho.")
         old_health = db.get_setting("health_ping_url") or ""
         sensitive = (channel != old.channel
                      or health_url.strip() != old_health
@@ -292,7 +298,9 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.post("/settings/notify/telegram-chat")
     def notify_tg_chat(request: Request, tg_token: str = Form(""), gui_password: str = Form("")):
-        if tg_token.strip() and not TG_TOKEN_RE.fullmatch(tg_token.strip()):
+        if tg_token.strip() and (not TG_TOKEN_RE.fullmatch(tg_token.strip())
+                                 or verify_password(tg_token.strip(), db.get_setting("password_hash") or "")):
+            # stejně jako u uložení: heslo do Hlídače vyplněné do pole tokenu nesmí odejít na api.telegram.org
             return _back("Token bota nemá správný tvar (číslo:znaky od @BotFather).")
         # chat ID = poslední, kdo botovi napsal - bez hesla by si ho mohl „najít“ kdokoli
         err = check_password(request, gui_password)
@@ -306,10 +314,22 @@ def register(app: FastAPI, ctx) -> None:
         except Exception as exc:
             return _back(f"Chat se nepodařilo načíst: {notify.describe_error(exc, 'telegram')}")
         if not chat:
-            return _back("Chat nenalezen – pošli svému botovi v Telegramu libovolnou zprávu a zkus to znovu")
+            return _back("Chat nenalezen – pošli svému botovi v Telegramu libovolnou zprávu a zkus to znovu. "
+                         "Když to nepomůže (bota čte i jiný program), zjisti chat ID v Telegramu u @userinfobot "
+                         "a vepiš ho ručně.")
         db.set_setting("notify_tg_token", token)
         db.set_setting("notify_tg_chat", chat)
-        return _back(f"Chat nalezen ({chat})")
+        old_channel = notify.load_settings(db).channel
+        if old_channel == "ntfy":
+            # fungující ntfy se vedlejším efektem hledání chatu nepřepíná
+            return _back(f"Chat nalezen ({chat}). Upozornění teď chodí přes ntfy – pro přepnutí "
+                         "na Telegram vyber kanál Telegram, zadej heslo a ulož.")
+        if not old_channel:
+            # kdo hledá chat, chce Telegram: kanál zapnout hned (heslo už ověřeno výše)
+            db.set_setting("notify_channel", "telegram")
+            svc.notifier.mark_current()   # starší upozornění už neposílat
+        return _back(f"Chat nalezen ({chat}) a upozornění přes Telegram zapnuta – "
+                     "klikni na „Poslat zkušební upozornění“.")
 
     @app.post("/settings/notify/show-topic", response_class=HTMLResponse)
     def notify_show_topic(request: Request, gui_password: str = Form("")):

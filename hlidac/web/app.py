@@ -170,6 +170,7 @@ def host_allowed(request: Request, extra: list[str]) -> bool:
 
 
 TG_TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}")
+TG_CHAT_RE = re.compile(r"-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31}")  # číslo chatu, nebo @kanal
 
 
 def same_origin(request: Request) -> bool:
