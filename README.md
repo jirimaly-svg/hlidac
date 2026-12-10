@@ -133,6 +133,22 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 - Ruční restart: `sudo systemctl restart hlidac`, zastavení: `sudo systemctl stop hlidac`
   (po zastavení nefunguje DNS v síti, pokud je router nastavený na Hlídač).
 
+### Wake-on-LAN: zapnutí počítače na dálku
+
+Na stránce zařízení (Zařízení → počítač) je tlačítko **Probudit**. Hlídač pošle do domácí sítě „magický
+paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde přes Tailscale. Počítač musí:
+
+- být připojený **kabelem** (přes Wi-Fi se probouzení většinou nedá) – v Hlídači pak vyberte zařízení s MAC
+  adresou síťové karty, ne Wi-Fi,
+- mít probouzení povolené v **BIOSu**. ASUS (např. TUF B650E-PLUS): při startu klávesa **Del** →
+  *Advanced Mode* (F7) → **Advanced → APM Configuration**: *Power On By PCI-E* = **Enabled**,
+  *ErP Ready* = **Disabled**. Uložit klávesou F10,
+- mít probouzení povolené v **systému**. Linux Mint (jednou, v terminálu):
+  `nmcli connection show` (název kabelového připojení), pak
+  `sudo nmcli connection modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic`.
+  Windows: Správce zařízení → síťová karta → Upřesnit: *Wake on Magic Packet* = Zapnuto a v Řízení spotřeby
+  zaškrtnout *Povolit zařízení probudit počítač*; vypnout *Rychlé spuštění*.
+
 ### Aktualizace a odinstalace
 
 - **Aktualizace tlačítkem:** v **Nastavení → Aktualizace** vlož přístupový token GitHubu (jen pro čtení, návod je
