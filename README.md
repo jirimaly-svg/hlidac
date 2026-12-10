@@ -140,6 +140,10 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
   ji stáhne a nainstaluje (dělá to systémová služba `hlidac-update` s právy správce; Hlídač sám je nemá).
   Log poslední aktualizace: `/var/lib/hlidac-update/posledni.log`.
 - **Aktualizace ručně:** nový ZIP a znovu `sudo bash scripts/linux/install.sh`. Data, heslo i nastavení zůstávají.
+  Starou rozbalenou složku z verzí před 1.0.0 smaž přes `sudo rm -rf hlidac-main` (zůstaly v ní soubory roota).
+- **Verze:** číslo verze (např. `1.0.1`) je nahoře u stavu DNS a v Nastavení → Aktualizace; klik na něj otevře
+  stránku **Co je nového** (seznam změn je v `hlidac/data/CHANGELOG.md`). U *Vrátit předchozí verzi* je vidět,
+  na jakou verzi se vrátíš. Číslo je jen pro přehled – aktualizace se řídí ověřenou větví `stabilni`.
 - **Odinstalace:** nejdřív **vrať DNS v routeru**: http://tplinkmodem.net → Advanced → Network →
   LAN Settings → Primary DNS zpět na `0.0.0.0`, ulož a zařízení znovu připoj k Wi-Fi.
   Pak v terminálu spusť `sudo bash /opt/hlidac/uninstall.sh`. Data v `/var/lib/hlidac` zůstanou,
@@ -487,6 +491,8 @@ bash -n scripts/linux/*.sh && shellcheck -S warning scripts/linux/*.sh   # skrip
 | „Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží“ | Otevři Hlídač na tom počítači přes `http://localhost:8080` (zkušební verze `:8088`). |
 | „Příliš mnoho chybných pokusů“ | Po 5 špatných heslech se přihlášení na 15 minut zablokuje. Počkej, nebo se přihlas z počítače, kde Hlídač běží. |
 | Po změně hesla mě to odhlásilo na mobilu | Tak to má být: změna hesla i odhlášení zneplatní staré přihlášení. Přihlas se znovu. |
+| Nejde se přihlásit do správy routeru | Router pustí jen jedno přihlášení najednou a Hlídač se k němu přihlašuje při každém měření. Na stránce **Signál a odezva** klikni na *Pustit mě do routeru (5 min)*, pak se přihlas. Z routeru se po práci odhlas. |
+| Telegram hlásí „odmítl chat ID“ | V poli chat ID musí být jen číslo. Prohlížeč (hlavně Edge) tam umí doplnit uložené jméno – přepiš ho a heslo do Hlídače piš ručně. Chat ID zjistíš tlačítkem *Najít chat ID* nebo v Telegramu u `@userinfobot`. Na „Uložit heslo?“ v prohlížeči dej *Teď ne*. |
 | Výrobce „Soukromá (náhodná) MAC“ | Telefon používá pro Wi-Fi náhodnou adresu. Zařízení pojmenuj ručně, adresa je pro jednu síť stálá. |
 
 ## Licence
