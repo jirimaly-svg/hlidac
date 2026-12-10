@@ -47,6 +47,7 @@ class Services:
         self.recorder = Recorder(self.db, self.cfg, self.categorizer)
         self.dns = DNSSensor(self.cfg, self.recorder)
         self.discovery = self.lte = self.health = self.notifier = self.ecowitt = self.sensors = None
+        self.blocker = None
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
         self._prev_excepthook = None
@@ -79,6 +80,15 @@ class Services:
         with self.db.session() as conn:
             n = self.categorizer.load_lists(conn)
         log.info("Načteno %d domén ze seznamů", n)
+        try:
+            from .blocking import Blocker
+            blocker = Blocker(self.categorizer)
+            blocker.reload(self.db)
+            self.blocker = blocker
+            self.dns.resolver.blocker = blocker     # až s načtenými seznamy (bez nich by nic neblokoval)
+        except Exception:
+            # chyba blokování nesmí shodit zbytek Hlídače: jen se neblokuje
+            log.exception("Blokování reklam se nespustilo – DNS přeposílá vše beze změny")
         if self.db.get_setting("categorizer_version") != CATEGORIZER_VERSION:
             try:
                 changed = recategorize_all(self.db, self.categorizer)

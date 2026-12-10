@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.3.0 – 10. 12. 2026
+
+- Blokování reklam a sledování (Nastavení → Blokování reklam a sledování), výchozí vypnuté. Blokuje jen
+  domény ze stažených seznamů (přesný název) a ručně označené domény, zvlášť se zapíná reklama,
+  sledování, telemetrie a škodlivé domény. Služby, které Hlídač potřebuje (aktualizace, Telegram…),
+  se neblokují nikdy. Výjimky, pozastavení na 30 min / 4 h a ruční kategorie domény (Domény) mají přednost.
+  Funguje, až je Hlídač DNS celé sítě.
+
 ## 1.2.0 – 10. 12. 2026
 
 - Hlídání vlastních webů (Nastavení → Hlídání webů): Hlídač každých 5 minut otevře zadané adresy

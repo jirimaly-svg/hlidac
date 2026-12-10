@@ -2,7 +2,8 @@
 
 Zařízení v síti se ptají Hlídače (router jim ho přidělí v DHCP jako DNS),
 Hlídač dotaz zaznamená a beze změny přepošle na upstream (výchozí router).
-Odpověď se vrací tak, jak přišla - monitoring nic neblokuje ani nemění.
+Odpověď se vrací tak, jak přišla. Jedinou výjimkou je volitelné blokování reklam (blocking.py,
+výchozí vypnuto): zablokovaný dotaz dostane 0.0.0.0 / ::; chyba v rozhodnutí = přeposlat beze změny.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import threading
 import time
 from collections import defaultdict
 
-from dnslib import DNSError, DNSRecord, QTYPE, RCODE
+from dnslib import AAAA, A, CLASS, DNSError, DNSRecord, QTYPE, RCODE, RR
 from dnslib.server import BaseResolver, DNSHandler, DNSLogger, DNSServer
 
 from . import netutil
@@ -84,6 +85,7 @@ class ForwardingResolver(BaseResolver):
         self.timeout = timeout
         self.recorder = recorder
         self.errors = 0
+        self.blocker = None          # blocking.Blocker, nastaví Services (bez něj se nic neblokuje)
 
     @staticmethod
     def _split(addr: str) -> tuple[str, int]:
@@ -105,6 +107,13 @@ class ForwardingResolver(BaseResolver):
         if client_ip.startswith("::ffff:"):
             client_ip = client_ip[7:]
         tcp = handler.protocol == "tcp"
+        blocked = self._blocked(request)
+        if blocked is not None:
+            try:
+                self._record(request, blocked, client_ip, None, rcode="BLOCKED")
+            except Exception:
+                log.exception("Zápis DNS dotazu selhal (odpověď se posílá i tak)")
+            return blocked
         t0 = time.perf_counter()
         reply = None
         # upstream dostane dotaz klienta přesně v původních bajtech (GuardedHandler.get_reply)
@@ -144,14 +153,37 @@ class ForwardingResolver(BaseResolver):
             log.exception("Zápis DNS dotazu selhal (odpověď se posílá i tak)")
         return reply
 
-    def _record(self, request, reply, client_ip: str, latency: int) -> None:
+    def _blocked(self, request: DNSRecord) -> DNSRecord | None:
+        """Odpověď pro zablokovaný dotaz, nebo None = přeposlat. Jakákoli chyba = přeposlat beze změny."""
+        blocker = self.blocker
+        if blocker is None or not blocker.enabled:
+            return None
+        try:
+            if len(request.questions) != 1 or request.header.opcode != 0:
+                return None
+            q = request.questions[0]
+            if q.qclass != CLASS.IN or blocker.decide(str(q.qname)) is None:
+                return None
+            reply = request.reply()
+            if q.qtype == QTYPE.A:
+                reply.add_answer(RR(q.qname, QTYPE.A, rdata=A("0.0.0.0"), ttl=60))
+            elif q.qtype == QTYPE.AAAA:
+                reply.add_answer(RR(q.qname, QTYPE.AAAA, rdata=AAAA("::"), ttl=60))
+            reply.pack()                       # ověřit, že jde sbalit - jinak přeposlat
+            blocker.blocked_count += 1
+            return reply
+        except Exception:
+            log.exception("Rozhodnutí o blokování selhalo – dotaz se přeposílá beze změny")
+            return None
+
+    def _record(self, request, reply, client_ip: str, latency: int | None, rcode: str | None = None) -> None:
         for q in request.questions:
             self.recorder.submit(QueryEvent(
                 ts=int(time.time()),
                 client_ip=client_ip,
                 qname=str(q.qname),
                 qtype=QTYPE.get(q.qtype, str(q.qtype)),
-                rcode=RCODE.get(reply.header.rcode, str(reply.header.rcode)),
+                rcode=rcode or RCODE.get(reply.header.rcode, str(reply.header.rcode)),
                 latency_ms=latency,
             ))
 

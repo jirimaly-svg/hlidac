@@ -13,6 +13,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from .. import backup, fwcheck, lte, notify, routercheck, weby
+from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
 from .app import TG_CHAT_RE, TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
 
@@ -43,7 +44,7 @@ def register(app: FastAPI, ctx) -> None:
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
                       upd=_update_ctx(),
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
-                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
+                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db), blk=_blocking_ctx(),
                       web_sites=weby.load_sites(db), web_state=weby.load_state(db),
                       lte_on=lte.load_settings(db).enabled,
                       backups=backup.list_backups(svc.cfg.home),
@@ -205,6 +206,32 @@ def register(app: FastAPI, ctx) -> None:
             msg += ". První kontrola proběhne do 5 minut."
         return RedirectResponse("/settings?msg=" + quote(msg) + "#weby", status_code=303)
 
+    @app.post("/settings/blocking")
+    def settings_blocking(categories: list[str] = Form([]), allow: str = Form("")):
+        """Blokování reklam a sledování: kategorie (žádná = vypnuto) a domény, které se nikdy neblokují."""
+        from .. import blocking
+        cats = [c for c in categories if c in blocking.BLOCKABLE]
+        db.set_setting(blocking.SET_CATEGORIES, ",".join(cats))
+        db.set_setting(blocking.SET_ALLOW, "\n".join(blocking.parse_allow(allow)))
+        if getattr(svc, "blocker", None):
+            svc.blocker.reload(db)
+        log.info("Nastavení blokování změněno: %s", ",".join(cats) or "vypnuto")
+        msg = ("Blokování zapnuto: " + ", ".join(CATEGORIES[c] for c in cats)) if cats else "Blokování vypnuto"
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#blokovani", status_code=303)
+
+    @app.post("/settings/blocking/pause")
+    def settings_blocking_pause(minutes: int = Form(30)):
+        """Když něco nejde (aplikace, web): blokování na chvíli vypnout, pak se samo zapne."""
+        from .. import blocking
+        minutes = max(0, min(minutes, 24 * 60))
+        db.set_setting(blocking.SET_PAUSE, str(time.time() + minutes * 60) if minutes else "0")
+        if getattr(svc, "blocker", None):
+            svc.blocker.reload(db)
+        log.info("Blokování %s", f"pozastaveno na {minutes} min" if minutes else "obnoveno")
+        msg = (f"Blokování pozastaveno na {minutes} min – pak se samo zapne" if minutes
+               else "Blokování znovu běží")
+        return RedirectResponse("/settings?msg=" + quote(msg) + "#blokovani", status_code=303)
+
     @app.post("/settings/router-firmware")
     def router_firmware(enabled: str = Form(""), action: str = Form("save")):
         if action == "check" and fwcheck.enabled(db):
@@ -216,6 +243,23 @@ def register(app: FastAPI, ctx) -> None:
                 db.set_setting("fwcheck_checked", "0")   # první kontrola při nejbližší údržbě
             msg = "Kontrola nového firmwaru zapnuta" if enabled else "Kontrola nového firmwaru vypnuta"
         return RedirectResponse("/settings?msg=" + quote(msg) + "#router", status_code=303)
+
+    _blk_cache = {"ts": 0.0, "n": 0}
+
+    def _blocking_ctx() -> dict:
+        from .. import blocking
+        b = getattr(svc, "blocker", None)
+        now = time.time()
+        if now - _blk_cache["ts"] > 300:            # COUNT přes den dotazů je na RPi drahý: mezipaměť 5 min
+            with db.session() as conn:
+                _blk_cache["n"] = conn.execute("SELECT COUNT(*) FROM dns_queries WHERE rcode='BLOCKED' AND ts>=?",
+                                               (int(now) - 86400,)).fetchone()[0]
+            _blk_cache["ts"] = now
+        blocked = _blk_cache["n"]
+        return {"categories": set(b.categories) if b else set(), "paused": bool(b and b.paused),
+                "pause_until": b.pause_until if b else 0, "allow": db.get_setting(blocking.SET_ALLOW) or "",
+                "blocked_24h": blocked, "list_domains": len(getattr(svc.categorizer, "_lists", {}) or {}),
+                "choices": [(c, CATEGORIES[c]) for c in blocking.BLOCKABLE]}
 
     def _back(msg: str):
         from urllib.parse import quote

@@ -145,6 +145,14 @@ class Categorizer:
             return rule
         return self._refine(name, Match("unknown", "none"))
 
+    def list_match(self, name: str) -> Match | None:
+        """Jen stažené seznamy a jen PŘESNÁ shoda názvu (jako Pi-hole) – pro blokování. Vlastní pravidla
+        (data/rules.txt) jsou na třídění a platí pro celé domény výrobců, blokovat podle nich nejde."""
+        name = normalize(name)
+        with self._lock:
+            m = self._lists.get(name)
+        return self._refine(name, m) if m else None
+
     @staticmethod
     def _refine(name: str, m: Match) -> Match:
         """Zpřesnění podle názvu domény - jen pro záznamy ze seznamů a neznámé."""
