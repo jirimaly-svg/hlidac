@@ -19,6 +19,32 @@ def register(app: FastAPI, ctx) -> None:
     render = ctx.render
 
     # ------------------------------------------------------------ připojení (LTE)
+    @app.get("/porovnani", response_class=HTMLResponse)
+    def compare_page(request: Request, msg: str | None = None):
+        """Zůstat na LTE, nebo Starlink – vyhodnocení z vlastních měření."""
+        from .. import porovnani
+
+        def num(key):
+            try:
+                v = float(db.get_setting(key) or "")
+                return v if v >= 0 else None
+            except ValueError:
+                return None
+        with db.session() as conn:
+            c = porovnani.compare(conn, num(porovnani.SET_LTE_PRICE), num(porovnani.SET_SL_PRICE))
+        return render(request, "porovnani.html", c=c, msg=msg)
+
+    @app.post("/porovnani")
+    def compare_save(lte_price: str = Form(""), sl_price: str = Form("")):
+        from .. import porovnani
+        for key, val in ((porovnani.SET_LTE_PRICE, lte_price), (porovnani.SET_SL_PRICE, sl_price)):
+            try:
+                v = float(val.replace(",", ".").replace("Kč", "").strip()) if val.strip() else None
+            except ValueError:
+                v = None
+            db.set_setting(key, "" if v is None or not 0 <= v <= 100000 else f"{v:g}")
+        return RedirectResponse("/porovnani?msg=" + quote("Ceny uloženy"), status_code=303)
+
     @app.get("/connection", response_class=HTMLResponse)
     def connection_page(request: Request, hours: int = 24, msg: str | None = None):
         hours = max(1, min(hours, 24 * 30))

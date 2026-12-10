@@ -47,6 +47,7 @@
     {{ side('/connection#vypadky', 'Výpadky', False) }}
     {{ side('/connection#data', 'Spotřeba dat', False) }}
     {{ side('/connection#sms', 'SMS z routeru', False) }}
+    {{ side('/porovnani', 'LTE, nebo Starlink?', path.startswith('/porovnani')) }}
     {{ side('/pocasi', 'Počasí', path.startswith('/pocasi')) }}
     {{ side('/pocasi#mapa', 'Mapa srážek', False) }}
     {{ side('/cidla', 'Čidla', path.startswith('/cidla')) }}

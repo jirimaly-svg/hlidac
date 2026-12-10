@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Porovnání připojení{% endblock %}
+{% block content %}
+<h1>Zůstat na LTE, nebo Starlink?</h1>
+<div class="sub">Vyhodnocení z měření Hlídače za posledních 30 dní. Údaje Starlinku jsou orientační
+  (ceník a typické rychlosti v Česku k {{ c.starlink.as_of }}) – cenu pro svou adresu ověř na starlink.com.
+  Je to podklad k rozhodnutí, ne doporučení k nákupu.</div>
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if not c.samples %}
+<div class="info-banner" style="margin-top:12px">Zatím nejsou žádná měření LTE (Signál a odezva → zapnout měření).</div>
+{% else %}
+{% set l = c.lte %}
+<section class="panel" style="margin-top:12px">
+  {% if c.verdict == 'starlink' %}<h2>Starlink dává smysl</h2>
+  {% elif c.verdict == 'zalezi' %}<h2>Záleží na tom, co od internetu čekáš</h2>
+  {% else %}<h2>LTE stačí – přechod se nevyplatí</h2>{% endif %}
+  {% if c.preliminary %}<p class="small" style="color:var(--high)">Jen orientačně: dat je za {{ c.days }} dní,
+    spolehlivější výsledek bude po 14 dnech a ideálně i v jiném ročním období.</p>{% endif %}
+  {% if c.reasons %}<p><strong>Pro Starlink:</strong></p><ul>{% for r in c.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  {% if c.pro_lte %}<p><strong>Pro LTE:</strong></p><ul>{% for r in c.pro_lte %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  {% for h in c.hints %}<div class="info-banner">{{ h }}</div>{% endfor %}
+</section>
+<section class="panel" style="margin-top:12px">
+  <h2>Srovnání</h2>
+  <table>
+    <tr><th></th><th>Tvoje LTE (změřeno)</th><th>Starlink (typicky v Česku)</th></tr>
+    <tr><td>Cena za měsíc</td><td>{% if c.lte_price is not none %}{{ c.lte_price|round|int }} Kč{% else %}<span class="muted">zadej níže</span>{% endif %}</td>
+      <td>{{ c.sl_price|round|int }} Kč · hardware {{ c.starlink.hardware }}</td></tr>
+    <tr><td>Stahování (medián)</td><td>{{ l.down|round(1) if l.down is not none else '—' }} Mbit/s
+      {% if l.down_worst is not none %}<span class="small muted">· nejhorších 10 %: {{ l.down_worst|round(1) }}</span>{% endif %}</td>
+      <td>~{{ c.starlink.typical_down }} Mbit/s (tarif 100 Mb/s: do 100)</td></tr>
+    <tr><td>Stahování večer 18–24 h</td><td>{{ l.down_evening|round(1) if l.down_evening is not none else '—' }} Mbit/s</td>
+      <td class="muted">večer bývá pomalejší i Starlink</td></tr>
+    <tr><td>Odesílání</td><td class="muted">neměří se</td><td>~{{ c.starlink.typical_up }} Mbit/s</td></tr>
+    <tr><td>Odezva (medián)</td><td>{{ l.latency|round|int if l.latency is not none else '—' }} ms</td><td>~{{ c.starlink.typical_ping }} ms</td></tr>
+    <tr><td>Ztráta paketů</td><td>{{ l.loss_avg if l.loss_avg is not none else '—' }} % · v {{ l.with_loss_pct }} % měření</td><td class="muted">neznámá pro tvou adresu</td></tr>
+    <tr><td>Výpadky (přepočteno na měsíc)</td><td>{{ l.outages_month }}× · {{ l.outage_min_month }} min</td><td class="muted">krátké výpadky při překážkách ve výhledu</td></tr>
+    <tr><td>Stažení 100 GB</td><td>{{ l.h100|round|int if l.h100 else '—' }} h</td><td>{{ c.sl_h100|round(1) }} h</td></tr>
+    <tr><td>Spotřeba dat</td><td>{{ l.gb_month|int if l.gb_month is not none else '—' }} GB / měsíc</td><td>bez limitu</td></tr>
+    <tr><td>Signál LTE</td><td>SNR {{ l.snr|round(1) if l.snr is not none else '—' }} dB · RSRP {{ l.rsrp|round|int if l.rsrp is not none else '—' }} dBm</td><td></td></tr>
+  </table>
+  <p class="small muted">Tarify Starlinku k {{ c.starlink.as_of }}: {% for name, price, _ in c.starlink.tariffs %}{{ name }} {{ price }} Kč{% if not loop.last %} · {% endif %}{% endfor %}.
+    Základ: {{ c.samples }} měření za {{ c.days }} dní.</p>
+</section>
+<section class="panel" style="margin-top:12px">
+  <h2>Ceny</h2>
+  <form method="post" action="/porovnani" class="row" style="gap:12px;flex-wrap:wrap;align-items:center">
+    <label>LTE (Kč/měsíc) <input name="lte_price" value="{{ c.lte_price|round|int if c.lte_price is not none else '' }}" style="width:90px" inputmode="numeric" autocomplete="off"></label>
+    <label>Starlink (Kč/měsíc) <input name="sl_price" value="{{ c.sl_price|round|int }}" style="width:90px" inputmode="numeric" autocomplete="off"></label>
+    <button class="btn primary">Uložit</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
