@@ -196,6 +196,13 @@ def collect(svc, now: float | None = None) -> dict:
         with svc.db.session() as conn:
             return dns_latency(conn, int(now) - 86400)
     info["dns_latency"] = _cached("dns_latency", _lat, now)
+    try:
+        from . import weby
+        state = weby.load_state(svc.db)
+        info["webs_down"] = [s["name"] for s in weby.load_sites(svc.db)
+                             if (state.get(s["url"]) or {}).get("alerted")]
+    except Exception:          # noqa: BLE001
+        info["webs_down"] = []
     info["issues"] = issues(info, now)
     return info
 
@@ -219,6 +226,8 @@ def issues(info: dict, now: float) -> list[str]:
     r = info.get("recorder") or {}
     if r.get("dropped") or r.get("failed"):
         out.append("Některé DNS dotazy se nezapsaly do databáze (internet fungoval, chybí jen v historii).")
+    for w in info.get("webs_down") or []:
+        out.append(f"Web {w} neběží (Nastavení → Hlídání webů).")
     b = info.get("backups") or {}
     if not b.get("downloaded") or now - b["downloaded"] > BACKUP_WARN_DAYS * 86400:
         out.append("Záloha nebyla stažena mimo tento počítač déle než 7 dní (Nastavení → Zálohy).")

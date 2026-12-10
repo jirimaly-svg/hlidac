@@ -144,6 +144,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.health or alert["severity"] == "high"
     if t == "upload":
         return st.upload or alert["severity"] == "high"
+    if t in ("web_down", "web_up"):
+        return True     # hlídání webů si uživatel výslovně zapnul (zadal adresy)
     if t in ("night_activity", "device_silent"):
         return st.activity
     if t in SENSOR_TYPES:
@@ -167,6 +169,8 @@ SHORT_TITLES = {
     "upload": "Neobvyklé odesílání dat",
     "night_activity": "Aktivita v noci",
     "device_silent": "Zařízení přestalo komunikovat",
+    "web_down": "Web neběží",
+    "web_up": "Web zase běží",
     "sensor_silent": "Čidlo nehlásí",
     "sensor_back": "Čidlo zase hlásí",
     "sensor_battery": "Slabá baterie čidla",
