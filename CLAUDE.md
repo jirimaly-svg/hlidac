@@ -9,6 +9,11 @@ architektura a plán fází v `docs/ARCHITEKTURA.md`.
 - Uživatel nemá lokální vývojové prostředí: změny jdou přes PR, ověřují je testy v GitHub Actions (`.github/workflows/tests.yml`, `pytest -q`).
 - Repozitář je soukromý. Tokeny, hesla a klíče (GitHub token pro aktualizace, Telegram, heslo k routeru, heslo do GUI) nikdy do gitu, do logů ani do odpovědí.
 - Hlídač běží jako DNS server celé domácnosti – chyba v DNS cestě (`dns_sensor.py`, přeposílání, blokování) = nefunkční internet doma. Chování musí při chybě vždy padat do „přeposlat beze změny“.
+- **Verze:** PR, který mění chování (ne jen dokumentaci nebo testy), zvedne `__version__` v `hlidac/__init__.py`
+  (MINOR = nová funkce, PATCH = oprava) a doplní sekci do `hlidac/data/CHANGELOG.md` – česky, pro uživatele.
+  Číslo je jen informativní: aktualizace se řídí commitem na větvi `stabilni`, ne číslem verze.
+- **Databáze:** migrace jen přidávají (pravidlo u `MIGRATIONS` v `db.py`) – návrat na předchozí verzi musí
+  fungovat se stejnou DB. Nevratná změna dat ani ruční krok uživatele při aktualizaci nejsou povolené.
 - Před dokončením úlohy: `pytest -q` (v cloudové relaci spustit, když to jde) a nový test ke každé opravě nebo funkci v `tests/`.
 
 ## Rozdělení práce mezi modely

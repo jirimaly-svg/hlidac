@@ -122,6 +122,9 @@ if [ -z "$SRC" ]; then
     [ -f "$SRC/pyproject.toml" ] || die "Stažený archiv neobsahuje Hlídač."
 fi
 ok "Zdroj: $SRC"
+# Dál pracovat z / : python spuštěný ve složce se staženým Hlídačem by importoval jeho zdrojáky
+# místo nainstalované verze a nechával v nich __pycache__ roota (pak nejdou smazat bez sudo).
+cd /
 
 # ---------------------------------------------------------------- 2) balíky systému
 step "Systémové balíky"
@@ -201,7 +204,7 @@ install -m 0755 "$SRC/scripts/linux/uninstall.sh" "$APP_DIR/uninstall.sh"
 install -m 0755 "$SRC/scripts/linux/update.sh" "$APP_DIR/update.sh"
 install -m 0644 "$SRC/scripts/linux/releases.sh" "$APP_DIR/releases.sh"
 install -m 0755 "$SRC/scripts/linux/hlidac-guard.sh" "$APP_DIR/hlidac-guard.sh"
-VERSION=$("$NEWPY" -c 'import hlidac; print(hlidac.version_label())')
+VERSION=$("$NEWPY" -I -c 'import hlidac; print(hlidac.version_label())')
 ok "Hlídač $VERSION připraven v $NEW (zatím neběží)"
 
 # ---------------------------------------------------------------- 5) síť (IP, brána, rozsah)
@@ -557,7 +560,7 @@ fi
 ok "Zkouška prošla"
 if [ -n "$PREV" ] && [ -f "$DATA_DIR/hlidac.db" ]; then
     # nová verze může převést databázi na nové schéma - záloha pro jistotu
-    runuser -u "$SVC_USER" -- env HLIDAC_HOME="$DATA_DIR" "$NEWPY" -c \
+    runuser -u "$SVC_USER" -- env HLIDAC_HOME="$DATA_DIR" "$NEWPY" -I -c \
         'from pathlib import Path; from hlidac import backup; h = Path("'"$DATA_DIR"'"); backup.make_backup(h / "hlidac.db", h, keep=10**6, prefix="pred-aktualizaci")' \
         >/dev/null 2>&1 && ok "Záloha databáze před aktualizací" || warn "Zálohu databáze se nepodařilo udělat – pokračuji"
 fi
@@ -623,8 +626,15 @@ printf '  IP adresa tohoto PC:  %s%s%s\n' "$B" "$SHOW_IP" "$N"
 printf '  Web Hlídače:          %shttp://%s:%s%s   (na tomto PC i http://localhost:%s)\n' "$B" "${LAN_IP:-localhost}" "$WEB_PORT" "$N" "$WEB_PORT"
 printf '  DNS server pro síť:   %s%s%s  (tuto adresu zadej v routeru / na zařízení jako DNS)\n' "$B" "$SHOW_IP" "$N"
 printf '  Data:                 %s\n' "$DATA_DIR"
+if [ -n "$PREV" ] && [ "$SVC_OK" = 1 ]; then
+    # aktualizace: heslo, rezervace IP i token už jsou nastavené z první instalace („hotová“ hlásí ř. výše)
+    printf '\n  Data i nastavení zůstala. Co je nového: http://%s:%s/zmeny\n' "${LAN_IP:-localhost}" "$WEB_PORT"
+    printf '   Stav služby: systemctl status hlidac    Log: journalctl -u hlidac -f\n'
+    printf '   Když něco nefunguje: sudo hlidac-vratit (návrat na předchozí verzi)\n'
+else
 printf '\n  Další kroky:\n'
 printf '   1. Na TOMTO PC otevři http://localhost:%s a nastav heslo (jinde to při prvním spuštění nejde).\n' "$WEB_PORT"
 printf '   2. V routeru zarezervuj tomuto PC pevnou IP %s (viz README, Varianta B).\n' "$SHOW_IP"
 printf '   3. Stav služby: systemctl status hlidac    Log: journalctl -u hlidac -f\n'
 printf '   4. Aktualizace: v Nastavení → Aktualizace (vlož token GitHubu).  Odinstalace: sudo bash %s/uninstall.sh\n' "$APP_DIR"
+fi

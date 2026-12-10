@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hlidac"
-version = "0.1.0"
+dynamic = ["version"]   # z hlidac/__init__.py (__version__)
 description = "Lokální monitor domácí sítě – DNS dotazy, zařízení, reklama a trackery. Bez cloudu."
 readme = "README.md"
 license = "MIT"
@@ -35,6 +35,9 @@ hlidac-import = "hlidac.import_lte:main"
 
 [tool.setuptools.packages.find]
 include = ["hlidac*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "hlidac.__version__"}
 
 [tool.setuptools.package-data]
 hlidac = ["data/*", "web/templates/*", "web/static/*"]

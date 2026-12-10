@@ -21,7 +21,7 @@ from .discovery import Discovery
 from .dns_sensor import DNSSensor
 from .lists import recategorize_all, seed_sources
 from .lte import LteMonitor
-from . import netutil
+from . import netutil, traffic
 from .store import Recorder, apply_retention, fix_self_device
 from .webserver import WebServer
 
@@ -88,6 +88,17 @@ class Services:
             else:
                 self.db.set_setting("categorizer_version", CATEGORIZER_VERSION)
                 log.info("Nová verze kategorizace: překategorizováno %d domén", changed)
+        if self.db.get_setting("traffic_fix_version") != traffic.TRAFFIC_FIX_VERSION:
+            # starší data mohla obsahovat nemožné skoky počítadla LTE (stovky GB za minutu)
+            try:
+                with self.db.session() as conn:
+                    fixed = traffic.recompute_lte(conn)
+            except Exception:
+                log.exception("Přepočet spotřeby dat selhal, zkusím to při dalším startu")
+            else:
+                self.db.set_setting("traffic_fix_version", traffic.TRAFFIC_FIX_VERSION)
+                if fixed:
+                    log.info("Spotřeba dat přepočítána: opraveno %d měření", fixed)
         if self.cfg.trial:
             trial_safety(self.db)
         self.discovery = Discovery(self.db, self.cfg, self.recorder)

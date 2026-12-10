@@ -189,6 +189,11 @@ def register(app: FastAPI, ctx) -> None:
                              (category, domain_id))
         return RedirectResponse(request.headers.get("referer") or "/domains", status_code=303)
 
+    @app.get("/zmeny", response_class=HTMLResponse)
+    def changes_page(request: Request):
+        from .. import __version__, changelog
+        return render(request, "zmeny.html", entries=changelog(), current=__version__)
+
     @app.get("/stav", response_class=HTMLResponse)
     def system_status(request: Request):
         return render(request, "stav.html", info=sysinfo.collect(svc))

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Co je nového{% endblock %}
+{% block content %}
+<h1>Co je nového</h1>
+<div class="sub">Běží verze <strong>{{ VERSION }}</strong>. Číslo verze je jen pro přehled, aktualizace se řídí
+  ověřenou verzí na GitHubu (Nastavení → <a href="/settings#update">Aktualizace</a>).</div>
+{% for e in entries %}
+<section class="panel" style="margin-top:12px">
+  <h2>{{ e.version }}{% if e.date %} <span class="muted small">{{ e.date }}</span>{% endif %}
+    {% if e.version == current %} <span class="small" style="color:var(--ok)">– tahle verze běží</span>{% endif %}</h2>
+  <ul>{% for i in e["items"] %}<li>{{ i }}</li>{% endfor %}</ul>
+</section>
+{% else %}
+<div class="info-banner" style="margin-top:12px">Seznam změn není k dispozici.</div>
+{% endfor %}
+{% endblock %}

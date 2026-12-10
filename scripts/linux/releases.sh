@@ -102,7 +102,7 @@ PY
     printf '[dns]\nupstream = ["%s"]\ntimeout = 1\n[discovery]\nenabled = false\n' "$upstream" > "$home/hlidac.toml"
     local run=(env HLIDAC_HOME="$home" HLIDAC_ZKUSEBNI=1 HLIDAC_DNS_LISTEN=127.0.0.1 HLIDAC_DNS_PORT="$dns_port"
                HLIDAC_WEB_HOST=127.0.0.1 HLIDAC_WEB_PORT="$web_port" HLIDAC_DISCOVERY=0
-               "$venv/bin/python" -m hlidac --home "$home")
+               "$venv/bin/python" -I -m hlidac --home "$home")   # -I: nikdy zdrojáky z aktuální složky
     if [ -n "$user" ] && [ "$(id -u)" -eq 0 ]; then
         chown -R "$user" "$home"
         run=(runuser -u "$user" -- "${run[@]}")

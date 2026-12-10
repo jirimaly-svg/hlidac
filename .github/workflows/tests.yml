@@ -16,6 +16,8 @@ on:
 concurrency:
   group: testy-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read    # testy nic nezapisují (výchozí oprávnění repozitáře by byla širší)
 jobs:
   test:
     strategy:

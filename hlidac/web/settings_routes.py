@@ -71,7 +71,8 @@ def register(app: FastAPI, ctx) -> None:
             "checked": int(float(db.get_setting("update_checked") or 0)),
             "can_update": update.can_update(svc.cfg.home), "pending": update.pending(svc.cfg.home),
             "state": update.last_state(), "commit": update.current_commit(),
-            "previous": update.previous_release(), "branch": (latest or {}).get("branch", update.BRANCH),
+            "previous": (prev := update.previous_release()), "previous_version": update.release_version(prev),
+            "branch": (latest or {}).get("branch", update.BRANCH),
         }
 
     def _upd(msg: str):
