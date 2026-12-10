@@ -24,7 +24,7 @@
       <input id="hledat" type="search" name="q" placeholder="Hledat doménu" value="{{ request.query_params.get('q', '') if path.startswith('/domains') else '' }}">
     </form>
     <a class="menu-link btn small" href="#menu">Menu</a>
-    <span class="small muted ver" title="Verze Hlídače: {{ VERSION }}">v{{ VERSION_SHORT }}</span>
+    <a class="small muted ver" href="/zmeny" title="Verze Hlídače: {{ VERSION }} – co je nového">v{{ VERSION_SHORT }}</a>
     {% block autorefresh %}{% endblock %}
     <span class="small muted" title="Stav DNS senzoru"><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>DNS {{ 'běží' if dns_ok else 'neběží' }}</span>
     <form class="inline" method="post" action="/logout"><button class="btn small">Odhlásit</button></form>
@@ -58,6 +58,7 @@
     {{ side('/stav', 'Stav systému', path.startswith('/stav')) }}
     {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
     {{ side('/settings#update', 'Aktualizace', False) }}
+    {{ side('/zmeny', 'Co je nového', path.startswith('/zmeny')) }}
     {{ side('/settings#backup', 'Zálohy', False) }}
   </nav>
 </aside>

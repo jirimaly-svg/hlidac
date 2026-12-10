@@ -50,36 +50,60 @@ def read_stats(client) -> dict[str, dict]:
 
 # ---------------------------------------------------------------- zápis
 
+# Nejvyšší uvěřitelná rychlost LTE (MR600 = LTE Cat6 300 Mbit/s ≈ 37,5 MB/s) s rezervou. Přírůstek
+# počítadla nad tuhle rychlost je chyba čtení: router jednou vrátí 0 (nebo nižší číslo) a další
+# měření by pak připsalo celé počítadlo od zapnutí routeru (stovky GB) jako provoz za minutu.
+MAX_LTE_BYTES_PER_S = 50_000_000
+# Zvýšit jen, když se změní výpočet přírůstků a starší data je třeba přepočítat: přepočet projde při
+# startu celou tabulku lte_traffic (zapisuje jen změněné řádky). Bez důvodu nezvyšovat.
+TRAFFIC_FIX_VERSION = "1"
+
+
+def lte_delta(total: int, prev_total: int | None, span: int | None) -> int | None:
+    """Přírůstek počítadla LTE od předchozího měření, None = nevíme (první měření, chyba čtení)."""
+    if prev_total is None or span is None or span <= 0:
+        return None
+    delta = total - prev_total
+    if delta < 0:              # počítadlo se vynulovalo (restart routeru): od nuly do teď
+        delta = total
+    if delta > MAX_LTE_BYTES_PER_S * span:
+        # nemožný skok - chyba čtení, ne provoz. Po dlouhé přestávce (Hlídač neběžel hodiny) je limit
+        # úměrně vyšší, takže chybu čtení hned po ní nepozná - přijatelné, vzácné.
+        return None
+    return delta
+
+
 def record_lte(conn, ts: int, total: int | None, rx_speed=None, tx_speed=None, own_bytes: int = 0) -> int | None:
-    """Uloží stav počítadla LTE a vrátí přírůstek (None u prvního měření)."""
+    """Uloží stav počítadla LTE a vrátí přírůstek (None u prvního měření nebo nemožného skoku)."""
     if total is None:
         return None
     prev = conn.execute("SELECT ts, total_bytes FROM lte_traffic WHERE ts < ? ORDER BY ts DESC LIMIT 1",
                         (ts,)).fetchone()
     delta = span = None
     if prev:
-        delta = total - prev["total_bytes"]
-        if delta < 0:          # počítadlo se vynulovalo
-            delta = total
         span = ts - prev["ts"]
+        delta = lte_delta(total, prev["total_bytes"], span)
     conn.execute(
         "INSERT OR REPLACE INTO lte_traffic(ts, total_bytes, delta_bytes, span, rx_speed, tx_speed, own_bytes) "
         "VALUES(?,?,?,?,?,?,?)", (ts, total, delta, span, rx_speed, tx_speed, own_bytes or 0))
     return delta
 
 
-def recompute_lte(conn) -> None:
+def recompute_lte(conn) -> int:
     """Přepočítá přírůstky celé tabulky (po importu starších dat mezi existující)."""
     prev = None
-    for r in conn.execute("SELECT ts, total_bytes FROM lte_traffic ORDER BY ts").fetchall():
+    fixed = 0
+    for r in conn.execute("SELECT ts, total_bytes, delta_bytes, span FROM lte_traffic ORDER BY ts").fetchall():
         delta = span = None
         if prev:
-            delta = r["total_bytes"] - prev["total_bytes"]
-            if delta < 0:
-                delta = r["total_bytes"]
             span = r["ts"] - prev["ts"]
-        conn.execute("UPDATE lte_traffic SET delta_bytes=?, span=? WHERE ts=?", (delta, span, r["ts"]))
+            delta = lte_delta(r["total_bytes"], prev["total_bytes"], span)
+        if delta != r["delta_bytes"] or span != r["span"]:
+            # zapisovat jen změněné řádky: na RPi s rokem dat by přepis všech zdržel start webu
+            fixed += 1
+            conn.execute("UPDATE lte_traffic SET delta_bytes=?, span=? WHERE ts=?", (delta, span, r["ts"]))
         prev = r
+    return fixed
 
 
 def record_devices(conn, ts: int, stats: dict[str, dict]) -> int:

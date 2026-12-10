@@ -1,0 +1,31 @@
+# Co je nového v Hlídači
+
+Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
+Nejnovější verze je nahoře.
+
+## 1.0.0 – 10. 12. 2026
+
+První verze s číslem a první verze na Raspberry Pi.
+
+- Hlídač běží na Raspberry Pi 3B+ jako stále zapnutý domácí DNS. Na notebooku už ho není potřeba spouštět.
+- Číslo verze a stránka Co je nového (tahle). Číslo je vidět nahoře u stavu DNS a v Nastavení → Aktualizace,
+  u návratu zpět je vidět i číslo předchozí verze.
+- Spotřeba dat: chybné čtení počítadla routeru už nepřipíše stovky GB za minutu. Starší data se při prvním
+  spuštění přepočítají.
+- Tlačítko Pustit mě do routeru (5 min) na stránce Signál a odezva: router pustí do správy jen jedno
+  přihlášení, Hlídač se proto na chvíli stáhne.
+- Telegram: chat ID musí být číslo (prohlížeč sem doplňoval uložené jméno), Najít chat ID rovnou zapne
+  Telegram a hlášky se ukazují u nastavení upozornění.
+- Instalace: v rozbalené složce už nevznikají soubory, které jde smazat jen přes sudo. Po aktualizaci se
+  nevypisují kroky pro první instalaci.
+
+## Před verzí 1.0.0 (27. 11. – 9. 12. 2026)
+
+Vývoj bez čísel verzí. To hlavní:
+
+- DNS senzor celé domácnosti, přehled domén, reklam a telemetrie, známá a neznámá zařízení.
+- Měření LTE z routeru: signál, buňky, výpadky, spotřeba dat, SMS z routeru, hlídání nastavení routeru.
+- Upozornění do mobilu (Telegram, ntfy), denní a týdenní souhrny, upozornění na neobvyklý tok dat.
+- Počasí a jeho vliv na LTE, mapa srážek, příjem z meteostanice Ecowitt, vlastní čidla, včelí váha.
+- Bezpečná aktualizace jedním klikem (zkouška před přepnutím, návrat zpět), zálohy, hlídací pes.
+- Stav systému Raspberry Pi (teplota, napájení, místo) a zobrazení na telefonu.

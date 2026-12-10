@@ -177,7 +177,7 @@
     {% if upd.has_token %}<form method="post" action="/settings/update/check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
   </div>
   <table>
-    <tr><td>Běží verze</td><td>{{ VERSION }}</td></tr>
+    <tr><td>Běží verze</td><td>{{ VERSION }} · <a href="/zmeny">co je nového</a></td></tr>
     {% if upd.latest %}<tr><td>Na GitHubu{% if upd.branch == 'stabilni' %} <span class="muted small">(ověřená)</span>{% endif %}</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
       {% if upd.newer %} <strong>– nová verze</strong>{% elif upd.newer == false %} <span class="muted">– máš ji</span>{% endif %}</td></tr>{% endif %}
     {% if upd.checked %}<tr><td>Zkontrolováno</td><td>{{ upd.checked|ts }}{% if upd.error %} · <span style="color:var(--high)">{{ upd.error }}</span>{% endif %}</td></tr>{% endif %}
@@ -194,7 +194,7 @@
     {% if upd.previous and not upd.pending and not (upd.state and upd.state.state == 'running') %}
     <form method="post" action="/settings/update/rollback" style="margin-top:8px"
           onsubmit="return confirm('Vrátit Hlídač na předchozí nainstalovanou verzi? DNS v síti na pár sekund vypadne. Data zůstanou (co přidala novější verze, starší jen nepoužije). Novější verzi pak nabídne Aktualizace znovu.')">
-      <button class="btn small">Vrátit předchozí verzi</button>
+      <button class="btn small">Vrátit předchozí verzi{% if upd.previous_version %} ({{ upd.previous_version }}){% endif %}</button>
       <span class="small muted">když nová verze běží, ale něco nedělá (Telegram, měření…). Z terminálu: <span class="mono">sudo hlidac-vratit</span></span></form>
     {% endif %}
     {% if upd.state and upd.state.state != 'running' %}

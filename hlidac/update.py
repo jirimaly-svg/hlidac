@@ -127,6 +127,30 @@ def previous_release(app_dir: Path | None = None) -> str | None:
     return max(older, key=_release_key) if older else None
 
 
+def release_version(name: str | None, app_dir: Path | None = None) -> str | None:
+    """Číslo verze nainstalované ve složce releases/<name> (jen pro zobrazení). Čte __init__.py
+    nainstalovaného balíčku regexem, nic nespouští; když to nejde (starší verze bez čísla), None."""
+    import re
+    from . import VERSION_RE
+    if not name or "/" in name or name.startswith("."):
+        return None
+    app = app_dir or APP_DIR
+    try:
+        for init in (app / "releases" / name / "venv" / "lib").glob("python3*/site-packages/hlidac/__init__.py"):
+            if not init.is_file():
+                continue
+            with open(init, "rb") as f:     # omezené čtení: žádné „nekonečné“ soubory ani okno stat/čtení
+                raw = f.read(64 * 1024 + 1)
+            if len(raw) > 64 * 1024:
+                continue
+            m = re.search(VERSION_RE, raw.decode("utf-8", errors="replace"), re.M)
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
 def request_rollback(home: Path) -> None:
     """Žádost o návrat na předchozí verzi (provede ji update.sh jako root přes hlidac-update.path)."""
     (Path(home) / "aktualizace" / "vratit").write_text(str(int(time.time())), encoding="utf-8")
