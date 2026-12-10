@@ -95,7 +95,7 @@ def register(app: FastAPI, ctx) -> None:
                       shown_at=int(time.time()))
 
     @app.get("/devices/{device_id}", response_class=HTMLResponse)
-    def device_page(request: Request, device_id: int, hours: int = 24):
+    def device_page(request: Request, device_id: int, hours: int = 24, msg: str | None = None):
         hours = max(1, min(hours, 24 * 30))
         with db.session() as conn:
             act = queries.device_activity(conn, device_id, hours)
@@ -111,7 +111,7 @@ def register(app: FastAPI, ctx) -> None:
             has_usage = conn.execute("SELECT 1 FROM device_traffic WHERE device_id=? LIMIT 1",
                                      (device_id,)).fetchone() is not None
             bypass = queries.dns_bypass(conn).get(device_id)
-        return render(request, "device.html", a=act, d=act["device"], hours=hours, bypass=bypass,
+        return render(request, "device.html", a=act, d=act["device"], hours=hours, bypass=bypass, msg=msg,
                       ips=[dict(r) for r in ips], recent=recent, rc=dict(rc) if rc else None, wifi_events=wev,
                       usage=usage if has_usage else None)
 
@@ -144,6 +144,24 @@ def register(app: FastAPI, ctx) -> None:
                                           (shown_at,)).fetchall():
                 store.mark_known(conn, dev_id)
         return RedirectResponse("/devices", status_code=303)
+
+    @app.post("/devices/{device_id}/wake")
+    def device_wake(device_id: int):
+        """Wake-on-LAN: magický paket na MAC zařízení (do internetu nic nejde)."""
+        from urllib.parse import quote
+        from .. import netutil, wol
+        with db.session() as conn:
+            d = conn.execute("SELECT mac, random_mac, is_self FROM devices WHERE id=?", (device_id,)).fetchone()
+        if not d or not d["mac"] or d["is_self"]:
+            msg = "Tohle zařízení probudit nejde (chybí MAC adresa)"
+        else:
+            try:
+                wol.wake(d["mac"], netutil.local_ip())
+                msg = ("Probouzecí paket odeslán – počítač by se měl do minuty zapnout. Když ne, zkontroluj "
+                       "probouzení v BIOSu a v systému (README → Wake-on-LAN) a že je připojený kabelem.")
+            except (ValueError, OSError) as exc:
+                msg = f"Probuzení se nepovedlo: {exc}"
+        return RedirectResponse(f"/devices/{device_id}?msg={quote(msg)}", status_code=303)
 
     @app.post("/devices/{device_id}/delete")
     def device_delete(device_id: int):

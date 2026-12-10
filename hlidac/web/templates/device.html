@@ -8,6 +8,7 @@
     <div class="sub">{{ DEVICE_TYPES.get(d.type, d.type) }} · {{ d.ip or '' }} · <span class="mono">{{ d.mac or 'MAC neznámá' }}</span> · {{ d.vendor or 'neznámý výrobce' }} · poprvé {{ d.first_seen|ts }}</div></div>
   {{ m.period_tabs('/devices/' ~ d.id, hours) }}
 </div>
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
 {% if not d.is_self %}
 {% if not d.known %}
 <div class="alert-banner"><strong>Neznámé zařízení.</strong> Pokud je tvoje, označ ho – na tohle zařízení už pak upozornění nepřijde.
@@ -73,6 +74,11 @@
     {% if wifi_events %}<p class="small muted">Připojení: {% for e in wifi_events[:8] %}{{ EVENT_LABELS.get(e.event, e.event) }} {{ e.ts|ts('%d.%m. %H:%M') }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
     {% endif %}
     <p class="small muted">Historie IP: {% for i in ips %}<span class="mono">{{ i.ip }}</span> ({{ i.last_seen|ago }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% if not d.is_self and d.mac %}
+    <form method="post" action="/devices/{{ d.id }}/wake" style="margin:8px 0">
+      <button class="btn small">Probudit (Wake-on-LAN)</button>
+      <span class="small muted">zapne uspaný nebo vypnutý počítač připojený kabelem – musí to mít povolené v BIOSu</span></form>
+    {% endif %}
     {% if not d.is_self %}
     <form method="post" action="/devices/{{ d.id }}/delete" onsubmit="return confirm('Smazat zařízení i s jeho historií?')">
       <button class="btn small">Smazat zařízení</button></form>

@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.1.0 – 10. 12. 2026
+
+- Probuzení počítače na dálku (Wake-on-LAN): na stránce zařízení tlačítko Probudit. Hodí se pro herní PC,
+  když na něm potřebujete lokální AI nebo vzdálenou plochu. Počítač musí být připojený kabelem a mít
+  probouzení povolené v BIOSu (návod v README).
+
 ## 1.0.1 – 10. 12. 2026
 
 - Stav systému zase ukazuje napájení i na novém Raspberry Pi OS: čte se z čidla napětí, protože
