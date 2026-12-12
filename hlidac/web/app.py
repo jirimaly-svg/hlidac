@@ -444,10 +444,10 @@ def create_app(svc) -> FastAPI:
         return RedirectResponse("/login", status_code=303)
 
     from types import SimpleNamespace
-    from . import api, connection_routes, pages, settings_routes
+    from . import api, connection_routes, pages, settings_routes, wifimap_routes
     # Cesty jsou rozdělené do modulů podle stránek; sdílejí jen tento stav.
     ctx = SimpleNamespace(svc=svc, db=db, render=render, check_password=check_password,
                           sessions=sessions, trial=trial)
-    for module in (pages, settings_routes, connection_routes, api):
+    for module in (pages, settings_routes, connection_routes, wifimap_routes, api):
         module.register(app, ctx)
     return app

@@ -312,6 +312,16 @@ CREATE TABLE IF NOT EXISTS sensor_notes (     -- poznámky k čidlu (úl: vytá�
 );
 CREATE INDEX IF NOT EXISTS ix_sensor_notes ON sensor_notes(sensor_id, ts);
 
+CREATE TABLE IF NOT EXISTS wifi_map_points (  -- mapa pokrytí Wi-Fi na pozemku (wifimap.py, od 1.7.0)
+    id            INTEGER PRIMARY KEY,
+    ts            INTEGER NOT NULL,
+    x             REAL NOT NULL,              -- zlomek šířky obrázku pozemku (0–1)
+    y             REAL NOT NULL,              -- zlomek výšky (0–1, shora)
+    rssi          REAL NOT NULL,              -- síla signálu Wi-Fi v dBm
+    source        TEXT NOT NULL DEFAULT 'manual',   -- manual | meter:<jméno čidla>
+    note          TEXT
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT

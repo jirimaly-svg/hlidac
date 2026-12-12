@@ -471,3 +471,67 @@ function drawSensor(canvasId, series, labels) {
     options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
       plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } }, scales } });
 }
+
+// ---------------------------------------------------------------- mapa pokrytí Wi-Fi (/mapa-wifi)
+// Obrázek pozemku v Leafletu bez podkladu z internetu (CRS.Simple); poloha bodu = zlomek šířky/výšky.
+function initWifiMap(imgUrl, points, repeaterIds, hasMeters, maxAge) {
+  const el = document.getElementById("wm-map");
+  if (!el || typeof L === "undefined") return;
+  const img = new Image();
+  img.onload = function () {
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const bounds = [[0, 0], [h, w]];
+    // výška podle poměru stran obrázku: na mobilu bez prázdného pruhu nad a pod pozemkem
+    el.style.height = Math.round(Math.max(240, Math.min(window.innerHeight * 0.7, el.clientWidth * h / w))) + "px";
+    const map = L.map(el, { crs: L.CRS.Simple, minZoom: -5, maxZoom: 3, zoomSnap: 0.25, attributionControl: false });
+    L.imageOverlay(imgUrl, bounds).addTo(map);
+    map.fitBounds(bounds);
+    map.setMaxBounds(L.latLngBounds(bounds).pad(0.2));
+    const toLL = (p) => [h * (1 - p.y), w * p.x];
+    points.forEach(function (p) {
+      const ll = toLL(p);
+      if (repeaterIds.indexOf(p.id) >= 0) {
+        L.circleMarker(ll, { radius: 17, color: "#1c7ed6", weight: 3, fill: false }).addTo(map);
+      }
+      L.circleMarker(ll, { radius: 10, color: "#222", weight: 1, fillColor: p.color, fillOpacity: 0.9 })
+        .bindTooltip(Math.round(p.rssi) + " dBm – " + p.label + (p.note ? " · " + p.note : ""))
+        .addTo(map);
+    });
+    let pick = null;
+    const form = document.getElementById("wm-form");
+    map.on("click", function (e) {
+      const x = e.latlng.lng / w, y = 1 - e.latlng.lat / h;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      document.getElementById("wm-x").value = x.toFixed(4);
+      document.getElementById("wm-y").value = y.toFixed(4);
+      // výchozí ikona Leafletu potřebuje obrázky, které Hlídač nebalí - kroužek stačí
+      if (pick) pick.setLatLng(e.latlng);
+      else pick = L.circleMarker(e.latlng, { radius: 12, color: "#111", weight: 2, dashArray: "3 3", fillColor: "#fff", fillOpacity: 0.5 }).addTo(map);
+      form.hidden = false;
+      form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    document.getElementById("wm-cancel").addEventListener("click", function () {
+      form.hidden = true;
+      if (pick) { map.removeLayer(pick); pick = null; }
+    });
+    const rssi = document.getElementById("wm-rssi");
+    if (rssi) rssi.addEventListener("focus", function () {
+      const manual = form.querySelector('input[name=source][value=manual]');
+      if (manual) manual.checked = true;
+    });
+  };
+  img.src = imgUrl;
+  if (!hasMeters) return;
+  const live = document.getElementById("wm-live"), sel = document.getElementById("wm-meter");
+  function refresh() {
+    fetch("/api/mapa-wifi/meridla", { credentials: "same-origin" }).then((r) => r.json()).then(function (d) {
+      const m = (d.meters || []).find((x) => String(x.id) === sel.value);
+      if (!m) { live.textContent = ""; return; }
+      live.textContent = Math.round(m.rssi) + " dBm, před " + m.age + " s" + (m.fresh ? "" : " – čeká se na novou hodnotu");
+      live.className = "small " + (m.fresh ? "" : "muted");
+    }).catch(function () {});
+  }
+  sel.addEventListener("change", refresh);
+  refresh();
+  setInterval(refresh, 5000);
+}
