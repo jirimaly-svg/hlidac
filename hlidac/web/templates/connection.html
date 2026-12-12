@@ -220,6 +220,32 @@
   <div class="empty">Údaje o buňce se načtou s příštím měřením.</div>
   {% endif %}
 </div>
+
+{% set wp = wifi_probe %}
+<div class="panel" style="margin-top:16px" id="wifi-signal">
+  <h2>Síla Wi-Fi u zařízení <span class="muted small">podklad pro mapu pokrytí pozemku</span></h2>
+  {% if not wp %}
+  <div class="empty">Zjistí se s příštím měřením (jednou denně).</div>
+  {% elif wp.error %}
+  <div class="empty">Router se nepodařilo zeptat: {{ wp.error }}. Zkusí se znovu za den.</div>
+  {% elif wp.supported %}
+  <div class="info-banner">Router sílu signálu jednotlivých zařízení vydává
+    (<span class="mono">{{ wp.signal_fields|join(', ') }}</span>). Mapa pokrytí pak může měřit jen telefonem.</div>
+  {% for n in wp.signal_fields + wp.link_fields %}{% if wp.samples[n] %}
+  <div class="kv"><span class="mono">{{ n }}</span><span class="small muted">{{ wp.samples[n]|join(', ') }}</span></div>
+  {% endif %}{% endfor %}
+  {% elif wp.signal_fields %}
+  <div class="empty">Router má pole podobné síle signálu (<span class="mono">{{ wp.signal_fields|join(', ') }}</span>),
+    ale bez číselných hodnot. Prověříme ho, než se rozhodne o měřidle.</div>
+  {% elif wp.clients %}
+  <div class="empty">Router sílu signálu zařízení nevydává. Pro mapu pokrytí bude potřeba přenosné měřidlo
+    (ESP32 na powerbance), které sílu signálu změří samo.</div>
+  {% else %}
+  <div class="empty">Při posledním zjištění nebylo k Wi-Fi připojené žádné zařízení. Zkusí se znovu za den.</div>
+  {% endif %}
+  {% if wp and wp.fields %}<p class="small muted">Pole, která router u zařízení na Wi-Fi vydává ({{ wp.clients }} zařízení,
+    zjištěno {{ wp.ts|ts }}): <span class="mono">{{ wp.fields|join(', ') }}</span></p>{% endif %}
+</div>
 {% endif %}
 
 <div class="panel" style="margin-top:16px">

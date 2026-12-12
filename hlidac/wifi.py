@@ -7,6 +7,9 @@ které na sken neodpovídá.
 """
 from __future__ import annotations
 
+import re
+import time
+
 CONN_LABELS = {
     "wifi_2g": "Wi-Fi 2,4 GHz",
     "wifi_5g": "Wi-Fi 5 GHz",
@@ -94,6 +97,50 @@ def read_clients(client) -> list[dict]:
     _, values = client.req_act([act(act.GL, oid, attrs=attrs) for oid, attrs in QUERY])
     values = values if isinstance(values, dict) else {}
     return parse_clients(values.get("0"), values.get("1"), values.get("2"))
+
+
+# ---------------------------------------------------------------- síla signálu klientů (zjištění)
+# Podklad pro mapu pokrytí Wi-Fi: vydá MR600 sílu signálu jednotlivých klientů? Jednou denně se
+# přečte celý záznam LAN_WLAN_ASSOC_DEV (jen klienti Wi-Fi, ve stejném přihlášení jako měření LTE –
+# router pustí jen jedno). Ukládají se jen NÁZVY polí a čísla z polí, která vypadají jako signál.
+# Nikdy LAN_WLAN (tam může být klíč Wi-Fi) a nic se nezapisuje do logu (posudek poradce).
+WIFI_PROBE_EVERY = 86400
+SIGNAL_FIELD = re.compile(r"rssi|signal|strength|snr", re.I)     # síla signálu = podklad pro mapu
+LINK_FIELD = re.compile(r"noise|quality|rate", re.I)             # doplňující údaje o spojení
+SECRET_FIELD = re.compile(r"key|pass|psk|secret|pin|token", re.I)
+
+
+_NUM = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def _num(x):
+    """Číslo i z „-62.5“ nebo „-62 dBm“ (jinak by stránka mylně hlásila, že router signál nevydává)."""
+    m = _NUM.search(str(x)) if x is not None else None
+    if not m:
+        return None
+    v = float(m.group())
+    return int(v) if v.is_integer() else v
+
+
+def summarize_assoc(values, ts: int | None = None) -> dict:
+    rows = [r for r in _as_list(values) if isinstance(r, dict)]
+    names = sorted({str(k) for r in rows for k in r if not SECRET_FIELD.search(str(k))})
+    signal = [n for n in names if SIGNAL_FIELD.search(n)]
+    link = [n for n in names if LINK_FIELD.search(n) and n not in signal]
+    samples = {}
+    for n in signal + link:
+        nums = [v for v in (_num(r.get(n)) for r in rows) if v is not None]
+        samples[n] = nums[:10]
+    return {"ts": int(time.time() if ts is None else ts), "clients": len(rows), "fields": names,
+            "signal_fields": signal, "link_fields": link, "samples": samples,
+            "supported": any(samples.get(n) for n in signal), "error": None}
+
+
+def probe_assoc(client) -> dict:
+    """Celý záznam Wi-Fi klientů v rámci už přihlášeného klienta (žádné další přihlášení)."""
+    act = client.ActItem
+    _, values = client.req_act([act(act.GL, "LAN_WLAN_ASSOC_DEV")])
+    return summarize_assoc(values)
 
 
 def sync(conn, clients: list[dict], ts: int, own_mac: str | None = None) -> list[dict]:
