@@ -14,8 +14,15 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 
 > Stav (prosinec 2026): **fáze 1–2 hotové, fáze 5 rozpracovaná**. Inventář zařízení, DNS monitoring
 > a kategorizace, upozornění do mobilu, kvalita LTE s rozborem příčin a výhledem podle počasí,
-> spotřeba dat, hlídání routeru a SMS, zálohy, aktualizace tlačítkem s návratem, vlastní čidla
-> a meteostanice Ecowitt. Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
+> spotřeba dat, hlídání routeru a SMS, zálohy, aktualizace tlačítkem s návratem, příjem čidel
+> (včelí váha, meteostanice Ecowitt), mapa Wi-Fi, hlídání vlastních webů, blokování reklam, Wake-on-LAN
+> a měření televizního signálu. Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
+>
+> **Kde Hlídač běží:** na **Raspberry Pi 3B+** (64bitový Raspberry Pi OS Lite, bez monitoru, stále zapnuté;
+> od 10. 12. 2026 přesunutý z Windows notebooku). Návod: [Instalace na Raspberry Pi a Linuxu](#instalace-na-raspberry-pi-a-linuxu)
+> a [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md). Návody pro Windows níže zůstávají (zkušební verze
+> a instalace na notebooku), ale hlavní cesta to není. Herní PC je jen nadstavba (lokální AI, později záložní kopie) –
+> Hlídač na něm nezávisí.
 >
 > **Doma nejde internet?** → [Nouzový postup](#nouzový-postup) (1 minuta).
 
@@ -31,23 +38,25 @@ To přinese režim brány (gateway) na Linuxu ve fázi 3. Zařízení, která po
 
 ## Nouzový postup
 
-Hlídač je DNS server celé domácnosti. Když neběží (nebo PC se Hlídačem je vypnuté), zařízení
+Hlídač je DNS server celé domácnosti. Když neběží (nebo je vypnuté Raspberry Pi), zařízení
 nepřeloží adresy a „nejde internet“, přestože LTE funguje. Postup od nejrychlejšího:
 
 1. **Internet hned zpátky (bez Hlídače):** v prohlížeči http://tplinkmodem.net → Advanced → Network →
    LAN Settings → **Primary DNS `0.0.0.0`** → Save. Zařízení odpoj a znovu připoj k Wi-Fi
    (nebo počkej pár minut). Hlídač tím z cesty zmizí, nic se nesmaže.
-2. **Běží Hlídač?** Na PC: `systemctl status hlidac` (zelené *active (running)*).
+2. **Běží Hlídač?** Na Raspberry Pi (přes SSH, `ssh pi@192.168.1.101`): `systemctl status hlidac` (zelené *active (running)*).
    Pokud ne: `sudo systemctl restart hlidac` a důvod ukáže `journalctl -u hlidac -n 50`.
 3. **Pokazila to poslední aktualizace?** Nastavení → Aktualizace → *Vrátit předchozí verzi*,
    nebo v terminálu `sudo hlidac-vratit`. Přepne na předchozí nainstalovanou verzi, ověří DNS i web
    a když ani ta nefunguje, nechá tu dosavadní. Log: `/var/lib/hlidac-update/posledni.log`.
-4. **Hlídač zase běží** → v routeru vrať Primary DNS na IP adresu PC (viz [Varianta B](#varianta-b-celá-síť-router-archer-mr600)).
+4. **Hlídač zase běží** → v routeru vrať Primary DNS na IP adresu Raspberry Pi (viz [Varianta B](#varianta-b-celá-síť-router-archer-mr600)).
 
-Aby ses o výpadku dozvěděl, i když stojí celé PC, nastav si
+Aby ses o výpadku dozvěděl, i když stojí celé Raspberry Pi, nastav si
 [healthchecks.io](#hlídač-hlídá-sám-sebe): napíše do mobilu, když Hlídač 10 minut nehlásí, že žije.
 
 ## Zkušební verze na Windows (bez instalace)
+
+> Windows není hlavní cesta (Hlídač běží na Raspberry Pi); zda podpora Windows zůstane, je otevřená otázka.
 
 Na vyzkoušení a proklikání GUI, třeba na firemním notebooku bez práv správce.
 
@@ -76,6 +85,8 @@ Co zkušební verze dělá a nedělá:
 
 ## Instalace na Windows 11
 
+> Starší cesta, ze které se přešlo na Raspberry Pi (hlavní cesta je [Linux/Raspberry Pi](#instalace-na-raspberry-pi-a-linuxu)).
+
 1. Pokud nemáš Python 3.11 nebo novější, nainstaluj ho z [python.org](https://www.python.org/downloads/)
    (zaškrtni *Add python.exe to PATH*).
 2. Na stránce repozitáře klikni na **Code → Download ZIP** a ZIP rozbal do `C:\Hlidac`
@@ -100,10 +111,11 @@ Co zkušební verze dělá a nedělá:
 
 Data (databáze, konfigurace, log, ikona) jsou v `%LOCALAPPDATA%\Hlidac`.
 
-## Instalace na Linuxu (Mint)
+## Instalace na Raspberry Pi a Linuxu
 
-Pro stále zapnuté PC s Linux Mint 22 (nebo Ubuntu 24.04) nebo **Raspberry Pi s 64bitovým Raspberry Pi OS Lite**
-(Raspberry Pi bez monitoru: postup v [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md)). Hlídač tu běží jako **služba na pozadí**:
+**Hlavní cesta: Raspberry Pi 3B+ s 64bitovým Raspberry Pi OS Lite** (bez monitoru, přes SSH; postup krok za krokem
+v [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md)). Stejný skript funguje i na stále zapnutém PC s Linux Mint 22
+(nebo Ubuntu 24.04), ale herní PC se vypíná, takže Hlídač na něm nedoporučujeme. Hlídač tu běží jako **služba na pozadí**:
 spustí se sám po zapnutí počítače, nikdo nemusí být přihlášený a po případném pádu se sám restartuje.
 Ikona vedle hodin tu není, vše se ovládá přes web.
 
@@ -117,13 +129,14 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 
    Zeptá se na tvoje heslo k počítači (při psaní se nic nezobrazuje, to je v pořádku).
 3. Skript doinstaluje, co chybí (Python venv, `ping`, `ip`), vytvoří službu `hlidac` a na konci vypíše
-   **IP adresu PC** a **adresu webu**, např. `http://192.168.1.50:8080`.
-4. **Na tomto PC** otevři `http://localhost:8080` (nebo ikonu *Hlídač* v nabídce aplikací) a nastav si heslo.
+   **IP adresu zařízení** a **adresu webu**, na Raspberry Pi `http://192.168.1.101:8080`.
+4. **Na tomto zařízení** otevři `http://localhost:8080` (na PC i ikonu *Hlídač* v nabídce aplikací) a nastav si heslo.
+   Raspberry Pi nemá monitor, proto se používá SSH tunel: [krok 5 v docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md#5-první-heslo-do-hlídače-přes-tunel).
    Při prvním spuštění to z jiného zařízení nejde, aby heslo nemohl nastavit nikdo jiný v síti.
    Potom se přihlásíš odkudkoli z domácí sítě.
 5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
 6. V routeru PC zarezervuj pevnou IP a pak nastav DNS podle [Varianty B](#varianta-b-celá-síť-router-archer-mr600)
-   (místo „notebook“ si dosaď tohle PC). Usínání PC vypni: *Nastavení systému → Řízení napájení* → uspávání *Nikdy*.
+   (Hlídačem je toto zařízení). Na PC s Linux Mint vypni usínání: *Nastavení systému → Řízení napájení* → uspávání *Nikdy* (Raspberry Pi neusíná).
 
 ### Jak zjistit, že běží
 
@@ -135,7 +148,7 @@ Ikona vedle hodin tu není, vše se ovládá přes web.
 
 ### Wake-on-LAN: zapnutí počítače na dálku
 
-Na stránce zařízení (Zařízení → počítač) je tlačítko **Probudit**. Hlídač pošle do domácí sítě „magický
+Na stránce zařízení (Zařízení → počítač) je tlačítko **Probudit (Wake-on-LAN)**. Typicky se jím z Raspberry Pi zapíná herní PC. Hlídač pošle do domácí sítě „magický
 paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde přes Tailscale. Počítač musí:
 
 - být připojený **kabelem** (přes Wi-Fi se probouzení většinou nedá) – v Hlídači pak vyberte zařízení s MAC
@@ -168,7 +181,7 @@ paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde
   „Hlidac …“. Výjimka: po návratu na verzi starší než prosinec 2026 zůstanou pravidla pro porty 8091 a 8092
   (jen z místní sítě) – najdeš je v `sudo ufw status numbered` a smažeš `sudo ufw delete <číslo>`.
 
-### Přenos z notebooku (Windows)
+### Přenos z Windows na Raspberry Pi (proběhl 10. 12. 2026)
 
 Celý postup přechodu na Raspberry Pi 3B+ krok za krokem, včetně nákupního seznamu, meteostanice a včelí váhy:
 [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md). Po obnově zálohy na jiném počítači se záznam
@@ -202,7 +215,7 @@ Celý postup přechodu na Raspberry Pi 3B+ krok za krokem, včetně nákupního 
 | Příkaz pro import a zástupce | `/usr/local/bin/hlidac-import`, `/usr/share/applications/hlidac.desktop` |
 
 **Port 53 a systemd-resolved:** Mint má vlastní DNS mezipaměť (systemd-resolved), která drží adresu
-`127.0.0.53:53`. Hlídač proto neposlouchá na všech adresách, ale jen na IP adrese PC v místní síti
+`127.0.0.53:53`. Hlídač proto neposlouchá na všech adresách, ale jen na IP adrese zařízení v místní síti
 (`listen = "auto"` v `hlidac.toml`). Systémové DNS se tak nemění a internet samotného PC funguje dál.
 Když PC dostane jinou IP, Hlídač se do 30 s přesune na novou (DNS v routeru je pak ale potřeba opravit,
 proto rezervace IP). Port 53 smí služba otevřít díky oprávnění `CAP_NET_BIND_SERVICE` bez práv roota.
@@ -213,21 +226,21 @@ Když Hlídač neběží, PC samo použije router (záložní DNS). Vrácení: o
 
 ### Varianta A: test na jednom zařízení (doporučený začátek)
 
-Router zůstane beze změny. Na testovaném zařízení ručně nastav DNS server na IP adresu notebooku
-(instalační skript ji vypíše):
+Router zůstane beze změny. Na testovaném zařízení ručně nastav DNS server na IP adresu Hlídače
+(Raspberry Pi: `192.168.1.101`, jinak ji instalační skript vypíše):
 
 - **Android (Samsung):** Wi-Fi → ozubené kolečko u sítě → Zobrazit více → Nastavení IP: *Statické*.
-  IP zvol mimo rozsah DHCP routeru (u MR600 je výchozí .100–.199, tedy např. `192.168.1.50`),
-  brána `192.168.1.1`, prefix `24`, DNS 1 = IP notebooku. Zároveň vypni *Soukromé DNS*
+  IP zvol mimo rozsah DHCP routeru (u MR600 je výchozí .100–.199, tedy např. `192.168.1.50`; Raspberry Pi s Hlídačem má `.101` v rozsahu, ale drží ji rezervace v routeru, takže je to v pořádku),
+  brána `192.168.1.1`, prefix `24`, DNS 1 = IP Hlídače. Zároveň vypni *Soukromé DNS*
   (Nastavení → Připojení → Další nastavení připojení → Soukromé DNS → Vypnuto).
-- **iPhone:** Nastavení → Wi-Fi → (i) → Konfigurovat DNS → *Ručně* → přidej IP notebooku a ostatní smaž.
-- **Televize:** Nastavení sítě → ruční (statické) nastavení IP → DNS = IP notebooku.
+- **iPhone:** Nastavení → Wi-Fi → (i) → Konfigurovat DNS → *Ručně* → přidej IP Hlídače a ostatní smaž.
+- **Televize:** Nastavení sítě → ruční (statické) nastavení IP → DNS = IP Hlídače.
 
-Když notebook vypneš nebo usne, internet přestane fungovat jen tomuto zařízení. Stačí vrátit DNS na automatické.
+Když Hlídač přestane běžet, internet přestane fungovat jen tomuto zařízení. Stačí vrátit DNS na automatické.
 
 ### Varianta B: celá síť (router Archer MR600)
 
-1. Notebooku zarezervuj pevnou IP: http://tplinkmodem.net → Advanced → Network → LAN Settings
+1. Zařízení s Hlídačem (Raspberry Pi, `192.168.1.101`) zarezervuj pevnou IP: http://tplinkmodem.net → Advanced → Network → LAN Settings
    (rezervace adres, *Address Reservation*; přesný název se může podle firmwaru lišit).
 2. Ve stejné sekci v DHCP serveru nastav **Primary DNS** = IP počítače s Hlídačem.
    **Secondary DNS:** když Hlídač běží na počítači, který se vypíná (třeba herní PC), nastav sem IP routeru
@@ -238,7 +251,7 @@ Když notebook vypneš nebo usne, internet přestane fungovat jen tomuto zaříz
 ⚠️ **Bez záložního DNS: dokud počítač s Hlídačem neběží, nefunguje internet v celé síti.** Vypni uspávání
 (Nastavení → Napájení → Při napájení ze sítě přejít do režimu spánku: *Nikdy*).
 **Jak to vrátit:** v routeru nastav Primary DNS zpět na `0.0.0.0` (původní hodnota = DNS dělá router sám).
-Tahle varianta dává smysl hlavně na stále zapnutém počítači (viz [Instalace na Linuxu](#instalace-na-linuxu-mint)).
+Tahle varianta dává smysl hlavně na stále zapnutém zařízení, tedy na Raspberry Pi (viz [Instalace na Raspberry Pi a Linuxu](#instalace-na-raspberry-pi-a-linuxu)).
 
 ## Upozornění
 
@@ -262,7 +275,7 @@ learning_days = 3
 notify_ads_tracking = false
 
 [web]
-host = "127.0.0.1"   # pro přístup z telefonu zadej IP notebooku
+host = "127.0.0.1"   # pro přístup z telefonu zadej IP Hlídače (instalace na Linuxu to nastaví sama)
 port = 8080
 
 [dns]
@@ -298,8 +311,10 @@ ven jde jen poloha obce zaokrouhlená asi na kilometr). Hlídač si pak každou 
 vítr a teplotu – napoprvé i zpětně za 3 měsíce – a ukáže, jestli se za deště, sněžení, silného větru
 nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl problémů se srovnává s klidným počasím
 **ve stejných hodinách dne**, aby se večerní přetížení buňky nepřičetlo počasí. Závěr se ukáže až od
-30 měření ve 3 různých dnech. Ve výchozím stavu je stahování vypnuté. Později k němu přibude vlastní
-meteostanice (Ecowitt), jejíž data budou mít přednost.
+30 měření ve 3 různých dnech. Ve výchozím stavu je stahování vypnuté.
+
+Když je zapojená **vlastní meteostanice Ecowitt** (viz níže), mají její data při vyhodnocení přednost před
+Open-Meteo, protože měří přímo u domu. Open-Meteo zůstává zálohou (když stanice nehlásí) a zdrojem předpovědi.
 
 Stránka **Počasí** (v menu pod Připojením) ukazuje aktuální stav, předpověď na 3 dny a historii počasí
 po hodinách s grafem SNR a problémových měření LTE pod ní. Volitelně (zaškrtávátko u nastavení obce)
@@ -318,9 +333,9 @@ a Hlídač při každém stažení počasí zjistí srážky i ve 3 bodech na tr
 Vyhodnocení dostane řádek **Déšť jen na trase**: doma sucho, mezi tebou a vysílačem prší. Hodiny, kdy na trase
 prší, se zároveň nepočítají do „klidného počasí“, takže srovnání je přesnější.
 
-Měření z prvních minut po výpadku internetu nebo po spuštění Hlídače (notebook se probudil) se do vlivu
-počasí nepočítají, dokud nepřijde první měření v pořádku (nejvýš 15 min) – router po výpadku chvíli hledá
-síť a měření by vypadala špatně bez ohledu na počasí.
+Měření z prvních minut po výpadku internetu nebo po (re)startu Hlídače (třeba po restartu Raspberry Pi)
+se do vlivu počasí nepočítají, dokud nepřijde první měření v pořádku (nejvýš 15 min) – router po výpadku
+chvíli hledá síť a měření by vypadala špatně bez ohledu na počasí.
 
 ### Učení z předpovědi a výhled internetu
 
@@ -332,26 +347,72 @@ síť a měření by vypadala špatně bez ohledu na počasí.
 - **Oprava předpovědi:** po 2 týdnech dat z vlastní stanice Hlídač spočítá, jak se předpověď u tebe plete
   (zvlášť podle předstihu a části dne – noc, dopoledne, odpoledne, večer), a ukáže k předpovědi i hodnoty
   „u tebe“. Obyčejná statistika, přepočítává se každou hodinu, takže se postupně zpřesňuje.
+  Stanice stojí u plotu ve výšce asi 1,5 m, takže se předpověď učí na poměry **u tvého domu**
+  (vítr tam bývá slabší než ve standardních 10 m), ne na oficiální měření.
 - **Výhled internetu na 48 h:** obvyklé vytížení buňky v jednotlivých hodinách + počasí z předpovědi, o kterém
   vyhodnocení zjistilo, že u tebe LTE zhoršuje. Ukáže i nejlepší čas na velké stahování v příštích 24 h.
 
 ### Vlastní meteostanice Ecowitt
 
-Brány a konzole Ecowitt (GW1100, GW2000, HP2550, WS2910 …) umějí posílat data přímo Hlídači, bez cloudu.
-Na stránce **Počasí → Vlastní meteostanice Ecowitt** zapni příjem (výchozí port 8091) a ve stanici (aplikace
-WS View Plus / Ecowitt → Weather Services → **Customized**) nastav: Enable, protokol **Ecowitt**, Server IP =
-adresa počítače s Hlídačem, Path `/data/report/`, Port 8091, interval 60 s. Při prvním odeslání se stanice
-ukáže s tlačítkem **Přijmout** – dokud ji nepřijmeš, nic se neukládá. Příjem bere data jen z místní sítě.
+Počítá se se sestavou: venkovní jednotka **WS69** (7v1: teplota, vlhkost, vítr, nárazy, směr větru, srážky,
+UV a světlo), brána **GW2000** (kabelem do LAN, bez displeje) a teploměry **WH31** (kanály 1–8,
+teplota a vlhkost – u nás asi na čtyřech místech). Data jdou **jen po domácí síti přímo do Hlídače, žádný
+cloud Ecowittu**. Hlídač přijímá jen z místní sítě a jen od stanice, kterou schválíš.
 
-Na Linuxu instalace povolí výchozí port 8091 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
+**Čeho si všimnout.** WS69 je na plotě ve výšce asi 1,5 m, ne ve standardních 10 m (vítr) a 2 m na
+volném prostranství (teplota). Vítr bude slabší a nárazový, teplotu ovlivní plot, zeď a slunce. Hodnoty
+platí pro místo u domu, ne jako oficiální meteorologické měření. Přesto mají při vyhodnocení LTE přednost
+před Open-Meteo. Zatím se ze stanice ukládá teplota, vlhkost, tlak, vítr, nárazy a srážky; směr větru, UV
+a světlo se z WS69 zahazují (plánované rozšíření). Na skutečném hardwaru zatím nic z toho není ověřeno.
 
-Přídavná čidla brány (teplota a vlhkost v místnostech WN31, sondy WN34, půda WH51, únik vody WH55, prach WH41/43,
+**První zapojení krok za krokem** (adresa Raspberry Pi je `192.168.1.101`):
+
+1. V Hlídači otevři stránku **Počasí** (`http://192.168.1.101:8080`), sjeď na panel **Vlastní meteostanice
+   Ecowitt**, zaškrtni **přijímat data ze stanice**, nech port **8091** a dej **Uložit**. Když se objeví
+   červená chyba „Port … nejde otevřít“, zadej jiný port (1024–65535) a ulož znovu.
+2. Zapoj bránu GW2000 do napájení a kabelem do routeru. Bránu nastavíš v telefonu: nainstaluj aplikaci
+   **WS View Plus** (nebo **Ecowitt**), přidej bránu podle návodu v aplikaci a počkej, až se objeví hodnoty
+   z venkovní jednotky WS69 a teploměrů WH31.
+3. V aplikaci otevři bránu → **Weather Services** (Služby počasí) → **Customized**. Vyplň:
+   - **Enable** – zapnuto,
+   - **Protocol Type Same As** – **Ecowitt**,
+   - **Server IP / Hostname** – `192.168.1.101`,
+   - **Path** – `/data/report/` (včetně lomítek),
+   - **Port** – `8091` (stejný jako v Hlídači),
+   - **Upload Interval** – `60` sekund,
+
+   a ulož (Save). Názvy položek se v různých verzích aplikace mohou jmenovat trochu jinak.
+4. V routeru doporučujeme bráně **rezervovat pevnou IP** – Hlídač přijímá jen ze schválené adresy, a když se
+   adresa změní, ukáže znovu tlačítko Přijmout.
+5. Do minuty obnov stránku Počasí. Nahoře v panelu se ukáže „**Ozvala se stanice** GW2000… z adresy …“
+   s tlačítkem **Přijmout**. Zkontroluj, že adresa patří bráně, a klikni na **Přijmout**. Dokud
+   to neuděláš, nic se neukládá.
+6. Po dalším odeslání (do minuty) se objeví zelený puntík „**Stanice posílá data**“ a čtyři dlaždice
+   (teplota, vlhkost, tlak, nárazy a srážky). Na stránce **Čidla** přibudou čidla „Ecowitt venku“, „Ecowitt brána
+   (uvnitř)“ a „Ecowitt teplota 1…“ pro každý teploměr WH31 (podle kanálu), s baterií a grafem.
+   Hodinová data pro vyhodnocení LTE a opravu předpovědi vznikají po prvních celých hodinách.
+
+**Jak poznat chybu**
+- *Nic se neobjeví ani po několika minutách:* zkontroluj, že je příjem zapnutý, a nastavení v aplikaci
+  (IP, cesta `/data/report/`, port). Po SSH: `sudo ufw status` musí ukazovat port 8091 povolený z `192.168.1.0/24`
+  a `journalctl -u hlidac -n 50` nesmí hlásit chybu příjmu.
+- *Chyba „Port … nejde otevřít“:* port už používá jiný program – zvol jiný v Hlídači i v aplikaci
+  a povol ho: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
+- *„Stanice se odmlčela“ (červený puntík):* déle než 15 minut nepřišla data – zkontroluj baterii a dosah WS69,
+  napájení a kabel brány. Při dlouhém výpadku se při vyhodnocení použije Open-Meteo.
+- *„Schválená stanice se ozvala z nové adresy“:* změnila se IP brány. Pokud jsi nic nepřepojoval, nepřijímej.
+- *Teploměr WH31 chybí:* zkontroluj kanál (1–8) a baterii; čidlo bez signálu se na stránce Čidla ukáže jako „nehlásí“.
+
+Přídavná čidla brány (teplota a vlhkost WH31/WN31, sondy WN34, půda WH51, únik vody WH55, prach WH41/43,
 CO₂ WH45, blesky WH57) a stav baterií se po přijetí stanice sama objeví na stránce **Čidla** – s grafem a
 upozorněními (slabá baterie, čidlo nehlásí, únik vody hned, další hranice si nastavíš). Do historie se ukládají
 po 5 minutách, poslední hodnota je vždy čerstvá.
 
-Data ze stanice mají při vyhodnocení LTE přednost před Open-Meteo (srážky a vítr přímo u domu), z tlaku
-Hlídač ukazuje trend za 3 hodiny (rychlý pokles = blíží se zhoršení) a po 2 týdnech z nich počítá opravu předpovědi.
+Na Raspberry Pi instalace povolí výchozí port 8091 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový:
+`sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
+
+Z tlaku Hlídač ukazuje trend za 3 hodiny (rychlý pokles = blíží se zhoršení) a po 2 týdnech dat ze stanice
+počítá opravu předpovědi.
 
 Panel **Hlubší rozbor** (za poslední rok, počítá se jednou denně v noci, tlačítkem i hned) zkoumá:
 - **zpoždění po dešti** – je signál slabší ještě 1, 2, 3, 4–6 nebo 7–24 hodin po dešti (mokré stromy, voda na anténě)?
@@ -376,6 +437,7 @@ tokenu; data s jiným tokenem ignoruje. Příjem bere data jen z místní sítě
 U každého čidla nastavíš upozornění: nehlásí déle než N minut, slabá baterie, hodnota mimo rozsah a náhlá změna
 (u včelí váhy propad o kilogramy = možný roj). Tlačítko **Údržba 1/3/6 h** ztlumí upozornění na hodnoty, třeba
 při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlídač čidla jen čte, nic neovládá.
+Včelí váha (uzel u úlů + přijímač doma, LoRa): [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
 
 Na Linuxu instalace povolí výchozí port 8092 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
 
@@ -481,7 +543,7 @@ Důležitá upozornění (a SMS z routeru) chodí dál hned. Volba platí jen se
 - **Mezera v běhu:** po spuštění Hlídač pozná, jak dlouho neběžel (víc než 10 minut), a pošle upozornění
   „Hlídač neběžel 3 h“ s časem a pravděpodobnou příčinou (ukončen / pád nebo výpadek proudu).
 - **DNS senzor neběží** déle než 5 minut: upozornění vždy (zařízení v síti pak nemusí mít internet).
-- **Zvenku (volitelně):** když stojí celé PC, nemůže Hlídač poslat nic. V **Nastavení → Upozornění do mobilu**
+- **Zvenku (volitelně):** když stojí celé zařízení, nemůže Hlídač poslat nic. V **Nastavení → Upozornění do mobilu**
   jde vložit Ping URL bezplatné služby [healthchecks.io](https://healthchecks.io) (kontrola: Period 5 min, Grace 10 min,
   v Integrations připojit Telegram nebo ntfy). Hlídač ji volá každých 5 minut jen tehdy, když je v pořádku;
   když volání přestanou chodit, služba napíše sama. Posílá se jen prázdný požadavek, žádná data.
@@ -515,7 +577,7 @@ bash -n scripts/linux/*.sh && shellcheck -S warning scripts/linux/*.sh   # skrip
 |---|---|
 | „DNS senzor neběží – nelze otevřít port 53“ | Port drží jiný program (např. sdílení připojení k internetu ve Windows, Hyper-V/WSL DNS proxy, AdGuard). Zjistíš to příkazem `netstat -ano \| findstr :53`. |
 | Linux: „DNS senzor neběží“ | `journalctl -u hlidac -n 50` ukáže důvod. Port 53 drží jiný program (`sudo ss -lunp 'sport = :53'`; systemd-resolved na `127.0.0.53` nevadí), nebo je v `/var/lib/hlidac/hlidac.toml` `listen = "0.0.0.0"` místo `"auto"`. Po úpravě `sudo systemctl restart hlidac`. |
-| Linux: web nejde otevřít z telefonu | Je zapnutý `ufw` s jinou sítí? `sudo ufw status`. Nebo se změnila IP PC: `ip -4 addr`. |
+| Linux: web nejde otevřít z telefonu | Je zapnutý `ufw` s jinou sítí? `sudo ufw status`. Nebo se změnila IP zařízení: `ip -4 addr`. |
 | Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall povoluje port 53 (instalace jako správce, síť je *Soukromá*). Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
 | Zařízení se v dotazech neobjevuje | Používá šifrované DNS (DoH) nebo pevně nastavený DNS (např. 8.8.8.8). Vypni na něm *Soukromé / zabezpečené DNS*. |
 | „Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží“ | Otevři Hlídač na tom počítači přes `http://localhost:8080` (zkušební verze `:8088`). |

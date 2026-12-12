@@ -23,24 +23,27 @@ pod hlavním architektem: jeho koordinátor dostává úkoly od architekta, jeho
 stejnými pravidly jako agent `dokumentace`. Meteostanice, čidla a včelí váha patří Hlídači – specialisté
 `meteo`, `lora` a `zapojeni` pracují jen v repozitáři `hlidac`.
 
-## Otevřené úkoly (12. 12. 2026)
+## Hotovo 12. 12. 2026 – sjednocení dokumentace
+Deset agentů najednou, každý na vlastních souborech, podle jednoho listu platných rozhodnutí:
+README, přechod na Raspberry Pi, firmware včelí váhy, architektura, texty stránek, popisy v kódu, počasí,
+dokumenty Hubu a definice agentů. Platí: Hlídač na Raspberry Pi 3B+, herní PC jen nadstavba, včelí váha
+na Heltec V4.3 s jedním článkem Li-ion 18650 (#102), meteostanice WS69 + GW2000 + WH31.
+
+## Otevřené úkoly
 
 Pořadí podle architekta. Každý úkol = jeden malý PR.
 
-1. **`dokumentace` – sjednocení po přechodu na Heltec a Raspberry Pi.**
-   - `docs/VCELI_VAHA.md` (hlavní díly, nákupní seznam) a `docs/ARCHITEKTURA.md` (5d) uvádějí desku XIAO
-     a 3× AA; platí Heltec V4.3 (XIAO jen jako původní návrh).
-   - `VCELI_VAHA.md` píše o nahrání přes „ESP Web Tools“, README firmwaru o esptool-js – sjednotit podle
-     skutečnosti.
-   - Fáze 5 v `ARCHITEKTURA.md` začíná „Hlídač běží jako služba na Linux Mint PC“ – platí Raspberry Pi 3B+.
-   - Projít dokumenty Hubu, ať odkazují na tento tým a neříkají nic v rozporu s Hlídačem.
-2. **`zapojeni` – `docs/ZAPOJENI.md`, uzel včelí váhy na Heltec V4.3.** Tabulka vodičů YZC-1B → HX711 →
-   Heltec podle `deska.h`, kontrola před zapnutím, montáž do krabice IP65, anténa, podložka Langstroth.
-   **Otevřená otázka pro uživatele:** napájení – konektor BAT na Heltecu je pro jeden Li-ion článek,
-   původní plán počítal s 3× AA lithium. Zapojení napájení dokončit až po rozhodnutí.
-3. **`lora` – příprava na příchod desek.** Zkontrolovat Heltec variantu proti dokumentaci Heltecu V4.3
-   (měření baterie, spánek, zesilovač), doplnit do README firmwaru postup testu dosahu krok za krokem
-   pro dva Heltecy. Ověření na hardwaru až s uživatelem.
-4. **`meteo` – zprovoznění Ecowittu.** Ověřit, že se pole WS69 a WH31 z GW2000 správně mapují
-   (`ecowitt.py`, `extra_sensors`), a napsat do README návod k prvnímu zapojení GW2000 (aplikace, IP Raspberry
-   Pi, port 8091, schválení stanice). Montáž na plot předat `zapojeni`.
+1. **`meteo` + architekt – ukládat směr větru, UV a světlo z WS69.** Dnes se zahazují (test
+   `tests/test_pocasi_ws69.py` to drží jako `xfail`). Potřeba migrace, která jen přidá sloupce do
+   `ecowitt_raw` (sdílený `db.py` → architekt), pak `parse()` a metriky čidel. Ověřit název pole baterie
+   venkovní jednotky (`wh65batt`?) na skutečném výstupu GW2000.
+2. **`zapojeni` – `docs/ZAPOJENI.md`, uzel včelí váhy.** Tabulka vodičů YZC-1B → HX711 → Heltec podle
+   `deska.h`, článek 18650 do konektoru baterie (typ a polarita konektoru ověřit, Li-ion se pod 0 °C
+   nenabíjí), kontrola před zapnutím, montáž do krabice IP65, anténa, podložka Langstroth; montáž WS69 na plot.
+3. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž; ověřit piny DT úlů 4–6
+   (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
+4. **`meteo`:** přejmenovat `tests/test_navod_ws90.py` (hlídá varování před WS90).
+5. **`dokumentace` + architekt – drobnosti:** sjednotit v README „stránka Připojení“ na skutečný název v menu
+   („Připojení → Signál a odezva“); výchozí komentář v `config.py` (`DEFAULT_TOML`) má jako příklad IP notebooku.
+6. **Hub (rozhoduje uživatel):** chat s koordinátorem je v `PROJECT_SPEC.md` mezi MVP, v `ROADMAP.md` ne –
+   doplnit do etapy 2, nebo přesunout mimo MVP.

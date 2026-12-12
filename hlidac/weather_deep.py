@@ -158,7 +158,7 @@ DEEP_VERDICTS = VERDICTS | {"casteji": "přepíná častěji než za klidu", "sr
 DEEP_CACHE = 30 * 3600      # stránka bere výsledek, dokud není starší než tohle
 DEEP_NIGHT = (2, 5)         # místní hodiny, kdy ho přepočítá údržba
 DEEP_MIN_AGE = 12 * 3600    # v noci jen když je starší než tohle (jednou za noc)
-DEEP_MAX_AGE = 26 * 3600    # starší přepočítat i mimo noc (PC v noci neběží)
+DEEP_MAX_AGE = 26 * 3600    # starší přepočítat i mimo noc (kdyby údržba v noci neproběhla, např. po restartu Raspberry Pi)
 
 
 def deep_due(db, now: float | None = None) -> bool:

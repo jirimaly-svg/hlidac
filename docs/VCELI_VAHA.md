@@ -82,12 +82,12 @@ Ceny orientační k 6. 12. 2026, ověřené jen tam, kde je zdroj.
 | Desky na podložku pod úl (2 desky ~55 × 45 cm, tenzometr uprostřed) | 1–2 | doma / dřevo | — |
 
 Každý další úl: jeden tenzometr YZC-1B, HX711, podložka a kabel.
-K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (ESP Web Tools), nic se neinstaluje.
+K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (esptool-js, soubor od adresy 0x0, postup v [README firmwaru](../firmware/vceli-vaha/README.md)), nic se neinstaluje.
 
 ## Firmware (hotovo, viz firmware/vceli-vaha)
 
 - PlatformIO, knihovny RadioLib (SX1262) a HX711; build v GitHub Actions, výsledek ke stažení
-  a nahrání z prohlížeče (stránka s ESP Web Tools).
+  a nahrání z prohlížeče (esptool-js od adresy 0x0).
 - Uzel: probudí se, změří všechny HX711 (medián z 8 vzorků), teplotu čipu a napětí baterie, pošle
   jednu zprávu LoRa, usne. Zpráva je podepsaná sdíleným klíčem (HMAC), aby nikdo v okolí nepodstrčil
   falešné hmotnosti; klíč se zadává při prvním spuštění, není v repozitáři ani v souborech z Actions.

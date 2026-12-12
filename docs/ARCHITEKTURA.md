@@ -5,7 +5,7 @@
 | Režim | Co vidí | Stav |
 |---|---|---|
 | **A – DNS** | DNS dotazy všech zařízení, která používají Hlídač jako DNS | **fáze 1 (hotovo)** |
-| **B – brána (gateway)** | každé spojení: cílová IP, port, objem dat; obcházení DNS | fáze 3 (Linux) |
+| **B – brána (gateway)** | každé spojení: cílová IP, port, objem dat; obcházení DNS | fáze 3 (Linux), zatím nenaprogramováno; na Raspberry Pi 3B+ nepatří |
 
 Router Archer MR600 v5 neumí zrcadlení portů, syslog ani SSH. V DHCP ale umí nastavit vlastní
 LAN DNS server, a na tom stojí režim A. Režim B: linuxový box zapojený za LAN port MR600
@@ -37,7 +37,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `lists.py` | stahování a parsování seznamů (hosts / prosté domény / Adblock), jen na pokyn uživatele |
 | `queries.py` | čtecí dotazy pro GUI, API a budoucí AI |
 | `fwcheck.py` | volitelně 1× denně porovná firmware routeru s webem TP-Link a upozorní na novou verzi (nic neinstaluje) |
-| `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, později i vlastní stanice Ecowitt) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu); vysílač a počasí na trase k němu v `weather_path.py`, hlubší rozbor (zpoždění po dešti, námraza, sezóna, přepínání buněk) v `weather_deep.py` |
+| `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, s vlastní stanicí Ecowitt zůstává zálohou a zdrojem předpovědi) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu); vysílač a počasí na trase k němu v `weather_path.py`, hlubší rozbor (zpoždění po dešti, námraza, sezóna, přepínání buněk) v `weather_deep.py` |
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |
 | `ecowitt.py` | volitelný HTTP příjem z meteostanice Ecowitt (protokol Customized/Ecowitt), jen z LAN a jen od schválené stanice; hodinové souhrny do `weather` (`source='ecowitt'`), trend tlaku |
 | `sensors.py` | volitelný HTTP příjem z vlastních čidel (JSON, port 8092, jen z LAN, přijetí čidla a otisk tokenu), tabulky `sensors` a `sensor_readings`, upozornění (nehlásí, baterie, rozsah, náhlá změna, údržba) |
@@ -57,7 +57,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `porovnani.py` | stránka **LTE, nebo Starlink?** (`/porovnani`): z měření za 30 dní (medián, večer, nejhorších 10 %, ztráty, výpadky přepočtené na měsíc, spotřeba) a orientačních údajů Starlinku (konstanty s datem ověření) skládá důvody pro/proti; nic nestahuje |
 | `__init__.py`, `data/CHANGELOG.md` | číslo verze (`__version__`, jediný zdroj, `pyproject.toml` ho čte), štítek s datem a commitem sestavení, seznam změn pro stránku **Co je nového** (`/zmeny`). Číslo je jen informativní – o aktualizaci rozhoduje commit na `stabilni` |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
-| `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (Windows); přenosná zkušební verze s ukázkovými daty |
+| `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (jen Windows; podpora Windows je otevřená otázka, hlavní cesta je Raspberry Pi); přenosná zkušební verze s ukázkovými daty |
 | `tv.py` | volitelné měření televizního signálu DVB-T2 přes USB tuner: samostatná služba `hlidac-tv` (`scripts/linux/tv-install.sh`, uživatel ve skupině `video`), `dvbv5-zap -m` po multiplexech, výsledek jako čidla `tv-k<kanál>` přes příjem 5a; vliv počasí `weather.tv_effect` |
 | `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně. `app.py` = sestavení aplikace, přihlášení a ochrana (Host, Origin, session); cesty po stránkách v `pages.py`, `settings_routes.py`, `connection_routes.py`, `api.py` |
 
@@ -68,7 +68,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 30 dní) · `alerts` ·
 `list_sources` / `list_entries` · `settings`.
 
-## Upozornění v1
+## Upozornění
 
 - **nové zařízení**: nové MAC v síti (od druhého skenu)
 - **nová doména**: zařízení se poprvé ptá na novou eTLD+1; po dobu učení (3 dny od objevení zařízení)
@@ -79,25 +79,25 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
 
 - Přímo `sqlite3` místo SQLModel a Alembic: méně závislostí, verze schématu je v `PRAGMA user_version`.
 - Discovery bez scapy a Npcap: odpadá instalace ovladače na Windows.
-- Agregace (`stats_hourly`) a dlouhodobé trendy po uplynutí retence přijdou ve fázi 2.
+- Agregace (`stats_hourly`, `stats_domains_daily`) přibyly ve fázi 2; dlouhodobé grafy trendů po uplynutí retence zůstávají otevřené.
 - ASN a obohacování IP přijdou až s režimem B, protože MVP vidí jen domény.
 
 ## Další fáze
 
-2. Trendy a agregace, anomálie (noční provoz, skoky), zařízení, která „mlčí“ (možné DoH), export CSV
-3. Linux Mint box (nativní služba systemd s návratem verzí: `install.sh`, `releases.sh`, `hlidac-guard.sh`), režim brány s conntrack, objemy dat, volitelné blokování
-4. Ollama a DeepSeek: AI pracuje nad funkcemi z `queries.py` (vystavené přes API a OpenAPI pro Open WebUI),
+2. Trendy a agregace (hotovo: `stats_hourly`, `stats_domains_daily`, souhrny `summary.py`), anomálie – noční provoz, zařízení, která „mlčí“ (možné DoH), neobvyklé odesílání (hotovo: `activity.py`, `outbound.py`), export CSV (nehotovo)
+3. Linux box (nativní služba systemd s návratem verzí: `install.sh`, `releases.sh`, `hlidac-guard.sh` – hotovo, běží na Raspberry Pi 3B+, původně plánováno na Linux Mint PC; režim brány s conntrack zatím nenaprogramovaný), režim brány s conntrack, objemy dat, volitelné blokování
+4. (nehotovo, čeká na herní PC; Ollama poběží jen tam, ne na Raspberry Pi) Ollama a DeepSeek: AI pracuje nad funkcemi z `queries.py` (vystavené přes API a OpenAPI pro Open WebUI),
    čísla počítá aplikace a model je jen shrnuje
-5. Čidla mimo síť a vzdálený přístup (navazuje na fázi 3: Hlídač běží jako služba na Linux Mint PC).
+5. Čidla mimo síť a vzdálený přístup (navazuje na fázi 3; od 10. 12. 2026 Hlídač běží jako služba na Raspberry Pi 3B+, původně se počítalo s Linux Mint PC).
    Posouzeno poradcem (PR #57). Zásady: schéma jen přidávat, nové závislosti volitelné a importované líně,
    nic nového do povinných balíků `install.sh`, příjem čidel padá izolovaně (DNS běží dál), čidla jen číst,
    nikdy neovládat.
    - **Riziko – Hlídač na herním PC:** Linux Mint PC je zároveň herní sestava. Když je vypnuté nebo se
-     restartuje, domácnost nemá DNS. Rozhodnuto (5. 12. 2026): zatím záložní DNS = router v DHCP MR600
+     restartuje, domácnost nemá DNS. Původně rozhodnuto (5. 12. 2026, překonáno změnou ze 7. 12.): záložní DNS = router v DHCP MR600
      (část dotazů Hlídač neuvidí), později malý úsporný box jen pro Hlídač (mini PC / Raspberry Pi 5).
-     **Změna (7. 12. 2026): celý Hlídač na vlastním Raspberry Pi 3B+** (64bitový Raspberry Pi OS Lite, bez
+     **Změna (7. 12. 2026), platí: celý Hlídač na vlastním Raspberry Pi 3B+** (nainstalováno 10. 12. 2026, IP 192.168.1.101) (64bitový Raspberry Pi OS Lite, bez
      monitoru, SSH), stále zapnutém; Secondary DNS v routeru prázdné. Herní PC Hlídač neprovozuje, později jen
-     lokální AI (fáze 4) přes API. Postup a nákupní seznam: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
+     lokální AI (fáze 4) přes API a AI-Agent-Hub (později `hlidac/hub/`); Hlídač na něm nikdy nezávisí, data tečou jen PC → RPi. Postup a nákupní seznam: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
      Hlídání: CI kontroluje, že všechny balíky z `requirements.lock` mají sestavení pro aarch64 (job `raspberry`).
      Na 3B+ nepatří: lokální AI, režim brány (fáze 3, conntrack). Slabé místo je SD karta → týdenní stažení
      zálohy, po dostavbě PC automatické kopírování záloh na PC.
@@ -108,24 +108,24 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      po N hodinách: mimo rozsah, náhlá změna, nehlásí (zvlášť přijímač a vysílač), slabá baterie; nové typy
      v `notify.wanted()`, `SHORT_TITLES`, `DEFAULTS` a v nastavení. Retence: měření čidel trvale, souhrny
      v `_maintenance`. Funguje na Linuxu i Windows.
-   - **5e – Ecowitt GW2000 (hotovo: `ecowitt.extra_sensors` → `sensors.ingest_internal`):** venkovní stanice jde přes stávající `ecowitt.py`; navíc přídavná čidla
-     (WN31 `temp1f`/`humidity1`, WN34 `tf_ch1`, půda `soilmoisture1`) a baterie do vrstvy 5a. Limity brány:
+   - **5e – Ecowitt GW2000 (hotovo v kódu: `ecowitt.extra_sensors` → `sensors.ingest_internal`; sestava WS69 na plotě ~1,5 m + GW2000 + WH31 objednaná, na hardwaru neověřeno; směr větru, UV a světlo z WS69 se zatím neukládají):** venkovní stanice jde přes stávající `ecowitt.py`; navíc přídavná čidla
+     (WN31/WH31 `temp1f`/`humidity1`, WN34 `tf_ch1`, půda `soilmoisture1`) a baterie do vrstvy 5a. Limity brány:
      venkovní stanice, srážkoměr a čidlo blesků po 1 kusu; 8× WN30/WN31, 8× WN34, 16 půdních čidel.
-   - **5c – udírna Borniak UWD-NW-70 WiFi (aplikace Borcook):** průzkum bez kódu – režim A ukáže domény
+   - **5c – udírna Borniak UWD-NW-70 WiFi (aplikace Borcook; jen průzkum, v kódu žádná integrace):** průzkum bez kódu – režim A ukáže domény
      v detailu zařízení, dostupnost hlídá `activity.py`, porty jednorázově ručně `nmap`. Lokální rozhraní →
      napojení přes 5a (jen čtení); jen cloud → ovládání zůstává v Borcooku. Výjimka z budoucího blokování pro
      udírnu a bránu Ecowitt.
    - **5d – včelí váha:** 4–6 úlů cca 150 m od domu, přímá viditelnost, bez elektřiny; stavba vlastní.
      Návrh a nákupní seznam: [VCELI_VAHA.md](VCELI_VAHA.md). Uzel u úlů a přijímač doma: Heltec WiFi
      LoRa 32 V4.3 (LoRa 868 MHz, od 12. 12. 2026 místo XIAO ESP32S3 + Wio-SX1262), HX711 u každého úlu,
-     napájení jeden Li-ion 18650 (řádově rok na nabití; solár není potřeba). Přijímač → HTTP do 5a. Firmware hotový ([firmware/vceli-vaha](../firmware/vceli-vaha/README.md)) z GitHub Actions, nahrání z prohlížeče,
+     napájení jeden Li-ion 18650 do konektoru baterie (výdrž se změří na prvním kuse; solár zatím ne). Přijímač → HTTP do 5a. Firmware hotový, na hardwaru zatím neověřený ([firmware/vceli-vaha](../firmware/vceli-vaha/README.md)) z GitHub Actions, nahrání z prohlížeče,
      zprávy LoRa podepsané (HMAC), tajemství jen přes konfigurační portál. V GUI: kalibrace raw → kg (hotovo), režim údržby,
      poznámky. Začít 1–2 úly s levnými tenzometry, případně jeden kontrolní úl s jednobodovým tenzometrem.
    - **5b – vzdálený přístup přes Tailscale (hotovo: návod v README, testy Host a /setup přes 100.x):** web už na Linuxu poslouchá na `0.0.0.0`.
      Stačí: jméno z MagicDNS do `allowed_hosts`, pravidlo ufw pro `tailscale0` na port 8080,
      `tailscale up --accept-dns=false`, box není exit node, Hlídač není DNS tailnetu, nepoužívat
      `tailscale serve` (obešel by ochranu `/setup`) ani Funnel. Instaluje uživatel podle oficiálního návodu,
-     ne `install.sh`. README doplnit o přiznání, že Tailscale je cizí koordinační služba.
+     ne `install.sh`. README to přiznání obsahuje.
    - **Vzdálený dohled – rozhodnutí (7. 12. 2026):** samostatná webová stránka v cloudu (Vercel + Supabase,
      Hlídač by tam posílal souhrny) **zamítnuta**. Data o provozu sítě by ležela u cizí služby (proti zásadě
      „nic ven“), šlo by o druhou aplikaci s vlastním přihlášením a ukazovala by jen kopii. Zamítnut i
@@ -136,7 +136,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
    - **5g – mobilní pohled (hotovo, 7. 12. 2026: manifest, ikony, na telefonu obsah před menu):** hlavní stránka a stránka Čidla (včelí váha, udírna, Ecowitt) dobře
      čitelné na telefonu; web app manifest a ikona, aby šel Hlídač přidat na plochu telefonu a otevíral se
      jako aplikace. Bez service workeru a bez ukládání dat v telefonu (vždy živá data přes Tailscale).
-     Manifest a ikona musí být v `PUBLIC_PATHS` (jen statické soubory, žádná data).
+     Manifest a ikony leží v `/static`, které je v `PUBLIC_PATHS` (jen statické soubory, žádná data).
    - **5f – MQTT (volitelně, později):** jen pokud přibudou zařízení, která jinak neumí (Home Assistant,
      Zigbee2MQTT, Tasmota). Mosquitto samostatným volitelným skriptem, ne v `PKGS` v `install.sh`.
    - **5h – televizní signál (hotovo, 7. 12. 2026):** televizor Hisense sílu signálu nevydává, proto USB tuner
@@ -145,4 +145,4 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      tuneru nesahá. Výsledky jdou jako čidla přes příjem 5a (token v `/var/lib/hlidac-tv/tv.json`, přijetí v GUI),
      takže upozornění (`lock 1`, `cn_db 15`, nehlásí) a grafy jsou společné s ostatními čidly; vliv počasí na stránce
      Počasí (C/N a výpadky naladění proti klidu, bez trasy k LTE vysílači). Obraz se nedekóduje.
-   - **Pořadí:** 5a → 5e → 5c → 5d (prototyp 1–2 úly) → zbytek úlů; 5b kdykoli; 5g po přechodu na RPi; 5h po zapojení tuneru; 5f volitelně.
+   - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně.

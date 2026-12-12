@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.7.3 – 12. 12. 2026
+
+- Texty na stránkách Připojení, Nastavení a Počasí už nepočítají s notebookem – Hlídač běží na Raspberry Pi.
+  Na stránce Počasí je adresa pro meteostanici Ecowitt uvedená jako adresa Raspberry Pi a poznámka, že stanice
+  měří u plotu ve výšce asi 1,5 m (vítr tam bývá slabší než na oficiálních stanicích).
+- Dokumentace sjednocená: včelí váha na deskách Heltec V4.3 s článkem Li-ion 18650, meteostanice WS69 + GW2000
+  + WH31, přechod na Raspberry Pi zapsaný jako hotový, nový návod k prvnímu zapojení meteostanice.
+
 ## 1.7.2 – 12. 12. 2026
 
 - Bezpečnost aktualizací: Hlídač nainstaluje jen verzi, která prošla hlavní větví a testy na GitHubu.
