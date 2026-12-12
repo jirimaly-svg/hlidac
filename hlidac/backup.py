@@ -10,6 +10,9 @@ při dalším startu, ještě než se databáze otevře (apply_pending_restore).
 se předtím uloží do `zalohy/pred-obnovou-….db.gz`, takže obnova jde vrátit.
 
 Pozor: záloha obsahuje i heslo k routeru a token Telegramu (stejně jako databáze sama).
+Zálohy ve složce zalohy/ jsou proto nešifrované jen na disku Hlídače; stažená záloha se
+šifruje heslem do Hlídače (sifra.py, `.db.gz.sifr`). Obnova při startu (apply_pending_restore)
+pracuje už jen s dešifrovanou, zkontrolovanou databází.
 """
 from __future__ import annotations
 
@@ -17,12 +20,15 @@ import gzip
 import logging
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import time
+import zlib
 from datetime import datetime
 from pathlib import Path
 
+from . import sifra
 from .db import SCHEMA_VERSION
 
 log = logging.getLogger(__name__)
@@ -153,34 +159,68 @@ def check_db(path: Path) -> str | None:
     return None
 
 
-def stage_restore(fileobj, home: Path) -> str | None:
-    """Uloží nahranou zálohu (.db.gz nebo .db) jako čekající obnovu. Vrací chybu, nebo None."""
+def _fresh_sessions(path: Path) -> None:
+    """Obnovená databáze dostane nový klíč přihlašovacích cookies a žádná platná přihlášení.
+    Jinak by kdo zná session_secret / cookie z doby zálohy mohl po obnově podvrhnout přihlášení.
+    Po obnově se uživatel prostě znovu přihlásí (heslem z doby zálohy)."""
+    conn = sqlite3.connect(str(path))
+    try:
+        conn.execute("PRAGMA journal_mode=DELETE")   # bez -wal/-shm vedle dočasného souboru; WAL zapne db.py
+        with conn:
+            conn.execute("INSERT INTO settings(key, value) VALUES('session_secret', ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (secrets.token_hex(32),))
+            conn.execute("DELETE FROM settings WHERE key='web_sessions'")
+    finally:
+        conn.close()
+
+
+def stage_restore(fileobj, home: Path, password: str | None = None) -> str | None:
+    """Uloží nahranou zálohu jako čekající obnovu. Vrací chybu, nebo None.
+
+    Bere šifrovanou zálohu (.db.gz.sifr, rozpozná se podle prvních bajtů – pak je potřeba
+    `password`), .db.gz i holé .db. Dočasné soubory leží vedle cíle a v každém případě se uklidí."""
     home = Path(home)
     upload = home / (PENDING_NAME + ".upload")
+    dec = home / (PENDING_NAME + ".dec")
+    tmp = home / (PENDING_NAME + ".tmp")
     pending = home / PENDING_NAME
     try:
         with open(upload, "wb") as out:
             shutil.copyfileobj(fileobj, out, 1 << 20)
         with open(upload, "rb") as f:
-            gz = f.read(2) == b"\x1f\x8b"
-        if gz:
-            tmp = home / (PENDING_NAME + ".tmp")
+            head = f.read(len(sifra.MAGIC))
+        if sifra.is_encrypted(head):
+            if not password:
+                return "záloha je šifrovaná – zadej heslo do Hlídače platné v době jejího stažení"
+            with open(upload, "rb") as f:
+                err = sifra.decrypt_to(f, dec, password)
+            if err:
+                return err
+            os.replace(dec, upload)
+            with open(upload, "rb") as f:
+                head = f.read(2)
+        if head[:2] == b"\x1f\x8b":
             try:
                 with gzip.open(upload, "rb") as g, open(tmp, "wb") as out:
                     shutil.copyfileobj(g, out, 1 << 20)
-            except (OSError, EOFError):
-                tmp.unlink(missing_ok=True)
+            except (OSError, EOFError, zlib.error):
                 return "soubor zálohy je poškozený nebo neúplný"
             os.replace(tmp, upload)
         err = check_db(upload)
         if err:
             return err
+        try:
+            _fresh_sessions(upload)
+        except sqlite3.Error:
+            return "zálohu nešlo připravit k obnově (databázi v ní nejde zapsat)"
         if os.name == "posix":
             upload.chmod(0o600)
         os.replace(upload, pending)
         return None
     finally:
-        upload.unlink(missing_ok=True)
+        for p in (upload, dec, tmp, Path(str(upload) + "-journal"), Path(str(upload) + "-wal"),
+                  Path(str(upload) + "-shm")):
+            p.unlink(missing_ok=True)
 
 
 def has_pending(home: Path) -> bool:
