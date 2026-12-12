@@ -75,8 +75,39 @@ void test_prehrani_a_jmena() {
   jmeno_cidla(2, 1, s, sizeof(s)); TEST_ASSERT_EQUAL_STRING("ul2-1", s);
 }
 
+void test_odpoved() {
+  Odpoved o; o.uzel = 2; o.seq = 98765; o.rssi_x10 = -1043; o.snr_x4 = -26;
+  uint8_t buf[ODPOVED_LEN];
+  TEST_ASSERT_EQUAL(ODPOVED_LEN, zabal_odpoved(o, (const uint8_t*)KLIC, strlen(KLIC), buf));
+  Odpoved r;
+  TEST_ASSERT_TRUE(rozbal_odpoved(buf, ODPOVED_LEN, (const uint8_t*)KLIC, strlen(KLIC), r));
+  TEST_ASSERT_EQUAL(2, r.uzel); TEST_ASSERT_EQUAL(98765, r.seq);
+  TEST_ASSERT_EQUAL(-1043, r.rssi_x10); TEST_ASSERT_EQUAL(-26, r.snr_x4);
+  TEST_ASSERT_FALSE(rozbal_odpoved(buf, ODPOVED_LEN, (const uint8_t*)"jiny-klic-utocnika", 18, r));
+  buf[8] ^= 1;
+  TEST_ASSERT_FALSE(rozbal_odpoved(buf, ODPOVED_LEN, (const uint8_t*)KLIC, strlen(KLIC), r));
+  buf[8] ^= 1;
+  // odpověď nejde vydávat za měření a měření za odpověď
+  Mereni m;
+  TEST_ASSERT_FALSE(rozbal(buf, ODPOVED_LEN, (const uint8_t*)KLIC, strlen(KLIC), m));
+  m.n = 1; m.raw[0] = CHYBA; m.seq = 1;
+  uint8_t zp[MAX_ZPRAVA];
+  size_t len = zabal(m, (const uint8_t*)KLIC, strlen(KLIC), zp);
+  TEST_ASSERT_FALSE(rozbal_odpoved(zp, len, (const uint8_t*)KLIC, strlen(KLIC), r));
+}
+
+void test_ztraceno() {
+  TEST_ASSERT_EQUAL(0, ztraceno(10, 0, true));
+  TEST_ASSERT_EQUAL(0, ztraceno(11, 10, false));
+  TEST_ASSERT_EQUAL(3, ztraceno(14, 10, false));
+  TEST_ASSERT_EQUAL(0, ztraceno(10 + 64, 10, false));   // restart uzlu
+  TEST_ASSERT_EQUAL(0, ztraceno(9, 10, false));
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_odpoved);
+  RUN_TEST(test_ztraceno);
   RUN_TEST(test_sha256_prazdny_a_abc);
   RUN_TEST(test_hmac_rfc4231);
   RUN_TEST(test_zabal_rozbal);

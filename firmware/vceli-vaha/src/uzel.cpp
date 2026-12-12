@@ -1,42 +1,62 @@
 // Uzel u úlů: probudí se, zváží úly (HX711), změří baterii a teplotu, pošle jednu podepsanou
-// zprávu LoRa a usne. Napájení 3× AA lithium do pinu 5V. Wi-Fi jen při nastavení (tlačítko BOOT).
+// zprávu LoRa a usne. Wi-Fi jen při nastavení (tlačítko BOOT/PRG při zapnutí).
+// Test dosahu (nastavení „Test dosahu = 1“): neváží, nespí, každých 10 s pošle zprávu a ukáže,
+// jak silně ho slyší přijímač doma (Heltec na displeji, XIAO na sériové lince).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
 
+#include "deska.h"
+#include "displej.h"
 #include "lora.h"
 #include "portal.h"
 #include "zprava.h"
 
 using namespace vv;
 
-// Zapojení (XIAO D0–D7; D8–D10 a B2B patří LoRa modulu):
-static const int PIN_BATERIE = 1;                         // D0: dělič 1 MΩ / 1 MΩ z +baterie
-static const int PIN_HX_SCK = 2;                          // D1: hodiny všech HX711 (společné)
-static const int PIN_HX_DOUT[MAX_ULU] = {3, 4, 5, 6, 43, 44};   // D2–D7: data úlů 1–6 (D6/D7 přes 1 kΩ)
-
 static const uint32_t SEQ_SKOK = 64;        // po výpadku napájení pokračovat o tolik výš (ochrana proti přehrání)
 static const int INSTALACE_ZPRAV = 20;      // po zapnutí 20 zpráv po 30 s = 10 minut na kalibraci a kontrolu
 static const int VZORKU = 8;
+static const uint32_t TEST_INTERVAL_MS = 10000;   // 10 s: ~0,5 % vysílací doby, hluboko pod 10 %
+static const uint32_t ODPOVED_MS = 1500;          // jak dlouho po odeslání čekat na odpověď přijímače
 
 RTC_DATA_ATTR static uint32_t rtc_seq = 0;
 RTC_DATA_ATTR static bool rtc_seq_ok = false;
 RTC_DATA_ATTR static int rtc_instalace = 0;
 
 static SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
+static Displej displej;
+static bool test_rezim = false;
 
 static const Pole POLE[] = {
     {"klic", "Klíč (stejný na uzlu i přijímači, aspoň 16 znaků)", true, 16, ""},
     {"uzel", "Číslo uzlu (1–9, při jednom uzlu nech 1)", false, 1, "1"},
     {"ulu", "Počet úlů (1–6)", false, 1, "2"},
     {"interval", "Měřit každých N minut (5–120)", false, 1, "30"},
+    {"test", "Test dosahu: 1 = zapnout (každých 10 s, neváží, nespí), 0 = běžný provoz", false, 1, "0"},
 };
 
 static int cislo(const char* klic, int vychozi, int lo, int hi) {
   int v = nacti(klic, "").toInt();
   if (v == 0) v = vychozi;
   return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Pole „test“ může být 0, proto ne přes cislo() (tam 0 = výchozí).
+static bool test_zapnut() { return nacti("test", "0").toInt() == 1; }
+
+// Piny, které se drží přes hluboký spánek (po probuzení je nutné je uvolnit).
+static const int DRZENE[] = {LORA_NSS, PIN_HX_SCK, FEM_NAPAJENI, FEM_CSD, LORA_TXEN, VEXT, PIN_BATERIE_ZAP};
+
+static void drz(int pin) { if (pin >= 0) gpio_hold_en((gpio_num_t)pin); }
+
+// ------------------------------------------------------------------ baterie
+static uint16_t baterie_mv() {
+  if (PIN_BATERIE_ZAP >= 0) { pinMode(PIN_BATERIE_ZAP, OUTPUT); digitalWrite(PIN_BATERIE_ZAP, HIGH); delay(5); }
+  uint32_t mv = (uint32_t)(analogReadMilliVolts(PIN_BATERIE) * BATERIE_DELIC);
+  if (PIN_BATERIE_ZAP >= 0) digitalWrite(PIN_BATERIE_ZAP, LOW);
+  return (uint16_t)(mv > 65535 ? 65535 : mv);
 }
 
 // ------------------------------------------------------------------ HX711 (všechny naráz, společné SCK)
@@ -116,18 +136,92 @@ static void spat(uint32_t sekund) {
   SPI.end();
   pinMode(LORA_NSS, OUTPUT);                      // bez tohohle bere LoRa modul ve spánku ~2 mA místo µA
   digitalWrite(LORA_NSS, HIGH);
-  gpio_hold_en((gpio_num_t)LORA_NSS);
+  fem_vyp();                                      // zesilovač (Heltec) vypnout
+  displej.odpojit();                              // napájení displeje (Heltec Vext) vypnout
+  if (PIN_BATERIE_ZAP >= 0) { pinMode(PIN_BATERIE_ZAP, OUTPUT); digitalWrite(PIN_BATERIE_ZAP, LOW); }
   pinMode(PIN_HX_SCK, OUTPUT);
   digitalWrite(PIN_HX_SCK, HIGH);                 // HX711 zůstanou vypnuté
-  gpio_hold_en((gpio_num_t)PIN_HX_SCK);
+  for (int pin : DRZENE) drz(pin);
   gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup((uint64_t)sekund * 1000000ULL);
   esp_deep_sleep_start();
 }
 
+// ------------------------------------------------------------------ test dosahu
+static String klic;
+static int ulu = 2;
+static uint8_t cislo_uzlu = 1;
+static uint32_t odeslano = 0, potvrzeno = 0, posledni_test = 0;
+static bool radio_ok = false;
+
+static void test_krok() {
+  Mereni m;
+  m.uzel = cislo_uzlu;
+  m.n = (uint8_t)ulu;
+  for (int i = 0; i < ulu; i++) m.raw[i] = CHYBA;   // neváží: přijímač nic nepošle do Hlídače
+  m.bat_mv = baterie_mv();
+  m.teplota_x10 = (int16_t)(temperatureRead() * 10);
+  m.seq = dalsi_seq();
+
+  String r[6];
+  r[0] = "TEST DOSAHU  uzel " + String(cislo_uzlu);
+  if (!radio_ok) {
+    r[1] = "Chyba radia LoRa!";
+    r[2] = "Je nasazena antena?";
+    r[3] = "Zkus vypnout a zapnout.";
+    displej.ukaz(r, 4);
+    return;
+  }
+
+  uint8_t buf[MAX_ZPRAVA];
+  size_t len = zabal(m, (const uint8_t*)klic.c_str(), klic.length(), buf);
+  if (PIN_LED >= 0) digitalWrite(PIN_LED, HIGH);
+  int st = radio.transmit(buf, len);
+  if (PIN_LED >= 0) digitalWrite(PIN_LED, LOW);
+  odeslano++;
+
+  // čekat na odpověď přijímače
+  bool mam = false;
+  Odpoved o;
+  float rssi_zde = 0, snr_zde = 0;
+  if (st == RADIOLIB_ERR_NONE && radio.startReceive() == RADIOLIB_ERR_NONE) {
+    uint32_t start = millis();
+    while (millis() - start < ODPOVED_MS && !mam) {
+      if (digitalRead(LORA_DIO1) == HIGH) {
+        uint8_t ob[MAX_ZPRAVA];
+        size_t ol = radio.getPacketLength();
+        int rs = (ol > 0 && ol <= sizeof(ob)) ? radio.readData(ob, ol) : RADIOLIB_ERR_PACKET_TOO_LONG;
+        if (rs == RADIOLIB_ERR_NONE && rozbal_odpoved(ob, ol, (const uint8_t*)klic.c_str(), klic.length(), o) &&
+            o.uzel == m.uzel && o.seq == m.seq) {
+          mam = true;
+          rssi_zde = radio.getRSSI();
+          snr_zde = radio.getSNR();
+        } else {
+          radio.startReceive();                     // cizí nebo poškozená zpráva: poslouchat dál
+        }
+      }
+      delay(2);
+    }
+    radio.standby();
+  }
+  if (mam) potvrzeno++;
+
+  r[1] = "Odeslano #" + String(m.seq) + (st == RADIOLIB_ERR_NONE ? "" : " CHYBA " + String(st));
+  if (mam) {
+    r[2] = "Dum: " + String(o.rssi_x10 / 10.0f, 0) + " dBm SNR " + String(o.snr_x4 / 4.0f, 1);
+    r[3] = "Uzel: " + String(rssi_zde, 0) + " dBm SNR " + String(snr_zde, 1);
+  } else {
+    r[2] = "Dum: bez odpovedi";
+    r[3] = "(klic? prijimac?)";
+  }
+  r[4] = "Uspesnost " + String(potvrzeno) + "/" + String(odeslano) + " " +
+         String(odeslano ? (100 * potvrzeno + odeslano / 2) / odeslano : 0) + " %";
+  r[5] = "Baterie " + String(m.bat_mv / 1000.0f, 2) + " V";
+  displej.ukaz(r, 6);
+}
+
 void setup() {
-  gpio_hold_dis((gpio_num_t)LORA_NSS);
-  gpio_hold_dis((gpio_num_t)PIN_HX_SCK);
+  for (int pin : DRZENE) if (pin >= 0) gpio_hold_dis((gpio_num_t)pin);
   bool studeny = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (studeny) {
     Serial.begin(115200);
@@ -135,15 +229,28 @@ void setup() {
       portal("VceliVaha-uzel", "Včelí váha – uzel u úlů", POLE, sizeof(POLE) / sizeof(POLE[0]));
     rtc_instalace = INSTALACE_ZPRAV;
   }
-  String klic = nacti("klic");
-  int ulu = cislo("ulu", 2, 1, MAX_ULU);
+  klic = nacti("klic");
+  ulu = cislo("ulu", 2, 1, MAX_ULU);
+  cislo_uzlu = (uint8_t)cislo("uzel", 1, 1, 9);
   int interval_min = cislo("interval", 30, 5, 120);
 
+  if (studeny && test_zapnut()) {                 // test dosahu: běží v loop(), nespí
+    test_rezim = true;
+    if (PIN_LED >= 0) { pinMode(PIN_LED, OUTPUT); digitalWrite(PIN_LED, LOW); }
+    displej.zap();
+    String r[4] = {"TEST DOSAHU", String("Deska ") + DESKA, "Spoustim radio...", ""};
+    displej.ukaz(r, 3);
+    int st = lora_start(radio);
+    radio_ok = st == RADIOLIB_ERR_NONE;
+    Serial.printf("test dosahu, LoRa: %d\n", st);
+    return;
+  }
+
   Mereni m;
-  m.uzel = (uint8_t)cislo("uzel", 1, 1, 9);
+  m.uzel = cislo_uzlu;
   m.n = (uint8_t)ulu;
   zvaz(ulu, m.raw);
-  m.bat_mv = (uint16_t)(analogReadMilliVolts(PIN_BATERIE) * 2);
+  m.bat_mv = baterie_mv();
   m.teplota_x10 = (int16_t)(temperatureRead() * 10);
   m.seq = dalsi_seq();
 
@@ -158,4 +265,11 @@ void setup() {
   spat(pauza);
 }
 
-void loop() {}
+void loop() {
+  if (!test_rezim) return;
+  if (posledni_test == 0 || millis() - posledni_test >= TEST_INTERVAL_MS) {
+    posledni_test = millis();
+    test_krok();
+  }
+  delay(20);
+}
