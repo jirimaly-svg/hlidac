@@ -188,7 +188,8 @@ Celý postup přechodu na Raspberry Pi 3B+ krok za krokem, včetně nákupního 
 „Tento počítač (Hlídač)“ sám přesune na nový počítač a notebook zůstane jako „Předchozí počítač s Hlídačem“.
 
 0. **Nejjednodušší – celá databáze:** na notebooku v **Nastavení → Zálohy databáze** klikni na *Zálohovat teď*
-   a zálohu *Stáhni*. Na Linuxu ji tamtéž nahraj tlačítkem *Obnovit ze zálohy*. Přenese se všechno
+   a zálohu *Stáhni* (šifruje se heslem do Hlídače). Na Linuxu ji tamtéž nahraj tlačítkem *Obnovit ze zálohy*
+   s heslem zálohy = heslem z notebooku. Přenese se všechno
    (zařízení, historie, měření, nastavení, heslo k routeru i Telegram) a Hlídač se sám restartuje.
    Přihlásíš se pak heslem z notebooku. Body 1–3 tím odpadají, zbývá bod 4.
 1. **Historie měření LTE:** zkopíruj `lte_log.csv` z notebooku (např. na flashku) a na stránce
@@ -457,7 +458,12 @@ Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém 
 (`%LOCALAPPDATA%\Hlidac\zalohy`, na Linuxu `/var/lib/hlidac/zalohy`) a drží posledních 7.
 V **Nastavení → Zálohy databáze** jde zálohovat hned, zálohu stáhnout a obnovit (i na jiném počítači).
 Před obnovou se současný stav uloží jako záloha „před obnovou“, takže jde vrátit.
-Záloha obsahuje i heslo k routeru a token Telegramu – patří jen na tvůj disk nebo flashku.
+Záloha obsahuje i heslo k routeru a token Telegramu – nešifrovaná (`.db.gz`) patří jen na tvůj disk nebo flashku.
+Od verze 1.9.0 je **stažená záloha zašifrovaná heslem do Hlídače** zadaným při stažení (`.db.gz.sifr`,
+scrypt + ChaCha20-Poly1305). Při obnově šifrované zálohy se vyplní i „heslo zálohy“ = heslo do Hlídače
+platné v době stažení (prázdné = stejné jako současné); po obnově se přihlásíš znovu. Zálohy stažené dřív
+(`.db.gz`) šifrované nejsou – smaž je. Starší verze Hlídače (třeba na záložní SD kartě) šifrovanou zálohu
+neobnoví: nejdřív ji aktualizuj, nebo zálohu stáhni se zaškrtnutým „bez šifrování“.
 
 ```toml
 [backup]
@@ -506,9 +512,9 @@ Hlídač (`sudo systemctl restart hlidac`). Jiná jména Hlídač odmítne (ochr
 - **`tailscale serve`** ani **Funnel**: `serve` by posílal požadavky jako z tohoto počítače (127.0.0.1)
   a obešel ochranu, podle které jde první heslo nastavit jen přímo na něm; Funnel vystaví Hlídač do internetu.
 
-**Doma po Wi-Fi jde web bez šifrování** (HTTP): heslo do Hlídače a stažená záloha (obsahuje heslo k routeru
-a tokeny) se po domácí síti posílají nešifrovaně. Zálohu proto stahuj z počítače na kabelu, nebo přes
-Tailscale (šifrované), ne z cizí Wi-Fi.
+**Doma po Wi-Fi jde web bez šifrování** (HTTP): heslo do Hlídače se po domácí síti posílá nešifrovaně.
+Stažená záloha je sice zašifrovaná, ale heslem, které jde po síti s ní – kdo odposlechne Wi-Fi, má obojí.
+Zálohu proto stahuj z počítače na kabelu, nebo přes Tailscale (šifrované), ne z cizí Wi-Fi.
 
 První heslo do Hlídače jde nastavit jen na počítači, kde Hlídač běží – z mobilu přes Tailscale ne.
 

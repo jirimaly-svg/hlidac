@@ -3,6 +3,20 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.9.0 – 12. 12. 2026
+
+- Stažená záloha je zašifrovaná heslem do Hlídače, které zadáte při stažení (soubor `.db.gz.sifr`).
+  Kdo soubor najde, heslo k routeru ani tokeny z něj nepřečte. Heslo si zapamatujte – bez něj zálohu neobnovíte.
+  Ochrana je tak silná, jak silné je heslo do Hlídače – doporučujeme delší heslo.
+- Obnova ze šifrované zálohy chce navíc „heslo zálohy“ = heslo do Hlídače platné v době stažení (když je stejné
+  jako současné, pole nechte prázdné). Starší zálohy `.db.gz` jdou obnovit jako dřív. Po obnově se znovu přihlásíte.
+- Zálohy stažené dřív šifrované nejsou – jestli je máte na počítači, flashce nebo v cloudu, smažte je
+  a stáhněte novou.
+- Záložní karta se starší verzí Hlídače šifrovanou zálohu neobnoví: buď na ní Hlídač nejdřív aktualizujte,
+  nebo zálohu stáhněte se zaškrtnutým „bez šifrování“ (a po obnově ji smažte).
+- Proti odposlechu Wi-Fi šifrování souboru nepomáhá (web Hlídače běží přes HTTP) – zálohu stahujte na kabelu
+  nebo přes Tailscale.
+
 ## 1.8.0 – 12. 12. 2026
 
 - Z venkovní jednotky Ecowitt WS69 se nově ukládá i směr větru, UV index a sluneční záření (dřív se zahazovaly).

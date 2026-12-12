@@ -181,9 +181,11 @@ nahradí SSH tunel:
 
 - [ ] V **běžném okně** prohlížeče na Hlídači notebooku (`http://localhost:8080`): **Nastavení → Zálohy
       databáze → Zálohovat teď**, pak u nejnovější zálohy zadejte heslo do Hlídače a **Stáhnout**.
-      Záloha obsahuje heslo k routeru a tokeny: neposílejte ji e-mailem ani přes cloud.
+      Stažený soubor `.db.gz.sifr` je zašifrovaný tímto heslem (obsahuje heslo k routeru a tokeny).
+      Chrání ho jen síla hesla do Hlídače; nešifrovanou zálohu (.db.gz) nikomu neposílejte.
 - [ ] V **anonymním okně** (Hlídač na Raspberry Pi přes tunel): **Nastavení → Zálohy databáze →
-      Obnova ze zálohy**, vyberte stažený soubor `.db.gz`, zadejte dočasné heslo a **Obnovit ze zálohy**.
+      Obnova ze zálohy**, vyberte stažený soubor `.db.gz.sifr`, zadejte dočasné heslo, do pole *heslo zálohy*
+      **heslo z notebooku** a **Obnovit ze zálohy**.
       Hlídač se sám restartuje (na Raspberry Pi asi minutu).
 - [ ] Na notebooku hned vypněte **měření připojení** (stránka Připojení → Signál a odezva). Jinak se k routeru přihlašují
       oba a SMS i upozornění chodí dvakrát.
@@ -368,7 +370,10 @@ XIAO ESP32S3 + Wio-SX1262 byl původní návrh. Tenzometry zatím nejsou objedna
 Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když karta odejde, zálohy s ní.
 
 - [ ] **Jednou týdně** si zálohu stáhněte do notebooku: Nastavení → Zálohy databáze → u nejnovější zálohy
-      heslo → **Stáhnout**. Ukládejte ji jen u sebe, ne do cloudu.
+      heslo → **Stáhnout**. Soubor je zašifrovaný tímto heslem – zapamatujte si ho, bez něj zálohu neobnovíte.
+      Šifrovanou zálohu (.sifr) můžete mít i mimo domov – chrání ji jen síla hesla do Hlídače. Nešifrovanou
+      (.db.gz) nikomu neposílejte a neukládejte do cloudu. Starší stažené zálohy `.db.gz` (před verzí 1.9.0) šifrované nejsou –
+      smažte je. Stahujte z notebooku na kabelu nebo přes Tailscale (na Wi-Fi jde heslo po síti nešifrovaně).
 - Až bude herní PC sestavené, doplní se automatické kopírování záloh na něj, kdykoli bude zapnuté (zatím neexistuje).
 
 **Když karta odejde:** nová karta, kroky 1–5 a v kroku 6 obnovíte poslední staženou zálohu.
@@ -394,6 +399,9 @@ Hlídač je jediný DNS server domácnosti. Co se postará samo a co připravit 
 - [ ] **Záložní SD karta v šuplíku:** podle kroků 1–5 nahrajte druhou kartu se systémem a nainstalovaným Hlídačem
       (dočasné heslo z kroku 5). Když karta odejde: vyměnit kartu, zapnout a v kroku 6 obnovit poslední staženou
       zálohu. Stejné Raspberry Pi má stejnou MAC adresu i rezervovanou IP, v routeru se nic nemění.
+      **Pozor na verzi:** Hlídač na záložní kartě starší než 1.9.0 šifrovanou zálohu (`.db.gz.sifr`) neobnoví –
+      nejdřív ho na kartě aktualizujte tlačítkem, nebo zálohu stáhněte se zaškrtnutým „bez šifrování“
+      (a po obnově ji smažte).
 
 
 ### Klon karty před aktualizací systému

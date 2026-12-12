@@ -10,9 +10,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 
-from .. import backup, fwcheck, lte, notify, routercheck, weby
+from .. import backup, fwcheck, lte, notify, routercheck, sifra, weby
 from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
 from .app import TG_CHAT_RE, TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
@@ -149,7 +149,8 @@ def register(app: FastAPI, ctx) -> None:
         return _bak(f"Záloha vytvořena: {path.name}")
 
     @app.post("/settings/backup/download")
-    def backup_download(request: Request, name: str = Form(...), password: str = Form("")):
+    def backup_download(request: Request, name: str = Form(...), password: str = Form(""),
+                        plain: str = Form("")):
         # Záloha obsahuje i heslo k routeru a tokeny (posudek S3): stažení chce heslo do GUI
         # znovu, i když je uživatel přihlášený (otevřený prohlížeč, sdílený počítač).
         err = check_password(request, password)
@@ -158,17 +159,33 @@ def register(app: FastAPI, ctx) -> None:
         path = backup.backup_path(svc.cfg.home, name)
         if not path:
             raise HTTPException(404, "Záloha nenalezena")
-        db.set_setting("backup_downloaded", str(int(time.time())))   # stránka /stav hlídá stáří kopie mimo kartu
-        return FileResponse(path, media_type="application/gzip", filename=name)
+        if plain:          # jen pro obnovu do starší verze Hlídače, která šifrovanou zálohu nezná
+            db.set_setting("backup_downloaded", str(int(time.time())))   # /stav hlídá stáří kopie mimo kartu
+            log.info("Záloha %s stažena bez šifrování", name)
+            return FileResponse(path, media_type="application/gzip", filename=name)
+        # Stažená záloha se šifruje heslem, kterým se právě ověřil (posudek poradce, fáze 1 P2).
+        try:
+            chunks = sifra.encrypt_stream(path, password)
+        except Exception as e:      # chybějící pycryptodome, disk …; podrobnosti (ani heslo) ven nesmí
+            log.warning("Šifrovanou zálohu nešlo připravit: %s", type(e).__name__)
+            return _bak("Záloha se nestáhla: šifrovanou kopii nešlo připravit (třeba chybí knihovna "
+                        "pycryptodome). Aktualizuj Hlídač, nebo stáhni zálohu bez šifrování.")
+        db.set_setting("backup_downloaded", str(int(time.time())))
+        log.info("Záloha %s stažena šifrovaně", name)
+        fname = name + sifra.SUFFIX
+        return StreamingResponse(chunks, media_type="application/octet-stream",
+                                 headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     @app.post("/settings/backup/restore")
-    def backup_restore(request: Request, file: UploadFile = File(...), gui_password: str = Form("")):
+    def backup_restore(request: Request, file: UploadFile = File(...), gui_password: str = Form(""),
+                       backup_password: str = Form("")):
         # Obnova nahradí všechno včetně hesla do Hlídače a kanálu upozornění - bez hesla by si
         # kdokoli s přihlášenou relací nahrál vlastní databázi a Hlídač převzal.
         err = check_password(request, gui_password)
         if err:
             return _bak(f"Obnova nepřipravena: {err} Obnova ze zálohy chce heslo do Hlídače.")
-        err = backup.stage_restore(file.file, svc.cfg.home)
+        # Šifrovaná záloha: heslo do Hlídače z doby stažení. Prázdné pole = stejné jako současné heslo.
+        err = backup.stage_restore(file.file, svc.cfg.home, password=backup_password or gui_password)
         if err:
             return _bak(f"Obnova nepřipravena: {err}")
         if running_as_service():                # služba systemd: po ukončení ji systemd spustí znovu
