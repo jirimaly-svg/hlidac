@@ -363,8 +363,8 @@ cloud Ecowittu**. Hlídač přijímá jen z místní sítě a jen od stanice, kt
 **Čeho si všimnout.** WS69 je na plotě ve výšce asi 1,5 m, ne ve standardních 10 m (vítr) a 2 m na
 volném prostranství (teplota). Vítr bude slabší a nárazový, teplotu ovlivní plot, zeď a slunce. Hodnoty
 platí pro místo u domu, ne jako oficiální meteorologické měření. Přesto mají při vyhodnocení LTE přednost
-před Open-Meteo. Zatím se ze stanice ukládá teplota, vlhkost, tlak, vítr, nárazy a srážky; směr větru, UV
-a světlo se z WS69 zahazují (plánované rozšíření). Na skutečném hardwaru zatím nic z toho není ověřeno.
+před Open-Meteo. Ze stanice se ukládá teplota, vlhkost, tlak, vítr, nárazy, směr větru, srážky, UV index
+a sluneční záření. Na skutečném hardwaru zatím nic z toho není ověřeno.
 
 **První zapojení krok za krokem** (adresa Raspberry Pi je `192.168.1.101`):
 

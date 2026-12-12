@@ -36,9 +36,58 @@ def test_wh31_kanaly_a_venkovni_jednotka_jako_cidla():
     assert "ecowitt-teplota-3" not in s                              # nepřipojený kanál se nezakládá
 
 
-@pytest.mark.xfail(strict=True, reason="ZNÁMÁ MEZERA: směr větru, UV a sluneční záření z WS69 se nikam neukládají")
 def test_ws69_smer_vetru_uv_a_svetlo_se_ukladaji():
     venku = _by_key(WS69)["ecowitt-venku"]["values"]
     assert venku.get("uv") == 3
     assert venku.get("solar_wm2") == 250.5
-    assert venku.get("wind_dir") == 180
+    assert "wind_dir" not in venku      # směr větru jde jen do ecowitt_raw (graf by úhly průměroval)
+
+
+def test_ws69_smer_vetru_neni_ve_vrstve_cidel():
+    """Směr větru se nesmí průměrovat v grafu čidel (průměr 350° a 10° není 180°)."""
+    assert "wind_dir" not in _by_key(WS69)["ecowitt-venku"]["values"]
+
+
+def test_ws69_rozsahy_uv_zareni_smer():
+    m = ecowitt.parse(WS69, received=1_780_000_000)
+    assert (m["wind_dir"], m["uv"], m["solar_wm2"]) == (180, 3, 250.5)
+    bad = dict(WS69, winddir="361", uv="25", solarradiation="2500")
+    m = ecowitt.parse(bad, received=1_780_000_000)
+    assert m["wind_dir"] is None and m["uv"] is None and m["solar_wm2"] is None
+    v = _by_key(bad)["ecowitt-venku"]["values"]
+    assert "uv" not in v and "solar_wm2" not in v
+    m = ecowitt.parse({**WS69, "winddir": "abc", "uv": ""}, received=1_780_000_000)
+    assert m["wind_dir"] is None and m["uv"] is None
+
+
+def test_ws69_ulozeni_do_raw(tmp_path):
+    from hlidac.db import Database
+    db = Database(tmp_path / "h.db")
+    db.init()
+    ecowitt.store_raw(db, ecowitt.parse(WS69, received=1_780_000_000))
+    with db.session() as c:
+        r = c.execute("SELECT wind_dir, uv, solar_wm2 FROM ecowitt_raw").fetchone()
+    assert tuple(r) == (180, 3, 250.5)
+
+
+def test_migrace_ecowitt_raw_stara_db_zachova_data(tmp_path):
+    import sqlite3
+    from hlidac.db import SCHEMA_VERSION, Database
+    path = tmp_path / "h.db"
+    Database(path).init()
+    c = sqlite3.connect(path)
+    for col in ("wind_dir", "uv", "solar_wm2"):
+        c.execute(f"ALTER TABLE ecowitt_raw DROP COLUMN {col}")
+    c.execute("INSERT INTO ecowitt_raw(ts, temp_c, wind_kmh) VALUES(100, 5.5, 7.0)")
+    c.execute("PRAGMA user_version=9")
+    c.commit()
+    c.close()
+    db = Database(path)
+    db.init()
+    db.init()
+    with db.session() as conn:
+        r = conn.execute("SELECT * FROM ecowitt_raw").fetchone()
+        assert r["ts"] == 100 and r["temp_c"] == 5.5 and r["wind_kmh"] == 7.0
+        assert r["wind_dir"] is None and r["uv"] is None and r["solar_wm2"] is None
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION >= 10
+    ecowitt.store_raw(db, ecowitt.parse(WS69, received=1_780_000_000))   # po migraci jde zapsat
