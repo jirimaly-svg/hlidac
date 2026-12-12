@@ -185,7 +185,7 @@ nahradí SSH tunel:
 - [ ] V **anonymním okně** (Hlídač na Raspberry Pi přes tunel): **Nastavení → Zálohy databáze →
       Obnova ze zálohy**, vyberte stažený soubor `.db.gz`, zadejte dočasné heslo a **Obnovit ze zálohy**.
       Hlídač se sám restartuje (na Raspberry Pi asi minutu).
-- [ ] Na notebooku hned vypněte **měření připojení** (stránka Připojení). Jinak se k routeru přihlašují
+- [ ] Na notebooku hned vypněte **měření připojení** (stránka Připojení → Signál a odezva). Jinak se k routeru přihlašují
       oba a SMS i upozornění chodí dvakrát.
 - [ ] Tunel už není potřeba (okno PowerShellu zavřete). Od teď otevírejte Hlídač normálně
       na `http://<IP Raspberry Pi>:8080` a přihlašujte se **heslem z notebooku**. Adresu si uložte

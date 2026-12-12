@@ -42,8 +42,7 @@ Pořadí podle architekta. Každý úkol = jeden malý PR.
    nenabíjí), kontrola před zapnutím, montáž do krabice IP65, anténa, podložka Langstroth; montáž WS69 na plot.
 3. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž; ověřit piny DT úlů 4–6
    (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
-4. **`meteo`:** přejmenovat `tests/test_navod_ws90.py` (hlídá varování před WS90).
-5. **`dokumentace` + architekt – drobnosti:** sjednotit v README „stránka Připojení“ na skutečný název v menu
+4. ~~`meteo`: přejmenovat test WS90~~ – hotovo: `tests/test_navod_meteostanice.py`.
+5. ~~`dokumentace` + architekt – drobnosti~~ – hotovo: sjednotit v README „stránka Připojení“ na skutečný název v menu
    („Připojení → Signál a odezva“); výchozí komentář v `config.py` (`DEFAULT_TOML`) má jako příklad IP notebooku.
-6. **Hub (rozhoduje uživatel):** chat s koordinátorem je v `PROJECT_SPEC.md` mezi MVP, v `ROADMAP.md` ne –
-   doplnit do etapy 2, nebo přesunout mimo MVP.
+6. ~~Hub: chat s koordinátorem~~ – rozhodnuto 12. 12. 2026: až po MVP (AI-Agent-Hub PR #6).

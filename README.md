@@ -7,7 +7,7 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
   zapneš volitelný vzdálený přístup přes Tailscale, viz níže.)
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
   se chování sítě nemění). Seznamy domén a databázi výrobců zařízení stahuje jen tehdy, když na to klikneš v Nastavení.
-  Měření kvality připojení (pingy, test rychlosti) běží jen tehdy, když ho zapneš na stránce Připojení.
+  Měření kvality připojení (pingy, test rychlosti) běží jen tehdy, když ho zapneš na stránce **Připojení → Signál a odezva**.
   Kontrola nového firmwaru routeru (1× denně stránka podpory TP-Link) běží jen tehdy, když ji zapneš
   v Nastavení → Zabezpečení routeru. Firmware Hlídač nikdy sám neinstaluje.
 - Python · FastAPI · SQLite · MIT licence
@@ -195,7 +195,7 @@ Celý postup přechodu na Raspberry Pi 3B+ krok za krokem, včetně nákupního 
    **Připojení** ho naimportuj tlačítkem *Import*. Nebo v terminálu:
    `sudo hlidac-import /media/$USER/FLASHKA/lte_log.csv` (cestu doplníš tak, že soubor přetáhneš do okna terminálu).
    Opakovaný import nevadí, duplicity se přeskočí.
-2. **Router:** na stránce **Připojení** zadej znovu heslo k routeru a měření zapni.
+2. **Router:** na stránce **Připojení → Signál a odezva** zadej znovu heslo k routeru a měření zapni.
 3. **Upozornění do mobilu:** v **Nastavení → Upozornění do mobilu** vyber Telegram a zadej token bota
    a chat ID. Hlídač uložený token nezobrazuje, proto ho vezmi u @BotFather (`/mybots` → bot → *API Token*).
    Chat ID je vidět v nastavení Hlídače na notebooku, případně pošli botovi zprávu a klikni na *Najít chat ID*.
@@ -301,12 +301,12 @@ a nepočítá se jako výpadek LTE.
 Když router odmítne heslo, Hlídač čtení routeru **pozastaví** a vytvoří upozornění – router TP-Link
 po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čtení se obnoví po uložení nastavení.
 
-Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce Připojení. Tam jde také naimportovat
+Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce **Připojení → Signál a odezva**. Tam jde také naimportovat
 `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).
 
 ### Počasí a LTE
 
-Na stránce Připojení jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
+Na stránce **Připojení → Signál a odezva** jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
 ven jde jen poloha obce zaokrouhlená asi na kilometr). Hlídač si pak každou hodinu stáhne srážky, sníh,
 vítr a teplotu – napoprvé i zpětně za 3 měsíce – a ukáže, jestli se za deště, sněžení, silného větru
 nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl problémů se srovnává s klidným počasím
