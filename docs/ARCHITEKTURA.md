@@ -116,9 +116,9 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      napojení přes 5a (jen čtení); jen cloud → ovládání zůstává v Borcooku. Výjimka z budoucího blokování pro
      udírnu a bránu Ecowitt.
    - **5d – včelí váha:** 4–6 úlů cca 150 m od domu, přímá viditelnost, bez elektřiny; stavba vlastní.
-     Návrh a nákupní seznam: [VCELI_VAHA.md](VCELI_VAHA.md). Uzel u úlů a přijímač doma: XIAO ESP32S3 +
-     Wio-SX1262 (LoRa 868 MHz), HX711 u každého úlu, napájení 3× AA lithium (~4 mAh/den, rok bez výměny;
-     solár a LiFePO4 nejsou potřeba). Přijímač → HTTP do 5a. Firmware hotový ([firmware/vceli-vaha](../firmware/vceli-vaha/README.md)) z GitHub Actions, nahrání z prohlížeče,
+     Návrh a nákupní seznam: [VCELI_VAHA.md](VCELI_VAHA.md). Uzel u úlů a přijímač doma: Heltec WiFi
+     LoRa 32 V4.3 (LoRa 868 MHz, od 12. 12. 2026 místo XIAO ESP32S3 + Wio-SX1262), HX711 u každého úlu,
+     napájení jeden Li-ion 18650 (řádově rok na nabití; solár není potřeba). Přijímač → HTTP do 5a. Firmware hotový ([firmware/vceli-vaha](../firmware/vceli-vaha/README.md)) z GitHub Actions, nahrání z prohlížeče,
      zprávy LoRa podepsané (HMAC), tajemství jen přes konfigurační portál. V GUI: kalibrace raw → kg (hotovo), režim údržby,
      poznámky. Začít 1–2 úly s levnými tenzometry, případně jeden kontrolní úl s jednobodovým tenzometrem.
    - **5b – vzdálený přístup přes Tailscale (hotovo: návod v README, testy Host a /setup přes 100.x):** web už na Linuxu poslouchá na `0.0.0.0`.

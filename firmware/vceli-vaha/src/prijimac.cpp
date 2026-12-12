@@ -1,5 +1,6 @@
 // Přijímač doma: poslouchá LoRa, ověří podpis a pořadí zprávy a každý úl pošle jako čidlo
-// do Hlídače (HTTP JSON na http://<Hlídač>:8092/cidla). Napájení z USB nabíječky.
+// do Hlídače (HTTP JSON na http://<Hlídač>:8092/cidla). Deska Heltec WiFi LoRa 32 V4.3,
+// napájení z USB nabíječky.
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <WiFi.h>

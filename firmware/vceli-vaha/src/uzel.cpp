@@ -1,5 +1,6 @@
 // Uzel u úlů: probudí se, zváží úly (HX711), změří baterii a teplotu, pošle jednu podepsanou
-// zprávu LoRa a usne. Napájení 3× AA lithium do pinu 5V. Wi-Fi jen při nastavení (tlačítko BOOT).
+// zprávu LoRa a usne. Deska Heltec WiFi LoRa 32 V4.3, napájení jeden článek Li-ion 18650 do konektoru
+// baterie na desce. Wi-Fi jen při nastavení (tlačítko PRG při zapnutí).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <driver/gpio.h>
@@ -11,10 +12,12 @@
 
 using namespace vv;
 
-// Zapojení (XIAO D0–D7; D8–D10 a B2B patří LoRa modulu):
-static const int PIN_BATERIE = 1;                         // D0: dělič 1 MΩ / 1 MΩ z +baterie
-static const int PIN_HX_SCK = 2;                          // D1: hodiny všech HX711 (společné)
-static const int PIN_HX_DOUT[MAX_ULU] = {3, 4, 5, 6, 43, 44};   // D2–D7: data úlů 1–6 (D6/D7 přes 1 kΩ)
+// Zapojení na Heltec V4.3 (piny, které deska nepoužívá pro LoRa, zesilovač, displej, USB a GNSS):
+static const int PIN_BATERIE = 1;                         // dělič 100k/390k na desce (VBAT_Read)
+static const int PIN_BATERIE_ZAP = 37;                    // ADC_Ctrl: log. 1 = dělič připojen
+static const float BATERIE_DELIC = 4.9f;                  // (100 + 390) / 100
+static const int PIN_HX_SCK = 48;                         // hodiny všech HX711 (společné)
+static const int PIN_HX_DOUT[MAX_ULU] = {4, 6, 47, 3, 39, 40};   // data úlů 1–6
 
 static const uint32_t SEQ_SKOK = 64;        // po výpadku napájení pokračovat o tolik výš (ochrana proti přehrání)
 static const int INSTALACE_ZPRAV = 20;      // po zapnutí 20 zpráv po 30 s = 10 minut na kalibraci a kontrolu
@@ -111,23 +114,32 @@ static uint32_t dalsi_seq() {
   return rtc_seq;
 }
 
+static uint16_t baterie_mv() {
+  pinMode(PIN_BATERIE_ZAP, OUTPUT);
+  digitalWrite(PIN_BATERIE_ZAP, HIGH);
+  delay(5);
+  uint32_t mv = 0;
+  for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_BATERIE);
+  digitalWrite(PIN_BATERIE_ZAP, LOW);             // dělič odpojit, ať nevybíjí baterii
+  return (uint16_t)(mv / 8.0f * BATERIE_DELIC);
+}
+
 static void spat(uint32_t sekund) {
   radio.sleep();
   SPI.end();
-  pinMode(LORA_NSS, OUTPUT);                      // bez tohohle bere LoRa modul ve spánku ~2 mA místo µA
-  digitalWrite(LORA_NSS, HIGH);
-  gpio_hold_en((gpio_num_t)LORA_NSS);
-  pinMode(PIN_HX_SCK, OUTPUT);
-  digitalWrite(PIN_HX_SCK, HIGH);                 // HX711 zůstanou vypnuté
-  gpio_hold_en((gpio_num_t)PIN_HX_SCK);
+  pin_drz(LORA_NSS, HIGH);                        // bez tohohle bere LoRa čip ve spánku mA místo µA
+  pin_drz(PIN_HX_SCK, HIGH);                      // HX711 zůstanou vypnuté
+  pin_drz(PIN_BATERIE_ZAP, LOW);
+  deska_vypni();                                  // zesilovač a Vext (displej) vypnout
   gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup((uint64_t)sekund * 1000000ULL);
   esp_deep_sleep_start();
 }
 
 void setup() {
-  gpio_hold_dis((gpio_num_t)LORA_NSS);
-  gpio_hold_dis((gpio_num_t)PIN_HX_SCK);
+  pin_uvolni(LORA_NSS);
+  pin_uvolni(PIN_HX_SCK);
+  pin_uvolni(PIN_BATERIE_ZAP);
   bool studeny = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (studeny) {
     Serial.begin(115200);
@@ -143,7 +155,7 @@ void setup() {
   m.uzel = (uint8_t)cislo("uzel", 1, 1, 9);
   m.n = (uint8_t)ulu;
   zvaz(ulu, m.raw);
-  m.bat_mv = (uint16_t)(analogReadMilliVolts(PIN_BATERIE) * 2);
+  m.bat_mv = baterie_mv();
   m.teplota_x10 = (int16_t)(temperatureRead() * 10);
   m.seq = dalsi_seq();
 

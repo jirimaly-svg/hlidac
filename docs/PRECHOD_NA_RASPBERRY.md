@@ -52,13 +52,12 @@ Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
 
 | Položka | Ks | Cena | Kde |
 |---|---|---|---|
-| Seeed **XIAO ESP32S3 & Wio-SX1262 Kit** (868 MHz) | 2 | ~13,60 € (~340 Kč) | openelab.io, The Pi Hut. Jeden k úlům (uzel), jeden domů (přijímač). |
+| **Heltec WiFi LoRa 32 V4.3** (868 MHz) | 2 | objednáno 12. 12. 2026 | Jeden k úlům (uzel), jeden domů (přijímač). Nahradil XIAO ESP32S3 + Wio-SX1262. |
 | Tenzometr **YZC-1B 200 kg** | 2 | ~24,76 € (~620 Kč) | LaskaKit (kód LA131068G), AliExpress. Jeden na úl. |
 | Převodník **HX711** (modul) | 3 | ~40–80 Kč | LaskaKit, GME, AliExpress. Jeden na úl, jeden do zásoby. |
-| Energizer Ultimate Lithium AA (L91) | 3 (+3 do zásoby) | ~50 Kč | Napájení uzlu, vydrží zhruba rok. |
-| Držák 3× AA s vodiči | 1 | ~30 Kč | LaskaKit, GME, Hadex |
+| Článek Li-ion 18650, 3 000+ mAh, s ochranou | 1 (+1 do zásoby) | ~200 Kč | Napájení uzlu do konektoru baterie na desce. |
+| Držák 1× 18650 + kabel SH1.25-2P + vypínač | 1 | ~100 Kč | LaskaKit, GME, AliExpress |
 | Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | ~150–250 Kč | GME, Hadex |
-| Rezistory 1 MΩ | 2 | ~2 Kč | měření napětí baterie |
 | Kabel 4žilový stíněný, k úlům | pár metrů | ~20 Kč/m | GME, Hadex |
 | Šrouby a distanční podložky k tenzometru (M5/M6 podle kusu) | 2 sady | drobné | železářství |
 | Voděodolná překližka 18 mm, 2 desky ~55 × 45 cm na každý úl (Langstroth) | 2 sady | doma / dřevo | podložka pod úl |

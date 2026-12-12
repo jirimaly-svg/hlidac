@@ -1,6 +1,7 @@
 # Včelí váha – firmware
 
-Dva programy pro stejnou desku **Seeed XIAO ESP32S3 & Wio-SX1262 Kit**:
+Dva programy pro stejnou desku **Heltec WiFi LoRa 32 V4.3** (ESP32-S3R2 + LoRa SX1262 + zesilovač
+KCT8103L, 868 MHz):
 
 - `uzel` – u úlů na baterie: každých 30 minut zváží úly, pošle podepsanou zprávu LoRa a usne.
 - `prijimac` – doma na USB nabíječce: přijme zprávu, ověří podpis a pošle každý úl do Hlídače
@@ -17,15 +18,16 @@ soubor od adresy 0x0) a `SHA256SUMS.txt`.
 
 ## Nahrání do desky (z prohlížeče, nic se neinstaluje)
 
-1. Desku připoj USB-C kabelem k počítači. **U uzlu nejdřív odpoj baterie.**
+1. Nasaď anténu LoRa (konektor IPEX u čipu LoRa). Desku připoj USB-C kabelem k počítači.
+   **U uzlu nejdřív odpoj baterii** (vypínač).
 2. V Chrome nebo Edge otevři oficiální nástroj Espressifu **https://espressif.github.io/esptool-js/**.
-3. Baud rate nech, klikni **Connect** a vyber port desky. Když se deska nenajde: drž tlačítko **B**
-   (BOOT), stiskni a pusť **R** (RESET), pusť **B** a zkus Connect znovu.
-4. Flash Address **0x0**, vyber soubor `.bin`, klikni **Program**. Po dokončení stiskni **R**.
+3. Baud rate nech, klikni **Connect** a vyber port desky. Když se deska nenajde: drž tlačítko
+   **PRG**, stiskni a pusť **RST**, pusť **PRG** a zkus Connect znovu.
+4. Flash Address **0x0**, vyber soubor `.bin`, klikni **Program**. Po dokončení stiskni **RST**.
 
 ## Nastavení (jednou, z mobilu)
 
-Při prvním zapnutí (nebo když při zapnutí držíš **B**) zařízení vytvoří Wi-Fi hotspot na 15 minut:
+Při prvním zapnutí (nebo když při zapnutí držíš **PRG**) zařízení vytvoří Wi-Fi hotspot na 15 minut:
 
 | Zařízení | Hotspot | Heslo hotspotu | Stránka |
 |---|---|---|---|
@@ -35,7 +37,7 @@ Při prvním zapnutí (nebo když při zapnutí držíš **B**) zařízení vytv
 - **Klíč:** vymysli náhodný řetězec aspoň 16 znaků a zadej **stejný** do uzlu i přijímače. Podepisuje
   zprávy, aby nikdo v okolí nepodstrčil falešné hmotnosti. Klíč nikam nepiš (ani do GitHubu).
 - **Uzel:** počet úlů (1–6) a interval měření (výchozí 30 min).
-- **Přijímač:** domácí Wi-Fi a adresa Hlídače s portem čidel, např. `192.168.1.50:8092`.
+- **Přijímač:** domácí Wi-Fi a adresa Hlídače (Raspberry Pi) s portem čidel, např. `192.168.1.101:8092`.
   Token pro Hlídač si přijímač vygeneruje sám a nikde ho neukazuje.
 
 V Hlídači zapni **Čidla → Příjem dat z čidel** a nová čidla `ul-1` … a `vaha-prijimac` přijmi.
@@ -48,16 +50,24 @@ pak už jen podle intervalu.
 
 ## Zapojení uzlu
 
-| XIAO | Kam | Poznámka |
+| Heltec V4.3 | Kam | Poznámka |
 |---|---|---|
-| 5V | + baterie (3× AA lithium v sérii, 4,5–5,4 V) | **ne** na plošky BAT (ty jsou pro Li-ion 4,2 V) |
-| GND | − baterie, GND všech HX711 | |
+| konektor baterie (SH1.25-2P) | článek Li-ion 18650 (3,7 V) přes vypínač | polaritu kabelu ověř multimetrem podle popisu u konektoru |
+| GND | GND všech HX711 | |
 | 3V3 | VCC všech HX711 | |
-| D0 (GPIO1) | střed děliče 1 MΩ (z + baterie) / 1 MΩ (na GND) | měření napětí baterie |
-| D1 (GPIO2) | SCK všech HX711 | společné hodiny |
-| D2–D5 (GPIO3–6) | DT (DOUT) HX711 úlů 1–4 | |
-| D6, D7 (GPIO43, 44) | DT HX711 úlů 5–6 přes rezistor 1 kΩ | sdílené s UART, rezistor chrání při startu |
-| D8–D10 a konektor B2B | LoRa modul Wio-SX1262 | nepoužívat |
+| GPIO48 | SCK všech HX711 | společné hodiny |
+| GPIO4, 6, 47 | DT (DOUT) HX711 úlů 1–3 | |
+| GPIO3, 39, 40 | DT HX711 úlů 4–6 | 39 a 40 jsou zároveň na konektoru GNSS – GNSS modul nepřipojovat |
+| IPEX (LoRa) | anténa 868 MHz | nasadit **před** prvním zapnutím |
+
+Napětí baterie měří deska sama (dělič na desce, GPIO1, zapínaný pinem GPIO37), nic dalšího se
+nepřipojuje. Nepoužívej: GPIO8–14 (LoRa), 2, 5, 7 (zesilovač), 17, 18, 21 (displej), 19, 20 (USB),
+35 (LED), 36 (Vext), 0 (tlačítko PRG), 45 a 46 (rozhodují o startu desky).
+
+Napájení: jeden článek Li-ion 18650 (3 000+ mAh, s ochranou) do konektoru baterie. Nabíječ desky ho
+nabije z USB-C, když ho přineseš domů. Vstup pro solární panel (SH1.25-2P) zůstane volný; kdyby se panel
+později přidal, musí být 5 V (vstup snese nejvýš 6 V). Uzel bere ve spánku desítky µA, na jedno nabití
+by měl vydržet řádově rok – skutečnou spotřebu ukáže napětí baterie v Hlídači.
 
 HX711 dej ke každému úlu (krátké vodiče od tenzometru), k uzlu vede 4žilový kabel
 (3V3, GND, SCK, DT). Nezapojený úl uzel pozná a přijímač ho neposílá.
@@ -76,15 +86,21 @@ Barvy se u levných kusů občas liší. Ověř je ohmmetrem: napájecí pár (E
 i se zápornou změnou. HX711 napájej z 3V3 a propojku/pájecí plošku *RATE* nech na 10 SPS (výchozí).
 Plný rozsah tenzometru dává při 3,3 V asi 6,6 mV, HX711 se zesílením 128 to rozliší na desítky gramů.
 
+## Přijímač doma
+
+Druhý Heltec V4.3 s anténou LoRa, napájený z USB nabíječky 5 V. Nic se k němu nepřipojuje. Postav ho
+tam, kde má dosah domácí Wi-Fi a co nejvíc „vidí“ k úlům (okno, půda).
+
 ## Rádio
 
-LoRa 869,45 MHz (podpásmo 869,4–869,65 MHz, 10 % vysílací doby), SF7, 125 kHz, 14 dBm. Zpráva
+LoRa 869,45 MHz (podpásmo 869,4–869,65 MHz, 10 % vysílací doby), SF7, 125 kHz. Čip vysílá 3 dBm,
+zesilovač desky z toho udělá zhruba 14 dBm na anténě. Zpráva
 trvá do 0,1 s, při 48 zprávách denně je to zlomek povoleného času. Antény na obou deskách nasaď
 dřív, než zařízení zapneš.
 
 ## Vývoj
 
 - `include/zprava.h` – formát zprávy, SHA-256 a HMAC (bez Arduina, testy na PC: `pio test -e native`)
-- `include/lora.h` – piny a nastavení LoRa, `include/portal.h` – konfigurační hotspot
+- `include/lora.h` – piny LoRa, zesilovač a Vext desky Heltec, `include/portal.h` – konfigurační hotspot
 - `src/uzel.cpp`, `src/prijimac.cpp`
 - Sestavuje `.github/workflows/firmware.yml`.

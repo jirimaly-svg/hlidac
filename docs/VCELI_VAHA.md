@@ -2,6 +2,8 @@
 
 Stav: odsouhlaseno 6. 12. 2026 – stavba vlastní. **7. 12. 2026 změna: prototyp s tenzometry YZC-1B 200 kg
 (jeden na úl), bez solárního panelu.** Úly Langstroth.
+**12. 12. 2026 změna desky: Heltec WiFi LoRa 32 V4.3 (objednány 2 kusy) místo XIAO ESP32S3 + Wio-SX1262;
+uzel napájí jeden článek Li-ion 18650 místo 3× AA.**
 Firmware: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md) (nahrání z prohlížeče, zapojení, nastavení).
 
 ## Co to dělá
@@ -14,11 +16,11 @@ při prohlídce a vytáčení medu.
 
 ```
 úl 1: tenzometry + HX711 ─┐
-úl 2: tenzometry + HX711 ─┼─ kabel ─► uzel u úlů (XIAO + LoRa, 3× AA)
+úl 2: tenzometry + HX711 ─┼─ kabel ─► uzel u úlů (Heltec V4.3, Li-ion 18650)
 úl …: tenzometry + HX711 ─┘                │
                                            │ LoRa 868 MHz, ~150 m
                                            ▼
-                        přijímač doma (XIAO + LoRa, USB) ──Wi-Fi/HTTP──► Hlídač /cidla
+                        přijímač doma (Heltec V4.3, USB) ──Wi-Fi/HTTP──► Hlídač /cidla (Raspberry Pi)
 ```
 
 ## Změna proti původnímu plánu: bez solárního panelu
@@ -28,16 +30,19 @@ provozu (48 měření denně, každé ~3 s při ~80 mA, mezi tím hluboký spán
 Tři lithiové články AA (Energizer Ultimate Lithium L91, 3000 mAh, pracují do −40 °C) i se zimní ztrátou
 kapacity vydrží zhruba rok. Výměna baterií jednou ročně v létě je jednodušší a spolehlivější než
 solární nabíjení, které v zimě skoro nedodá a LiFePO4 se pod 0 °C nesmí nabíjet.
-Napájení: 3× AA do pinu 5V desky XIAO (4,5–5,4 V, stabilizátor desky z toho udělá 3,3 V).
-**Nikdy ne** do pájecích plošek BAT – ty jsou pro článek Li-ion 4,2 V a nabíječ desky by se pokusil
-baterie „nabíjet“.
+Napájení (od 12. 12. 2026, deska Heltec V4.3): jeden článek **Li-ion 18650** (3 000+ mAh, s ochranou)
+do konektoru baterie na desce. Heltec má vlastní nabíječ i měření napětí baterie, takže odpadá dělič
+napětí a baterie se dá dobít z USB-C. Li-ion se v mrazu nenabíjí, ale vybíjet ho jde do −20 °C; nabíjí
+se doma. Tři články AA do pinu 5V se na Heltec nehodí – vstup 5V chce aspoň 4,7 V a AA pod zátěží
+klesnou pod 4,5 V.
 
 ## Hlavní díly
 
-- **Uzel i přijímač: Seeed XIAO ESP32S3 & Wio-SX1262 Kit** (ESP32-S3 + LoRa SX1262, 862–930 MHz,
-  anténa v balení). Dva stejné kusy: jeden u úlů, jeden doma. Pozor známá past: s nasazeným LoRa modulem
-  deska v hlubokém spánku bere ~2 mA místo ~15 µA, pokud firmware nedrží pin NSS (GPIO41) v log. 1 –
-  firmware to ošetří.
+- **Uzel i přijímač: Heltec WiFi LoRa 32 V4.3** (ESP32-S3R2 + LoRa SX1262 se zesilovačem KCT8103L,
+  868 MHz, displej, nabíječ Li-ion se vstupem pro solární panel). Dva stejné kusy: jeden u úlů, jeden doma.
+  Firmware před spánkem vypne zesilovač (GPIO7, GPIO2) a Vext (displej) a drží NSS v log. 1, jinak by deska
+  ve spánku brala miliampéry. Na desce V4.3 je jiný zesilovač než na V4.2 – firmware je psaný pro V4.3.
+  *(Původně Seeed XIAO ESP32S3 & Wio-SX1262 Kit.)*
 - **Na každý úl jeden převodník HX711** přímo u úlu (krátký analogový signál z tenzometrů, k uzlu vede
   digitální linka). Všechny HX711 sdílí hodiny, data má každý svoje – uzel změří všechny úly naráz.
 - **Tenzometr – zvolen YZC-1B 200 kg (7. 12. 2026):** hliníkový jednobodový tenzometr (plný můstek,
@@ -65,14 +70,13 @@ Ceny orientační k 6. 12. 2026, ověřené jen tam, kde je zdroj.
 
 | Položka | Ks | Cena za kus | Kde |
 |---|---|---|---|
-| XIAO ESP32S3 & Wio-SX1262 Kit (868 MHz pásmo) | 2 | 13,60 € (~340 Kč), předobjednávka | openelab.io (EU), The Pi Hut |
+| Heltec WiFi LoRa 32 V4.3 (868 MHz) s anténami | 2 | objednáno 12. 12. 2026 | — |
 | Tenzometr YZC-1B 200 kg | 2 | dle prodejce | AliExpress, LaskaKit, GME |
 | Převodník HX711 (modul) | 2 (+1 do zásoby) | ~40–80 Kč | LaskaKit, GME, AliExpress |
 | Šrouby a distanční podložky k tenzometru (M5/M6 podle kusu) | 2 sady | drobné | železářství |
-| Energizer Ultimate Lithium AA (L91) | 3 (+3 do zásoby) | ~2 € | běžně (Alza, Kaufland, nkon.nl) |
-| Držák 3× AA s vodiči | 1 | ~30 Kč | LaskaKit, GME, Hadex |
+| Článek Li-ion 18650, 3 000+ mAh, s ochranou | 1 (+1 do zásoby) | ~200 Kč | GME, nkon.nl |
+| Držák 1× 18650 s vodiči + kabel se zdířkou SH1.25-2P + malý vypínač | 1 | ~100 Kč | LaskaKit, GME, AliExpress |
 | Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | ~150–250 Kč | GME, Hadex |
-| Rezistory 2× 1 MΩ (měření napětí baterie) | 2 | ~2 Kč | GME, Hadex |
 | Kabel 4žilový (stíněný) k úlům, pár metrů | — | ~20 Kč/m | GME, Hadex |
 | USB-C kabel + nabíječka 5 V pro přijímač doma | 1 | doma bývá | — |
 | Desky na podložku pod úl (2 desky ~55 × 45 cm, tenzometr uprostřed) | 1–2 | doma / dřevo | — |

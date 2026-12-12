@@ -95,7 +95,7 @@ inline void portal(const char* nazev, const char* titulek, const Pole* pole, siz
   ESP.restart();
 }
 
-// Tlačítko BOOT (GPIO0) držené při zapnutí = vynutit konfiguraci.
+// Tlačítko PRG (GPIO0) držené při zapnutí = vynutit konfiguraci.
 inline bool drzi_boot() {
   pinMode(0, INPUT_PULLUP);
   delay(50);
