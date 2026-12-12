@@ -7,7 +7,9 @@ name: linux-instalace
 on:
   push:
     branches: [main]
-  pull_request:
+  pull_request:   # v PR jen když se mění kód, skripty nebo závislosti; po sloučení do main vždy (stabilni ho vyžaduje)
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["hlidac/**", "scripts/**", "pyproject.toml", "requirements.lock", ".github/workflows/linux-instalace.yml"]
   workflow_dispatch:
 concurrency:
   group: linux-instalace-${{ github.ref }}
@@ -17,6 +19,7 @@ permissions:
 
 jobs:
   instalace:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ${{ vars.VLASTNI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
