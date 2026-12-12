@@ -438,6 +438,7 @@ U každého čidla nastavíš upozornění: nehlásí déle než N minut, slabá
 (u včelí váhy propad o kilogramy = možný roj). Tlačítko **Údržba 1/3/6 h** ztlumí upozornění na hodnoty, třeba
 při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlídač čidla jen čte, nic neovládá.
 Včelí váha (uzel u úlů + přijímač doma, LoRa): [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
+Zapojení a montáž hardwaru (včelí váha, meteostanice) jsou v [docs/ZAPOJENI.md](docs/ZAPOJENI.md).
 
 Na Linuxu instalace povolí výchozí port 8092 ve firewallu ufw (jen z místní sítě). Když port změníš, povol nový: `sudo ufw allow from 192.168.1.0/24 to any port <port> proto tcp`.
 

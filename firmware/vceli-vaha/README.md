@@ -138,6 +138,7 @@ návrh s XIAO** (výpočet a výdrž v [docs/VCELI_VAHA.md](../../docs/VCELI_VAH
 ## Zapojení uzlu – Heltec V4.3
 
 Piny jsou v `include/deska.h` (tam je jediný zdroj pravdy).
+Podrobný návod k zapojení a montáži (polarita baterie, kontrola před zapnutím, krabice, anténa): [docs/ZAPOJENI.md](../../docs/ZAPOJENI.md).
 
 | Heltec | Kam | Poznámka |
 |---|---|---|

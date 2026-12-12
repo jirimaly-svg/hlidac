@@ -37,10 +37,11 @@ Pořadí podle architekta. Každý úkol = jeden malý PR.
    `tests/test_pocasi_ws69.py` to drží jako `xfail`). Potřeba migrace, která jen přidá sloupce do
    `ecowitt_raw` (sdílený `db.py` → architekt), pak `parse()` a metriky čidel. Ověřit název pole baterie
    venkovní jednotky (`wh65batt`?) na skutečném výstupu GW2000.
-2. **`zapojeni` – `docs/ZAPOJENI.md`, uzel včelí váhy.** Tabulka vodičů YZC-1B → HX711 → Heltec podle
+2. **Hotovo 12. 12. 2026 –** [docs/ZAPOJENI.md](ZAPOJENI.md) (ověření na skutečných dílech viz jeho poslední oddíl).
+   ~~**`zapojeni` – `docs/ZAPOJENI.md`, uzel včelí váhy.**~~ Tabulka vodičů YZC-1B → HX711 → Heltec podle
    `deska.h`, článek 18650 do konektoru baterie (typ a polarita konektoru ověřit, Li-ion se pod 0 °C
    nenabíjí), kontrola před zapnutím, montáž do krabice IP65, anténa, podložka Langstroth; montáž WS69 na plot.
-3. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž; ověřit piny DT úlů 4–6
+3. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž (zvlášť ověřit, že SCK HX711 na GPIO47 drží ve spánku log. 1 – GPIO47 není RTC pin; jinak HX711 berou ~1 mA a SCK přesunout na RTC pin); ověřit piny DT úlů 4–6
    (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
 4. ~~`meteo`: přejmenovat test WS90~~ – hotovo: `tests/test_navod_meteostanice.py`.
 5. ~~`dokumentace` + architekt – drobnosti~~ – hotovo: sjednotit v README „stránka Připojení“ na skutečný název v menu
