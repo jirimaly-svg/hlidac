@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -271,7 +271,10 @@ CREATE TABLE IF NOT EXISTS ecowitt_raw (      -- surová data z vlastní meteost
     gust_kmh      REAL,
     rain_rate_mm  REAL,                       -- intenzita srážek mm/h
     rain_total_mm REAL,                       -- celkový úhrn od vynulování (pro přírůstky po hodinách)
-    rain_hour_mm  REAL                        -- úhrn za poslední hodinu podle stanice (záloha)
+    rain_hour_mm  REAL,                       -- úhrn za poslední hodinu podle stanice (záloha)
+    wind_dir      REAL,                       -- směr větru ve stupních 0-360 (od verze 10)
+    uv            REAL,                       -- UV index (od verze 10)
+    solar_wm2     REAL                        -- sluneční záření W/m2 (od verze 10)
 );
 CREATE INDEX IF NOT EXISTS ix_ecowitt_raw_ts ON ecowitt_raw(ts);
 
@@ -348,6 +351,9 @@ MIGRATIONS = [
     (6, "devices", "unknown_alerted", "INTEGER", "UPDATE devices SET unknown_alerted=first_seen"),
     (7, "weather", "pressure_hpa", "REAL", None),      # tlak z vlastní stanice (Open-Meteo ho neukládá)
     (9, "sensors", "calibration", "TEXT", None),        # kalibrace surové hodnoty na kg (včelí váha)
+    (10, "ecowitt_raw", "wind_dir", "REAL", None),      # směr větru z WS69 (°)
+    (10, "ecowitt_raw", "uv", "REAL", None),            # UV index z WS69
+    (10, "ecowitt_raw", "solar_wm2", "REAL", None),     # sluneční záření z WS69 (W/m2)
 ]
 
 

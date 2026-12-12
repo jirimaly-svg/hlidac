@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.8.0 – 12. 12. 2026
+
+- Z venkovní jednotky Ecowitt WS69 se nově ukládá i směr větru, UV index a sluneční záření (dřív se zahazovaly).
+  UV a záření se ukážou na stránce Čidla s grafem a na stránce Počasí; směr větru se ukládá jen jako poslední
+  hodnoty v surových datech, do grafu se neprůměruje. Databáze se doplní sama, nic nemusíš dělat.
+
 ## 1.7.3 – 12. 12. 2026
 
 - Texty na stránkách Připojení, Nastavení a Počasí už nepočítají s notebookem – Hlídač běží na Raspberry Pi.

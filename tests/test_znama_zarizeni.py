@@ -169,10 +169,10 @@ def test_user_version_never_lowered(tmp_path):
     db = Database(tmp_path / "hlidac.db")
     db.init()
     with db.session() as conn:
-        conn.execute("PRAGMA user_version=9")
+        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION + 1}")
     db.init()
     with db.session() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION + 1
 
 
 def test_back_and_forth_with_old_version(tmp_path):

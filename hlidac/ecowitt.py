@@ -2,8 +2,7 @@
 
 Počítá se s bránou GW2000 (LAN, bez displeje), venkovní jednotkou WS69 (7v1: teplota, vlhkost,
 vítr, nárazy, směr, srážky, UV a světlo) a teploměry WH31 (kanály 1–8). Hlídač běží na Raspberry Pi.
-Z WS69 se zatím ukládá teplota, vlhkost, vítr, nárazy a srážky; směr větru, UV a světlo se
-zahazují (viz tests/test_pocasi_ws69.py).
+Z WS69 se ukládá teplota, vlhkost, vítr, nárazy, směr větru, srážky, UV index a sluneční záření.
 
 Upozornění: WS69 je u nás na plotě ve výšce asi 1,5 m, ne na standardních 10 m (vítr) a 2 m
 na volném prostranství (teplota). Vítr je tam slabší a turbulentní, teplotu ovlivňuje plot a zeď
@@ -57,7 +56,8 @@ MIN_HOUR_SPAN = 20 * 60     # hodina s daty kratšími než tohle se do souhrnů
 
 # Věrohodné rozsahy - mimo ně se hodnota zahodí (vadné čidlo, podvržená data)
 RANGES = {"temp_c": (-60, 60), "humidity": (0, 100), "pressure_hpa": (850, 1100), "wind_kmh": (0, 300),
-          "gust_kmh": (0, 300), "rain_rate_mm": (0, 500), "rain_total_mm": (0, 100000), "rain_hour_mm": (0, 500)}
+          "gust_kmh": (0, 300), "rain_rate_mm": (0, 500), "rain_total_mm": (0, 100000), "rain_hour_mm": (0, 500),
+          "wind_dir": (0, 360), "uv": (0, 20), "solar_wm2": (0, 2000)}
 
 IN_TO_MM = 25.4
 INHG_TO_HPA = 33.8638866667
@@ -126,11 +126,20 @@ def parse(form: dict, received: float | None = None) -> dict:
         "rain_rate_mm": _round(rate * IN_TO_MM) if rate is not None else None,
         "rain_total_mm": _round(total * IN_TO_MM) if total is not None else None,
         "rain_hour_mm": _round(hour * IN_TO_MM) if hour is not None else None,
+        "wind_dir": _f(form, "winddir"),          # bez převodu: ° / index / W/m2
+        "uv": _f(form, "uv"),
+        "solar_wm2": _f(form, "solarradiation"),
     }
     for k, (lo, hi) in RANGES.items():
         if m[k] is not None and not lo <= m[k] <= hi:
             m[k] = None
     return m
+
+
+def _ranged(v, name: str):
+    """Hodnota v rozsahu RANGES[name], jinak None."""
+    lo, hi = RANGES[name]
+    return v if v is not None and lo <= v <= hi else None
 
 
 def _c(form: dict, key: str):
@@ -171,7 +180,11 @@ def extra_sensors(form: dict) -> list[dict]:
     outdoor_low = next((v for v in (_low_flag(form, k) for k in ("wh65batt", "wh26batt", "wh32batt")) if v is not None), None)
     tf = _f(form, "tempf")
     add("venku", "Ecowitt venku", {"temp_c": _c(form, "tempf") if tf is not None else None,
-                                    "humidity": _f(form, "humidity")},
+                                    "humidity": _f(form, "humidity"),
+                                    # směr větru se do vrstvy čidel NEdává: graf průměruje a průměr
+                                    # úhlů (350° a 10°) je nesmysl; poslední hodnota je v ecowitt_raw
+                                    "uv": _ranged(_f(form, "uv"), "uv"),
+                                    "solar_wm2": _ranged(_f(form, "solarradiation"), "solar_wm2")},
         battery_v=outdoor_v, low=outdoor_low, battery_min=2.4 if _f(form, "wh80batt") is not None else None)
     add("brana", "Ecowitt brána (uvnitř)", {"temp_c": _c(form, "tempinf"), "humidity": _f(form, "humidityin")})
     if _f(form, "wh40batt") is not None:
@@ -221,7 +234,7 @@ def to_sensors(db, form: dict, client_ip: str, received: float) -> None:
 
 
 RAW_COLS = ("ts", "temp_c", "humidity", "pressure_hpa", "wind_kmh", "gust_kmh",
-            "rain_rate_mm", "rain_total_mm", "rain_hour_mm")
+            "rain_rate_mm", "rain_total_mm", "rain_hour_mm", "wind_dir", "uv", "solar_wm2")
 
 
 def store_raw(db, m: dict, station_ip: str = "") -> None:
