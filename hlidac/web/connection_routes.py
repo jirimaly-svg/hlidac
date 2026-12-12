@@ -73,6 +73,10 @@ def register(app: FastAPI, ctx) -> None:
             ctx["cell_probe"] = json.loads(db.get_setting("lte_cell_probe") or "{}")
         except ValueError:
             ctx["cell_probe"] = {}
+        try:
+            ctx["wifi_probe"] = json.loads(db.get_setting("wifi_signal_probe") or "{}")
+        except ValueError:
+            ctx["wifi_probe"] = {}
         return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
 
     @app.post("/connection/settings")

@@ -319,6 +319,20 @@ def record_cell(conn, ts: int, cell: dict, expected: list[str] | None = None) ->
     return last is not None and last["key"] != cell["key"]
 
 
+def probe_error_text(exc: BaseException) -> str:
+    """Krátká kategorie chyby bez textu odpovědi routeru (ten může obsahovat MAC adresy)."""
+    raw = str(exc).lower()
+    if "timed out" in raw or "timeout" in raw:
+        kind = "router neodpověděl včas"
+    elif "500" in raw:
+        kind = "router vrátil chybu 500"
+    elif "connect" in raw:
+        kind = "nepodařilo se spojit s routerem"
+    else:
+        kind = "router dotaz odmítl"
+    return f"{kind} ({type(exc).__name__})"
+
+
 class RouterLoginError(Exception):
     """Přihlášení k routeru se nepovedlo (ne chyba čtení dat). Opakuje se s odkladem."""
 
@@ -375,6 +389,7 @@ class RouterSignal:
                "TPLinkMRClientGCM")
     MAX_LOGINS = 2  # nejvýš tolik pokusů o přihlášení při jednom rozpoznávání modelu
 
+    want_wifi_probe = False  # jednou denně: vydá router sílu signálu klientů Wi-Fi? (wifi.probe_assoc)
     TIMEOUT = 10  # s; zamrzlé webové rozhraní routeru nesmí měření zablokovat na minuty
     RESET_AFTER = 3  # po tolika chybách v řadě se model routeru rozpoznává znovu
 
@@ -468,6 +483,15 @@ class RouterSignal:
                     out["config"] = read_config(client, config_state)
                 except Exception as exc:
                     log.warning("Nastavení routeru nejde přečíst: %s", exc)
+            # až po buňce a kontrole nastavení: chyba dotazu je nesmí ovlivnit (posudek)
+            if with_clients and getattr(self, "want_wifi_probe", False):
+                try:
+                    from .wifi import probe_assoc
+                    out["wifi_probe"] = probe_assoc(client)
+                except Exception as exc:  # zjištění nesmí ovlivnit signál ani seznam zařízení
+                    # jen kategorie chyby: text odpovědi routeru může obsahovat MAC adresy klientů
+                    out["wifi_probe"] = {"ts": int(time.time()), "supported": None, "fields": [],
+                                         "error": probe_error_text(exc)}
             self.failures = 0
             return out
         finally:
@@ -736,9 +760,20 @@ class LteMonitor:
                 cell_probe = self._cell_probe()
                 want_cell = cell_probe.get("supported") is not False or \
                     time.time() - cell_probe.get("ts", 0) >= CELL_RETRY
+                from .wifi import WIFI_PROBE_EVERY
+                try:
+                    wprobe_ts = int(json.loads(self.db.get_setting("wifi_signal_probe") or "{}").get("ts") or 0)
+                except (ValueError, TypeError, AttributeError):
+                    wprobe_ts = 0
+                sig.want_wifi_probe = time.time() - wprobe_ts >= WIFI_PROBE_EVERY
                 router = sig.read(with_clients=True, config_state=probe, with_cell=want_cell)
                 if "cell" in router:
                     self._cell_probe_update(router["cell"])
+                wp = router.get("wifi_probe")
+                if wp:
+                    if not wp.get("error") and not wp.get("clients"):
+                        wp["ts"] = int(time.time()) - WIFI_PROBE_EVERY + 3600   # nikdo na Wi-Fi: zkusit za hodinu
+                    self.db.set_setting("wifi_signal_probe", json.dumps(wp, ensure_ascii=False))
                 if sig.model and sig.model != self.db.get_setting("router_model"):
                     self.db.set_setting("router_model", sig.model)
                 if want_cfg:

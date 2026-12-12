@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.6.0 – 12. 12. 2026
+
+- Příprava mapy pokrytí Wi-Fi: Hlídač jednou denně zjistí, jestli router vydává sílu signálu jednotlivých
+  zařízení na Wi-Fi (Připojení → Síla Wi-Fi u zařízení). Podle toho půjde mapa pozemku měřit jen
+  telefonem, nebo bude potřeba přenosné měřidlo. Ukládají se jen názvy polí a čísla síly signálu.
+
 ## 1.5.0 – 12. 12. 2026
 
 - Aktualizace systému Raspberry Pi: Hlídač jednou denně v noci zjistí, kolik aktualizací systému čeká
