@@ -38,6 +38,8 @@ DESKTOP_FILE=/usr/share/applications/hlidac.desktop
 SRC_URL=${HLIDAC_SRC_URL:-https://api.github.com/repos/jirimaly-svg/hlidac/tarball/main}
 UPDATE_UNIT=/etc/systemd/system/hlidac-update.service
 UPDATE_PATH=/etc/systemd/system/hlidac-update.path
+OSCHECK_UNIT=/etc/systemd/system/hlidac-os-check.service
+OSCHECK_TIMER=/etc/systemd/system/hlidac-os-check.timer
 
 if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; N=$'\e[0m'; else B=''; G=''; Y=''; R=''; C=''; N=''; fi
 step() { printf '\n%s==> %s%s\n' "$C$B" "$*" "$N"; }
@@ -107,7 +109,7 @@ if [ -n "$SCRIPT_PATH" ] && [ -f "$SCRIPT_PATH" ]; then
     [ -f "$CAND/pyproject.toml" ] && [ -d "$CAND/hlidac" ] && SRC=$CAND
 fi
 if [ -z "$SRC" ]; then
-    command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl; }
+    command -v curl >/dev/null || { apt-get update -o DPkg::Lock::Timeout=300 -qq && apt-get install -o DPkg::Lock::Timeout=300 -y -qq curl; }
     ok "Stahuji aktuální verzi z GitHubu…"
     AUTHCFG=""   # token přes stdin, ne na příkazové řádce (viditelná v `ps`)
     if [ -n "${HLIDAC_GITHUB_TOKEN:-}" ] && ! [[ $HLIDAC_GITHUB_TOKEN =~ ^[A-Za-z0-9_]{20,255}$ ]]; then
@@ -135,8 +137,8 @@ for p in "${PKGS[@]}"; do
 done
 if [ ${#MISSING[@]} -gt 0 ]; then
     ok "Instaluji: ${MISSING[*]}"
-    apt-get update -qq || warn "apt-get update hlásí chybu, zkouším pokračovat"
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING[@]}" >/dev/null \
+    apt-get update -o DPkg::Lock::Timeout=300 -qq || warn "apt-get update hlásí chybu, zkouším pokračovat"
+    DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y -qq "${MISSING[@]}" >/dev/null \
         || die "Instalace balíků selhala (${MISSING[*]}). Zkus: sudo apt update && sudo apt install ${MISSING[*]}"
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
@@ -186,7 +188,7 @@ ok "Instaluji závislosti (stahuje cca 30 MB, chvíli to trvá – Hlídač zat�
 # Skripty a unity systemd se přepisují dřív, než je nová verze ověřená - proto záloha a při
 # návratu zpět i obnova (jinak by stará verze zůstala s novým, třeba rozbitým update.sh).
 MANAGED=("$APP_DIR/uninstall.sh" "$APP_DIR/update.sh" "$APP_DIR/releases.sh" "$APP_DIR/hlidac-guard.sh"
-         "$UNIT_FILE" "$UPDATE_UNIT" "$UPDATE_PATH")
+         "$APP_DIR/os-check.sh" "$UNIT_FILE" "$UPDATE_UNIT" "$UPDATE_PATH" "$OSCHECK_UNIT" "$OSCHECK_TIMER")
 mkdir -p "$TMP/predchozi"
 for f in "${MANAGED[@]}"; do
     [ -f "$f" ] && cp -a "$f" "$TMP/predchozi/$(echo "$f" | tr / _)"
@@ -204,6 +206,7 @@ install -m 0755 "$SRC/scripts/linux/uninstall.sh" "$APP_DIR/uninstall.sh"
 install -m 0755 "$SRC/scripts/linux/update.sh" "$APP_DIR/update.sh"
 install -m 0644 "$SRC/scripts/linux/releases.sh" "$APP_DIR/releases.sh"
 install -m 0755 "$SRC/scripts/linux/hlidac-guard.sh" "$APP_DIR/hlidac-guard.sh"
+install -m 0755 "$SRC/scripts/linux/os-check.sh" "$APP_DIR/os-check.sh"
 VERSION=$("$NEWPY" -I -c 'import hlidac; print(hlidac.version_label())')
 ok "Hlídač $VERSION připraven v $NEW (zatím neběží)"
 
@@ -447,6 +450,40 @@ UNIT
 chmod 0644 "$UPDATE_UNIT" "$UPDATE_PATH"
 ok "Aktualizace z webu: hlidac-update.path"
 
+# Kontrola čekajících aktualizací SYSTÉMU (ne Hlídače): jednou denně v noci jako root, jen apt-get update
+# a simulace upgradu - nic neinstaluje ani nerestartuje. Výsledek /var/lib/hlidac-update/os.json čte
+# Hlídač (stránka Stav systému, upozornění do mobilu). Ustoupí DNS: nízká priorita CPU i disku.
+cat > "$OSCHECK_UNIT" <<UNIT
+# Vytvořeno instalačním skriptem Hlídače – kontrola čekajících aktualizací systému (nic neinstaluje).
+[Unit]
+Description=Hlídač – kontrola aktualizací systému
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/os-check.sh
+OOMScoreAdjust=500
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=1800
+UNIT
+cat > "$OSCHECK_TIMER" <<UNIT
+# Vytvořeno instalačním skriptem Hlídače – jednou denně v noci (mimo denní zálohu a souhrny).
+[Unit]
+Description=Hlídač – denní kontrola aktualizací systému
+
+[Timer]
+OnCalendar=*-*-* 04:20
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+chmod 0644 "$OSCHECK_UNIT" "$OSCHECK_TIMER"
+ok "Kontrola aktualizací systému: hlidac-os-check.timer (jen zjišťuje, nic neinstaluje)"
+
 # ---------------------------------------------------------------- 9) systemd-resolved: záložní DNS pro toto PC
 step "DNS tohoto počítače (systemd-resolved)"
 if [ -z "$GATEWAY" ]; then
@@ -576,6 +613,7 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
     systemctl daemon-reload
     systemctl enable hlidac >/dev/null 2>&1
     systemctl enable --now hlidac-update.path >/dev/null 2>&1 || warn "Nepodařilo se zapnout hlidac-update.path (aktualizace z webu)"
+    systemctl enable --now hlidac-os-check.timer >/dev/null 2>&1 || warn "Nepodařilo se zapnout hlidac-os-check.timer (kontrola aktualizací systému)"
     systemctl restart hlidac
     sleep 2
     MAINPID=$(systemctl show -p MainPID --value hlidac 2>/dev/null)
