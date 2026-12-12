@@ -16,8 +16,28 @@ architektura a plán fází v `docs/ARCHITEKTURA.md`.
   fungovat se stejnou DB. Nevratná změna dat ani ruční krok uživatele při aktualizaci nejsou povolené.
 - Před dokončením úlohy: `pytest -q` (v cloudové relaci spustit, když to jde) a nový test ke každé opravě nebo funkci v `tests/`.
 
-## Rozdělení práce mezi modely
-- **Hlavní relace (Sonnet)** vede úlohu, rozhoduje, píše kód a commituje. Jako jediná mění soubory.
+## Hlavní architekt a tým
+Platí pro Hlídač i AI-Agent-Hub (Hub se do Hlídače sloučí, jeho pravidla na tenhle tým odkazují).
+
+**Hlavní architekt = hlavní relace.** Drží celek obou projektů: `docs/ARCHITEKTURA.md`, plán fází,
+technická rozhodnutí v rámci zadání. Rozdělí úlohu, přidělí ji specialistovi, zkontroluje jeho výsledek
+(diff, testy), sjednotí ho s ostatním a **jako jediný commituje a otevírá PR**. Velkou změnu směru
+rozhoduje uživatel. Přehled týmu a otevřených úkolů: [docs/TYM.md](docs/TYM.md).
+
+Specialisté (mění jen soubory své oblasti, nic necommitují):
+- **`meteo` (Sonnet)** – zprovoznění meteostanice Ecowitt (WS69, GW2000, WH31), počasí, vliv na LTE/TV, předpověď.
+- **`lora` (Sonnet)** – LoRa spoj a firmware včelí váhy (Heltec V4.3), rádio, spotřeba, předání do příjmu čidel.
+- **`zapojeni` (Opus)** – návrh zapojení a montáže hardwaru, schémata, kusovníky, montážní postupy.
+- **`dokumentace` (Sonnet)** – kontrola a sjednocení dokumentace Hlídače i Hubu podle kódu a rozhodnutí.
+
+Pravidla týmu:
+- Jedna oblast = jeden specialista. Sdílené soubory (`sensors.py`, `db.py`, `config.py`, `notify.py`,
+  `docs/ARCHITEKTURA.md`) mění jen architekt; specialista navrhne změnu.
+- Dva specialisté nikdy neupravují tentýž soubor současně. Paralelně jen v oddělených oblastech.
+- Každá změna chování nebo hardwaru končí předáním agentovi `dokumentace` před otevřením PR.
+- Specialista nic neprohlašuje za ověřené na hardwaru bez výstupu od uživatele.
+
+## Pomocní agenti
 - **`mapovac` (Haiku)** hledá, kde je co. Jen čte.
 - **`logy` (Haiku)** čte logy GitHub Actions a výstupy samotného Hlídače (LTE měření, chyby služby, výstup aktualizace). Jen čte.
 - **`poradce` (Opus)** posuzuje rizikové změny. Jen čte a radí.
