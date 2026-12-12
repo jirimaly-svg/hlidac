@@ -136,6 +136,48 @@ inline bool rozbal(const uint8_t* p, size_t len, const uint8_t* klic, size_t kle
   return true;
 }
 
+// ------------------------------------------------------------------ odpověď přijímač -> uzel
+// Přijímač po každé platné zprávě odpoví, jak silně ji slyšel. Uzel v testu dosahu to ukáže
+// na displeji (v běžném provozu uzel hned usne a odpověď neposlouchá). Jiný magic ('V','O')
+// než u měření, aby odpověď nešla vydávat za měření a naopak.
+static const uint8_t MAGIC_ODP = 'O';
+static const size_t ODPOVED_LEN = 11 + MAC_LEN;   // magic(2) verze(1) uzel(1) seq(4) rssi_x10(2) snr_x4(1)
+
+struct Odpoved {
+  uint8_t uzel = 1;
+  uint32_t seq = 0;       // pořadové číslo zprávy, na kterou se odpovídá
+  int16_t rssi_x10 = 0;   // jak silně přijímač slyšel uzel (dBm × 10)
+  int8_t snr_x4 = 0;      // odstup signálu od šumu (dB × 4)
+};
+
+inline size_t zabal_odpoved(const Odpoved& o, const uint8_t* klic, size_t klen, uint8_t* out) {
+  out[0] = MAGIC0; out[1] = MAGIC_ODP; out[2] = VERZE; out[3] = o.uzel;
+  put32(out + 4, o.seq); put16(out + 8, (uint16_t)o.rssi_x10); out[10] = (uint8_t)o.snr_x4;
+  uint8_t mac[32];
+  hmac_sha256(klic, klen, out, 11, mac);
+  memcpy(out + 11, mac, MAC_LEN);
+  return ODPOVED_LEN;
+}
+
+inline bool rozbal_odpoved(const uint8_t* p, size_t len, const uint8_t* klic, size_t klen, Odpoved& o) {
+  if (len != ODPOVED_LEN || p[0] != MAGIC0 || p[1] != MAGIC_ODP || p[2] != VERZE) return false;
+  uint8_t mac[32];
+  hmac_sha256(klic, klen, p, 11, mac);
+  uint8_t diff = 0;
+  for (size_t i = 0; i < MAC_LEN; i++) diff |= mac[i] ^ p[11 + i];
+  if (diff) return false;
+  o.uzel = p[3]; o.seq = get32(p + 4); o.rssi_x10 = (int16_t)get16(p + 8); o.snr_x4 = (int8_t)p[10];
+  return true;
+}
+
+// Ztracené zprávy mezi dvěma přijatými (mezera v pořadových číslech). Velký skok = uzel se
+// restartoval (pořadí poskočí o 64), ten se za ztrátu nepočítá.
+inline uint32_t ztraceno(uint32_t seq, uint32_t posledni, bool prvni) {
+  if (prvni || seq <= posledni) return 0;
+  uint32_t mezera = seq - posledni - 1;
+  return mezera > 40 ? 0 : mezera;
+}
+
 // Ochrana proti přehrání staré zprávy: přijmout jen vyšší pořadové číslo než poslední přijaté.
 inline bool nova(uint32_t seq, uint32_t posledni, bool prvni) { return prvni || seq > posledni; }
 

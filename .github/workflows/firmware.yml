@@ -26,14 +26,14 @@ jobs:
         run: pip install platformio==6.1.18 esptool==4.8.1
       - name: Testy zprávy a podpisu (PC)
         run: pio test -e native
-      - name: Sestavení (uzel, přijímač)
-        run: pio run -e uzel -e prijimac
+      - name: Sestavení (Heltec V4.3 a XIAO, uzel i přijímač)
+        run: pio run -e heltec-uzel -e heltec-prijimac -e uzel -e prijimac
       - name: Jeden soubor k nahrání z prohlížeče (od adresy 0x0)
         run: |
           set -eu
           boot_app0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
           mkdir -p out
-          for env in uzel prijimac; do
+          for env in heltec-uzel heltec-prijimac uzel prijimac; do
             b=.pio/build/$env
             esptool.py --chip esp32s3 merge_bin -o out/vceli-vaha-$env.bin \
               --flash_mode keep --flash_freq keep --flash_size keep \

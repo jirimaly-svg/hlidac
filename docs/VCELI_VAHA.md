@@ -3,6 +3,7 @@
 Stav: odsouhlaseno 6. 12. 2026 – stavba vlastní. **7. 12. 2026 změna: prototyp s tenzometry YZC-1B 200 kg
 (jeden na úl), bez solárního panelu.** Úly Langstroth.
 Firmware: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md) (nahrání z prohlížeče, zapojení, nastavení).
+**12. 12. 2026: objednány 2× Heltec WiFi LoRa 32 V4.3** místo XIAO – firmware podporuje obě desky a má test dosahu bez tenzometrů.
 
 ## Co to dělá
 
