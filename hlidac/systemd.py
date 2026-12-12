@@ -9,7 +9,7 @@ verze proměnnou ignoruje, takže se nic nerestartuje.
 Vlákno pak posílá WATCHDOG=1 každou třetinu limitu, ale jen když ``gate()`` vrací True. Kontrola
 stavu (health.py) vrací False, když DNS server běží, ale několik minut neodpovídá (zaseknutý),
 nebo když se zasekne kontrola sama. systemd pak Hlídač restartuje (SIGABRT, výpis vláken do
-journalu přes faulthandler). Bez systemd (Windows, zkušební verze, testy) nedělá nic.
+journalu přes faulthandler). Bez systemd (zkušební verze, testy) nedělá nic.
 
 Bez nových závislostí: zprávy jsou datagramy na unixový socket z $NOTIFY_SOCKET.
 """

@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.10.0 – 12. 12. 2026
+
+- Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.
+- Na Windows se Hlídač už neinstaluje: zmizely `Instalovat.bat`, zkušební `Vyzkouset.bat` a ikona u hodin.
+  Zkušební verze bez instalace jde na Linuxu dál spustit příkazem `python -m hlidac.zkusebni`.
+- Import historie LTE z `lte_log.csv` (stránka Připojení, `hlidac-import`) zůstává.
+
 ## 1.9.0 – 12. 12. 2026
 
 - Stažená záloha je zašifrovaná heslem do Hlídače, které zadáte při stažení (soubor `.db.gz.sifr`).

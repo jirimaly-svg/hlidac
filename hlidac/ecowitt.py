@@ -31,7 +31,6 @@ import hashlib
 import ipaddress
 import json
 import logging
-import os
 import threading
 import time
 import urllib.parse
@@ -492,9 +491,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 class _Server(ThreadingHTTPServer):
     """HTTP server se stropem souběžných spojení, odmítnutím cizích adres ještě před vláknem
-    a bez sdílení portu s jiným programem (Windows by s SO_REUSEADDR port „půjčil“)."""
+    a s rychlým znovuotevřením portu po restartu (SO_REUSEADDR – na Linuxu port s jiným programem nesdílí)."""
     daemon_threads = True
-    allow_reuse_address = os.name != "nt"
+    allow_reuse_address = True
     request_queue_size = 16
     handler_class = _Handler       # příjem čidel (sensors.py) používá stejný server s vlastním handlerem
 

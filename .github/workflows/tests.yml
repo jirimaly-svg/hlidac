@@ -3,19 +3,13 @@ name: testy
 #  - PR se testuje jednou (dřív push + pull_request = dvakrát), push jen do main,
 #  - PR jen na Pythonu 3.11 (nejstarší podporovaný), po sloučení do main oba – stabilni se posune až po obou,
 #  - rozpracovaný (draft) PR se netestuje, až po „Ready for review“,
-#  - automaticky jen Ubuntu; Windows (minuty se počítají dvojnásob) jen ručně:
-#    Actions → testy → Run workflow → zaškrtnout "windows".
+#  - jen Ubuntu (Hlídač běží jen na Linuxu: Raspberry Pi a PC s Linux Mint); ručně: Actions → testy → Run workflow.
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]   # rozpracovaný (draft) PR se netestuje
   workflow_dispatch:
-    inputs:
-      windows:
-        description: "Testovat i na Windows"
-        type: boolean
-        default: true
 concurrency:
   group: testy-${{ github.ref }}
   cancel-in-progress: true
@@ -27,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # proměnná repozitáře VLASTNI_RUNNER (např. self-hosted) = testy na vlastním stroji (docs/CI_NA_NOTEBOOKU.md)
-        os: ${{ vars.VLASTNI_RUNNER && fromJSON(format('["{0}"]', vars.VLASTNI_RUNNER)) || ((github.event_name == 'workflow_dispatch' && inputs.windows) && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]')) }}
+        os: ${{ vars.VLASTNI_RUNNER && fromJSON(format('["{0}"]', vars.VLASTNI_RUNNER)) || fromJSON('["ubuntu-latest"]') }}
         python: ${{ github.event_name == 'pull_request' && fromJSON('["3.11"]') || fromJSON('["3.11", "3.13"]') }}
     runs-on: ${{ matrix.os }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}

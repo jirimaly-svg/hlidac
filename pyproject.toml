@@ -21,7 +21,6 @@ dependencies = [
     "netaddr>=1.3",
     "tldextract>=5.1",
     "psutil>=5.9",
-    "pystray>=0.19",
     "pillow>=10",
     "tplinkrouterc6u>=5.30",
     # šifrování stažené zálohy (ChaCha20-Poly1305, sifra.py); dřív jen nepřímo přes tplinkrouterc6u

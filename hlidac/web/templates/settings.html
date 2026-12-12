@@ -230,8 +230,8 @@ https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }
     {% if upd.state.state == 'failed' and upd.state.log %}<details><summary class="small">Log</summary><pre class="small mono" style="white-space:pre-wrap">{{ upd.state.log }}</pre></details>{% endif %}
     {% endif %}
   {% else %}
-  <p class="small muted">Aktualizace tlačítkem funguje v instalaci na Linuxu. Tady: stáhni nový ZIP z GitHubu, rozbal ho přes
-    starý a spusť <span class="mono">Instalovat.bat</span>.</p>
+  <p class="small muted">Aktualizace tlačítkem funguje v instalaci na Linuxu (služba Hlídače). Tady: stáhni nový ZIP z GitHubu,
+    rozbal ho a spusť <span class="mono">sudo bash scripts/linux/install.sh</span>.</p>
   {% endif %}
   <form method="post" action="/settings/update/token" class="row" style="margin-top:10px">
     <input type="password" name="token" autocomplete="new-password" style="flex:1"

@@ -18,11 +18,10 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 > (včelí váha, meteostanice Ecowitt), mapa Wi-Fi, hlídání vlastních webů, blokování reklam, Wake-on-LAN
 > a měření televizního signálu. Plán dalších fází je v [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).
 >
-> **Kde Hlídač běží:** na **Raspberry Pi 3B+** (64bitový Raspberry Pi OS Lite, bez monitoru, stále zapnuté;
-> od 10. 12. 2026 přesunutý z Windows notebooku). Návod: [Instalace na Raspberry Pi a Linuxu](#instalace-na-raspberry-pi-a-linuxu)
-> a [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md). Návody pro Windows níže zůstávají (zkušební verze
-> a instalace na notebooku), ale hlavní cesta to není. Herní PC je jen nadstavba (lokální AI, později záložní kopie) –
-> Hlídač na něm nezávisí.
+> **Kde Hlídač běží:** jen na **Linuxu** – hlavně na **Raspberry Pi 3B+** (64bitový Raspberry Pi OS Lite, bez monitoru,
+> stále zapnuté; od 10. 12. 2026 přesunutý z notebooku), stejně tak na PC s Linux Mint. Návod: [Instalace na Raspberry Pi a Linuxu](#instalace-na-raspberry-pi-a-linuxu)
+> a [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md). Windows od verze 1.10.0 podporované nejsou.
+> Herní PC (Linux Mint) je jen nadstavba (lokální AI, později záložní kopie) – Hlídač na něm nezávisí.
 >
 > **Doma nejde internet?** → [Nouzový postup](#nouzový-postup) (1 minuta).
 
@@ -54,70 +53,13 @@ nepřeloží adresy a „nejde internet“, přestože LTE funguje. Postup od ne
 Aby ses o výpadku dozvěděl, i když stojí celé Raspberry Pi, nastav si
 [healthchecks.io](#hlídač-hlídá-sám-sebe): napíše do mobilu, když Hlídač 10 minut nehlásí, že žije.
 
-## Zkušební verze na Windows (bez instalace)
-
-> Windows není hlavní cesta (Hlídač běží na Raspberry Pi); zda podpora Windows zůstane, je otevřená otázka.
-
-Na vyzkoušení a proklikání GUI, třeba na firemním notebooku bez práv správce.
-
-1. **Code → Download ZIP**, ZIP rozbal (např. do Dokumentů) a ve složce dvakrát klikni na **`Vyzkouset.bat`**.
-   Potřebuješ Python 3.11+ (instalace z [python.org](https://www.python.org/downloads/) „jen pro mě“
-   práva správce nepotřebuje). Poprvé se stáhnou knihovny (pár minut, do ~30 MB).
-2. Otevře se prohlížeč na <http://localhost:8088>, zvolíš si heslo (platí jen pro zkušební verzi).
-   Ukončení: zavři okno konzole nebo stiskni Ctrl+C.
-
-Co zkušební verze dělá a nedělá:
-
-- **Nic neinstaluje:** Python knihovny jsou ve složce `.venv-zkusebni`, data v `zkusebni-data` vedle `.bat`.
-  Konec zkoušení = smazat tyto dvě složky (nebo celou rozbalenou složku). S plnou instalací
-  (`Instalovat.bat`, data v `%LOCALAPPDATA%\Hlidac`) se nepere – má jiný port i jiná data.
-- **Nezasahuje do sítě:** DNS senzor poslouchá jen na `127.0.0.1:53530`, nemění se DNS, firewall
-  ani autostart, nehledá zařízení v síti. Vyzkoušet DNS jde příkazem `nslookup -port=53530 seznam.cz 127.0.0.1`.
-- **Měření LTE a upozornění do mobilu jsou vypnutá** a vypnou se při každém spuštění: router TP-Link pustí
-  do administrace jen jedno přihlášení najednou, takže by se Hlídač a běžící `lte_monitor.py` navzájem
-  odhlašovali a SMS by chodily dvakrát. `lte_monitor.py` klidně nech běžet.
-- **Data z `lte_monitor.py`:** `lte_log.csv` se naimportuje sám, když leží vedle `Vyzkouset.bat`, když ho na
-  `.bat` přetáhneš myší, nebo ho Hlídač najde ve složce běžícího `lte_monitor.py`. Jinak se na cestu
-  zeptá. Soubor se jen čte a při dalším spuštění se doplní nová měření. Ručně:
-  `python -m hlidac import-lte lte_log.csv`, případně nahrání na stránce *Připojení*.
-- **Ukázková data:** při prvním spuštění se zeptá, jestli přidat zařízení a DNS dotazy označené **DEMO**
-  (aby šly proklikat stránky Zařízení a Domény).
-
-## Instalace na Windows 11
-
-> Starší cesta, ze které se přešlo na Raspberry Pi (hlavní cesta je [Linux/Raspberry Pi](#instalace-na-raspberry-pi-a-linuxu)).
-
-1. Pokud nemáš Python 3.11 nebo novější, nainstaluj ho z [python.org](https://www.python.org/downloads/)
-   (zaškrtni *Add python.exe to PATH*).
-2. Na stránce repozitáře klikni na **Code → Download ZIP** a ZIP rozbal do `C:\Hlidac`
-   (vznikne `C:\Hlidac\hlidac-main`).
-3. Ve složce `C:\Hlidac\hlidac-main` dvakrát klikni na **`Instalovat.bat`** a potvrď dotaz Windows
-   (práva správce jsou potřeba jen kvůli pravidlu firewallu pro port 53).
-4. Instalace vytvoří na ploše a v nabídce Start ikonu **Hlídač** a aplikaci rovnou spustí:
-   vpravo dole vedle hodin se objeví ikona oka a otevře se prohlížeč s přehledem.
-   Při prvním spuštění si nastavíš heslo.
-5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
-
-### Ovládání
-
-- **Spuštění:** ikona *Hlídač* na ploše nebo v nabídce Start. Okno konzole se neotevírá.
-- **Ikona vedle hodin** (případně schovaná pod šipkou ^): dvojklikem otevřeš přehled, pravým tlačítkem
-  menu: stav, *Spouštět po přihlášení*, složka s daty, **Ukončit Hlídač**.
-  Zelená tečka = DNS senzor běží, červená = problém.
-- **Upozornění** (nové zařízení, nová doména) chodí jako notifikace Windows.
-- **Aktualizace:** stáhni nový ZIP, rozbal ho přes starý (*Nahradit soubory*) a znovu spusť `Instalovat.bat`.
-  Běžící Hlídač se sám ukončí a po instalaci znovu spustí. Data a heslo zůstávají.
-- `start-hlidac.bat` spouští Hlídač s oknem konzole, což se hodí při hledání chyb.
-
-Data (databáze, konfigurace, log, ikona) jsou v `%LOCALAPPDATA%\Hlidac`.
-
 ## Instalace na Raspberry Pi a Linuxu
 
 **Hlavní cesta: Raspberry Pi 3B+ s 64bitovým Raspberry Pi OS Lite** (bez monitoru, přes SSH; postup krok za krokem
 v [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md)). Stejný skript funguje i na stále zapnutém PC s Linux Mint 22
 (nebo Ubuntu 24.04), ale herní PC se vypíná, takže Hlídač na něm nedoporučujeme. Hlídač tu běží jako **služba na pozadí**:
 spustí se sám po zapnutí počítače, nikdo nemusí být přihlášený a po případném pádu se sám restartuje.
-Ikona vedle hodin tu není, vše se ovládá přes web.
+Vše se ovládá přes web.
 
 1. Otevři **Terminál** (nabídka vlevo dole → Terminál, nebo Ctrl+Alt+T).
 2. Repozitář je soukromý, takže první instalace jde ze ZIPu: na GitHubu (přihlášený) **Code → Download ZIP**,
@@ -181,10 +123,11 @@ paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde
   „Hlidac …“. Výjimka: po návratu na verzi starší než prosinec 2026 zůstanou pravidla pro porty 8091 a 8092
   (jen z místní sítě) – najdeš je v `sudo ufw status numbered` a smažeš `sudo ufw delete <číslo>`.
 
-### Přenos z Windows na Raspberry Pi (proběhl 10. 12. 2026)
+### Přenos na jiný počítač
 
-Celý postup přechodu na Raspberry Pi 3B+ krok za krokem, včetně nákupního seznamu, meteostanice a včelí váhy:
-[docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md). Po obnově zálohy na jiném počítači se záznam
+Historie: 10. 12. 2026 se Hlídač přesunul z Windows notebooku na Raspberry Pi 3B+ (postup včetně nákupního
+seznamu, meteostanice a včelí váhy: [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md)). Stejné kroky
+platí pro přenos mezi dvěma linuxovými počítači (např. Raspberry Pi → PC s Linux Mint); „notebook“ níže = starý počítač. Po obnově zálohy na jiném počítači se záznam
 „Tento počítač (Hlídač)“ sám přesune na nový počítač a notebook zůstane jako „Předchozí počítač s Hlídačem“.
 
 0. **Nejjednodušší – celá databáze:** na notebooku v **Nastavení → Zálohy databáze** klikni na *Zálohovat teď*
@@ -571,21 +514,23 @@ pro otázku „Co dnes dělala moje televize?“.
 ## Vývoj
 
 ```bash
-python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
+python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 HLIDAC_DNS_PORT=5353 HLIDAC_WEB_PORT=8080 python -m hlidac --home ./instance
 bash -n scripts/linux/*.sh && shellcheck -S warning scripts/linux/*.sh   # skripty pro Linux (hlídá i CI)
 ```
 
+Zkušební verze bez instalace (jen na vyzkoušení GUI): `python -m hlidac.zkusebni` – web na <http://localhost:8088>,
+DNS jen na `127.0.0.1:53530`, data ve složce `zkusebni-data`, měření LTE a upozornění do mobilu vypnutá.
+
 ## Řešení problémů
 
 | Problém | Řešení |
 |---|---|
-| „DNS senzor neběží – nelze otevřít port 53“ | Port drží jiný program (např. sdílení připojení k internetu ve Windows, Hyper-V/WSL DNS proxy, AdGuard). Zjistíš to příkazem `netstat -ano \| findstr :53`. |
-| Linux: „DNS senzor neběží“ | `journalctl -u hlidac -n 50` ukáže důvod. Port 53 drží jiný program (`sudo ss -lunp 'sport = :53'`; systemd-resolved na `127.0.0.53` nevadí), nebo je v `/var/lib/hlidac/hlidac.toml` `listen = "0.0.0.0"` místo `"auto"`. Po úpravě `sudo systemctl restart hlidac`. |
-| Linux: web nejde otevřít z telefonu | Je zapnutý `ufw` s jinou sítí? `sudo ufw status`. Nebo se změnila IP zařízení: `ip -4 addr`. |
-| Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall povoluje port 53 (instalace jako správce, síť je *Soukromá*). Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
+| „DNS senzor neběží“ | `journalctl -u hlidac -n 50` ukáže důvod. Port 53 drží jiný program (`sudo ss -lunp 'sport = :53'`; systemd-resolved na `127.0.0.53` nevadí), nebo je v `/var/lib/hlidac/hlidac.toml` `listen = "0.0.0.0"` místo `"auto"`. Po úpravě `sudo systemctl restart hlidac`. |
+| Web nejde otevřít z telefonu | Je zapnutý `ufw` s jinou sítí? `sudo ufw status`. Nebo se změnila IP zařízení: `ip -4 addr`. |
+| Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall (`ufw`) povoluje port 53 z místní sítě. Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
 | Zařízení se v dotazech neobjevuje | Používá šifrované DNS (DoH) nebo pevně nastavený DNS (např. 8.8.8.8). Vypni na něm *Soukromé / zabezpečené DNS*. |
 | „Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží“ | Otevři Hlídač na tom počítači přes `http://localhost:8080` (zkušební verze `:8088`). |
 | „Příliš mnoho chybných pokusů“ | Po 5 špatných heslech se přihlášení na 15 minut zablokuje. Počkej, nebo se přihlas z počítače, kde Hlídač běží. |

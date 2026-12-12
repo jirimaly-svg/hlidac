@@ -26,7 +26,6 @@ import re
 import socket
 import statistics
 import subprocess
-import sys
 import threading
 import time
 import urllib.request
@@ -36,8 +35,6 @@ from datetime import datetime
 from .db import Database, now
 
 log = logging.getLogger(__name__)
-
-IS_WINDOWS = sys.platform.startswith("win")
 
 DEFAULTS = {
     "lte_enabled": "0",
@@ -120,13 +117,9 @@ def parse_ping(out: str) -> list[float]:
 
 def ping(host: str, count: int = 10) -> tuple[float | None, int | None, float | None]:
     """(medián ms, ztráta %, jitter ms). Bez odpovědi -> (None, 100, None)."""
-    if IS_WINDOWS:
-        cmd = ["ping", "-n", str(count), "-w", "1000", host]
-        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
-    else:
-        cmd = ["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "1", host]
-        # anglický výstup s desetinnou tečkou bez ohledu na jazyk systému
-        kw = {"env": {**os.environ, "LC_ALL": "C"}}
+    cmd = ["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "1", host]
+    # anglický výstup s desetinnou tečkou bez ohledu na jazyk systému
+    kw = {"env": {**os.environ, "LC_ALL": "C"}}
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=count * 3 + 10,
                              errors="ignore", **kw).stdout

@@ -2,12 +2,11 @@
 
 Nepotřebuje Npcap ani práva správce: zařízení "probudíme" malým UDP
 paketem (systém kvůli tomu sám udělá ARP dotaz) a pak čteme ARP tabulku
-systému (`arp -a` na Windows, `ip neigh` na Linuxu).
+systému (`ip neigh`, záložně `arp -an` nebo /proc/net/arp).
 """
 from __future__ import annotations
 
 import ipaddress
-import platform
 import re
 import socket
 import subprocess
@@ -15,8 +14,6 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from netaddr import EUI, NotRegisteredError
-
-IS_WINDOWS = platform.system() == "Windows"
 
 _IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 _MAC_RE = re.compile(r"\b([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})\b")
@@ -27,8 +24,8 @@ def normalize_mac(mac: str) -> str:
 
 
 def parse_arp_output(text: str) -> dict[str, str]:
-    """Vrátí {ip: mac}. Funguje pro `arp -a` (Windows v libovolném jazyce),
-    `arp -an` i `ip neigh` - hledá na řádku IP a MAC adresu."""
+    """Vrátí {ip: mac}. Funguje pro `ip neigh`, `arp -an` i jiné výpisy ARP tabulky
+    - hledá na řádku IP a MAC adresu."""
     table: dict[str, str] = {}
     for line in text.splitlines():
         ip_m = _IP_RE.search(line)
@@ -65,7 +62,6 @@ def _run(cmd: list[str]) -> str | None:
     try:
         res = subprocess.run(
             cmd, capture_output=True, text=True, timeout=10, errors="replace",
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -73,9 +69,6 @@ def _run(cmd: list[str]) -> str | None:
 
 
 def read_arp_table() -> dict[str, str]:
-    if IS_WINDOWS:
-        out = _run(["arp", "-a"])
-        return parse_arp_output(out) if out is not None else {}
     # Linux: `ip -4 neigh` (balík iproute2), starší `arp -an` (net-tools), nakonec /proc/net/arp
     for cmd in (["ip", "-4", "neigh", "show"], ["arp", "-an"]):
         out = _run(cmd)

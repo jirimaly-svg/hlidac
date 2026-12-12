@@ -11,6 +11,10 @@ Router Archer MR600 v5 neumí zrcadlení portů, syslog ani SSH. V DHCP ale umí
 LAN DNS server, a na tom stojí režim A. Režim B: linuxový box zapojený za LAN port MR600
 vytvoří vlastní síť (dvojitý NAT, bridge režim není potřeba).
 
+**Platforma (rozhodnuto 12. 12. 2026, priorita P5):** Hlídač běží jen na Linuxu – Raspberry Pi 3B+ (hlavní)
+a PC s Linux Mint. Podpora Windows je od verze 1.10.0 zrušená (odstraněné `Instalovat.bat`, `Vyzkouset.bat`,
+`scripts/windows/`, ikona u hodin `tray.py` a knihovna `pystray`); kód nemá větve pro Windows.
+
 ## Komponenty (modulární monolit, jeden proces)
 
 ```
@@ -59,7 +63,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `porovnani.py` | stránka **LTE, nebo Starlink?** (`/porovnani`): z měření za 30 dní (medián, večer, nejhorších 10 %, ztráty, výpadky přepočtené na měsíc, spotřeba) a orientačních údajů Starlinku (konstanty s datem ověření) skládá důvody pro/proti; nic nestahuje |
 | `__init__.py`, `data/CHANGELOG.md` | číslo verze (`__version__`, jediný zdroj, `pyproject.toml` ho čte), štítek s datem a commitem sestavení, seznam změn pro stránku **Co je nového** (`/zmeny`). Číslo je jen informativní – o aktualizaci rozhoduje commit na `stabilni` |
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
-| `webserver.py`, `tray.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; ikona u hodin (jen Windows; podpora Windows je otevřená otázka, hlavní cesta je Raspberry Pi); přenosná zkušební verze s ukázkovými daty |
+| `webserver.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; přenosná zkušební verze bez instalace (`python -m hlidac.zkusebni`) s ukázkovými daty |
 | `tv.py` | volitelné měření televizního signálu DVB-T2 přes USB tuner: samostatná služba `hlidac-tv` (`scripts/linux/tv-install.sh`, uživatel ve skupině `video`), `dvbv5-zap -m` po multiplexech, výsledek jako čidla `tv-k<kanál>` přes příjem 5a; vliv počasí `weather.tv_effect` |
 | `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně. `app.py` = sestavení aplikace, přihlášení a ochrana (Host, Origin, session); cesty po stránkách v `pages.py`, `settings_routes.py`, `connection_routes.py`, `api.py` |
 
@@ -80,7 +84,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
 ## Odchylky MVP od návrhu v1
 
 - Přímo `sqlite3` místo SQLModel a Alembic: méně závislostí, verze schématu je v `PRAGMA user_version`.
-- Discovery bez scapy a Npcap: odpadá instalace ovladače na Windows.
+- Discovery bez scapy a Npcap: žádný ovladač ani práva roota, stačí ping a ARP tabulka systému.
 - Agregace (`stats_hourly`, `stats_domains_daily`) přibyly ve fázi 2; dlouhodobé grafy trendů po uplynutí retence zůstávají otevřené.
 - ASN a obohacování IP přijdou až s režimem B, protože MVP vidí jen domény.
 
@@ -109,7 +113,7 @@ domény u zařízení, počet dotazů) · `dns_queries` (surová data, retence 3
      (`SCHEMA_VERSION` +1), `weather` a `ecowitt_raw` beze změny. Upozornění s hysterezí a opakováním nejdřív
      po N hodinách: mimo rozsah, náhlá změna, nehlásí (zvlášť přijímač a vysílač), slabá baterie; nové typy
      v `notify.wanted()`, `SHORT_TITLES`, `DEFAULTS` a v nastavení. Retence: měření čidel trvale, souhrny
-     v `_maintenance`. Funguje na Linuxu i Windows.
+     v `_maintenance`.
    - **5e – Ecowitt GW2000 (hotovo v kódu: `ecowitt.extra_sensors` → `sensors.ingest_internal`; sestava WS69 na plotě ~1,5 m + GW2000 + WH31 objednaná, na hardwaru neověřeno; směr větru, UV a záření z WS69 se ukládají do `ecowitt_raw`, UV a záření i do vrstvy čidel, směr větru jen v surových datech):** venkovní stanice jde přes stávající `ecowitt.py`; navíc přídavná čidla
      (WN31/WH31 `temp1f`/`humidity1`, WN34 `tf_ch1`, půda `soilmoisture1`) a baterie do vrstvy 5a. Limity brány:
      venkovní stanice, srážkoměr a čidlo blesků po 1 kusu; 8× WN30/WN31, 8× WN34, 16 půdních čidel.

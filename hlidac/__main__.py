@@ -322,7 +322,7 @@ def run(home: str | None = None, on_ready=None) -> None:
     try:                               # při zaseknutí (SIGABRT od hlídacího psa) výpis všech vláken do logu
         import faulthandler
         faulthandler.enable()
-    except Exception:                  # pythonw na Windows nemá stderr
+    except Exception:                  # proces bez stderr
         pass
     from . import systemd
     systemd.forget_env()
