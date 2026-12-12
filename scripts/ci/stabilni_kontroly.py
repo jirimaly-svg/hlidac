@@ -6,7 +6,8 @@
 Kód 0 = posunout, 1 = nechat. Volitelné kontroly (firmware) blokují jen když běží nebo selžou."""
 import sys
 
-REQUIRED = (("test", "testy"), ("instalace", "instalace na Ubuntu"))
+# (název, popis, matrix): u testů jen tvar „test (…)“ – job jiného workflow nazvaný jen „test“ se nepočítá
+REQUIRED = (("test", "testy", True), ("instalace", "instalace na Ubuntu", False))
 OK = {"success", "skipped", "neutral"}
 
 
@@ -16,8 +17,8 @@ def decide(lines: list[str]) -> tuple[bool, str]:
         parts = line.rstrip("\n").split("\t")
         if len(parts) >= 3 and parts[0] and parts[0] != "posun":
             runs.append(parts[:3])
-    for prefix, label in REQUIRED:
-        if not any(n == prefix or n.startswith(prefix + " (") for n, _, _ in runs):
+    for prefix, label, matrix in REQUIRED:
+        if not any((not matrix and n == prefix) or n.startswith(prefix + " (") for n, _, _ in runs):
             return False, f"chybí kontrola „{label}“ (možná ještě čeká ve frontě)"
     for name, status, conclusion in runs:
         if status != "completed":

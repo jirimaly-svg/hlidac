@@ -629,6 +629,10 @@ def test_update_refuses_symlinked_request_dir(tmp_path):
     (["test (a)\tcompleted\tsuccess", "instalace\tin_progress\t"], False),
     (["test (a)\tcompleted\tsuccess", "instalace\tcompleted\tsuccess", "vceli-vaha\tcompleted\tfailure"], False),
     (["test (a)\tcompleted\tcancelled", "instalace\tcompleted\tsuccess"], False),
+    (["test (self-hosted, 3.11)\tcompleted\tsuccess", "test (self-hosted, 3.13)\tcompleted\tsuccess",
+      "instalace\tcompleted\tsuccess"], True),                                        # vlastní runner
+    (["test\tcompleted\tsuccess", "instalace\tcompleted\tsuccess"], False),           # cizí job „test“ nestačí
+    (["test (self-hosted, 3.11)\tqueued\t", "instalace\tcompleted\tsuccess"], False),
     ([], False),
 ])
 def test_stable_branch_decision(rows, ok):
