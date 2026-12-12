@@ -49,7 +49,7 @@ klesnou pod 4,5 V.
   4 vodiče, 2 mV/V), jeden na úl. Jednobodový snese, že úl nestojí přesně uprostřed podložky, a ve srovnání
   se sadou A odpadá skládání můstku ze čtyř půlmůstků. Teplotně kompenzovaný je od −10 °C, provoz snese
   do −35 °C. V mrazu se nula trochu hýbe, s tím počítá teplotní kompenzace z nočních dat.
-  Zapojení do HX711: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md#zapojení-uzlu).
+  Zapojení do HX711 a montáž: [ZAPOJENI.md](ZAPOJENI.md) (piny také v [README firmwaru](../firmware/vceli-vaha/README.md#zapojení-uzlu--heltec-v43)).
 - **Podložka pro Langstroth:** dvě pevné desky (voděodolná překližka 18 mm nebo lepené desky) o něco větší
   než dno úlu (~55 × 45 cm). Tenzometr přišroubovaný uprostřed mezi nimi: jeden konec ke spodní desce, druhý
   k horní, přes distanční podložky, aby se ohýbal jen tenzometr a desky se nikde jinde nedotýkaly. Pod spodní
@@ -94,8 +94,8 @@ K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge (esptoo
 - Přijímač: poslouchá LoRa, ověří podpis, každý úl pošle jako samostatné čidlo na `http://<Hlídač>:8092/cidla`
   (`ul-1` … `ul-6`, `weight_kg`, `temp_c`, `battery_v`, `rssi`). Wi-Fi, adresa Hlídače a tokeny se
   zadávají přes konfigurační stránku zařízení (Wi-Fi hotspot při prvním spuštění).
-- LoRa 868 MHz: jedna zpráva má vysílací dobu pod 0,1 s, při 48 zprávách denně je to hluboko pod
-  limitem 1 % vysílací doby v EU.
+- LoRa 869,45 MHz (podpásmo 869,4–869,65 MHz, limit 10 % vysílací doby): jedna zpráva trvá pod 0,1 s,
+  běžný provoz zabere kolem 0,005 % vysílací doby – výpočet v [README firmwaru](../firmware/vceli-vaha/README.md).
 - Hlídač: kalibrace surové hodnoty na kilogramy na stránce Čidla (tára z mediánu posledních měření, známé
   závaží, historie se přepočítá) – hotovo. Pak hranice „náhlá změna“ pro roj (např. `weight_kg - - 1.5`).
   Poznámky k úlům (rychlá tlačítka: prohlídka, vytáčení, krmení, nástavek, léčení) a řádek „Úly za 24 h“
