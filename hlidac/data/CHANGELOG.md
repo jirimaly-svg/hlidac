@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.7.0 – 12. 12. 2026
+
+- Mapa pokrytí Wi-Fi (menu Síť → Mapa Wi-Fi): nahrajete obrázek pozemku, na mobilu klepnete, kde stojíte,
+  a uložíte sílu signálu – ručně (číslo z aplikace WiFiAnalyzer), nebo z měřidla (čidlo, které posílá
+  sílu Wi-Fi, třeba přijímač včelí váhy na powerbance). Body se vybarví podle toho, co tam pojede (kamera,
+  sekačka, čidla), a když je někde signál slabý, mapa ukáže, kam dát opakovač. Z fotky se odstraní poloha GPS.
+
 ## 1.6.0 – 12. 12. 2026
 
 - Příprava mapy pokrytí Wi-Fi: Hlídač jednou denně zjistí, jestli router vydává sílu signálu jednotlivých

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Mapa Wi-Fi{% endblock %}
+{% block content %}
+<h1>Mapa pokrytí Wi-Fi</h1>
+<div class="sub">Kde na pozemku Wi-Fi stačí a kde bude potřeba opakovač. Projděte pozemek s mobilem, klepněte do
+  obrázku tam, kde stojíte, a uložte sílu signálu. Hodnocení platí pro 2,4 GHz – na tom jezdí skoro všechna
+  venkovní zařízení (čidla, sekačky, kamery, udírna).</div>
+{% if msg %}<div class="info-banner" style="margin-top:12px">{{ msg }}</div>{% endif %}
+
+{% if not m.has_image %}
+<section class="panel" style="margin-top:12px">
+  <h2>1. Obrázek pozemku</h2>
+  <p>Fotka nebo snímek pozemku shora (snímek obrazovky z mapy, katastru, nebo vyfocený náčrt na papíře). Obrázek
+    zůstane jen v Hlídači; z fotky se odstraní poloha GPS a zmenší se.</p>
+  <form method="post" action="/mapa-wifi/obrazek" enctype="multipart/form-data" class="row">
+    <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required aria-label="Obrázek pozemku">
+    <button class="btn primary">Nahrát</button>
+  </form>
+</section>
+{% else %}
+{% set s = m.summary %}
+<section class="panel" style="margin-top:12px">
+  {% if s.total == 0 %}
+  <p><strong>Klepněte do obrázku</strong> tam, kde právě stojíte. Začněte u routeru a pokračujte k místům, kam chcete
+    dát zařízení (úly, plot s meteostanicí, zahrada pro sekačku).</p>
+  {% elif s.need_repeater %}
+  <div class="alert-banner small">Na {{ s.weak }} {{ 'místě' if s.weak == 1 else 'místech' }} je signál slabší než −75 dBm.
+    Kromě čidel tam Wi-Fi spolehlivě nepojede.
+    {% if s.repeater_ids %}Opakovač dejte tam, kde je signál ještě dobrý a nejblíž slabým místům – na mapě
+    <strong>kroužek kolem bodu</strong>.{% else %}Změřte i místa mezi routerem a slabými body – opakovač patří tam,
+    kde je signál ještě dobrý (−60 až −67 dBm).{% endif %}</div>
+  {% else %}
+  <div class="info-banner small">Na všech {{ s.total }} změřených místech je signál alespoň použitelný – opakovač zatím není potřeba.</div>
+  {% endif %}
+
+  <link rel="stylesheet" href="/static/leaflet.css">
+  <script src="/static/leaflet.js"></script>
+  <div id="wm-map" style="height:360px;border-radius:8px;margin-top:10px;background:var(--line)"></div>
+
+  <form method="post" action="/mapa-wifi/bod" id="wm-form" class="panel" style="margin-top:10px" hidden>
+    <input type="hidden" name="x" id="wm-x"><input type="hidden" name="y" id="wm-y">
+    <div class="row" style="flex-wrap:wrap;gap:12px">
+      <label><input type="radio" name="source" value="manual" {{ '' if m.meters else 'checked' }}> ručně</label>
+      <input name="rssi" id="wm-rssi" inputmode="numeric" placeholder="−67" style="width:90px" aria-label="Síla signálu v dBm"> dBm
+      {% if m.meters %}
+      <label><input type="radio" name="source" value="meter" checked> z měřidla</label>
+      <select name="meter" id="wm-meter" aria-label="Měřidlo">
+        {% for mt in m.meters %}<option value="{{ mt.id }}">{{ mt.name }}</option>{% endfor %}
+      </select>
+      <span class="small" id="wm-live"></span>
+      {% endif %}
+    </div>
+    <div class="row" style="margin-top:8px;gap:8px">
+      <input name="note" maxlength="80" placeholder="poznámka (úly, plot…)" style="flex:1" aria-label="Poznámka">
+      <button class="btn primary">Uložit bod</button>
+      <button class="btn" type="button" id="wm-cancel">Zrušit</button>
+    </div>
+  </form>
+  <p class="small muted" style="margin-top:6px">Číslo do ručního zadání ukáže v Androidu aplikace
+    <strong>WiFiAnalyzer</strong> (zdarma na F-Droidu i Google Play) u vaší sítě – záložka Seznam přístupových bodů.
+    {% if probe.supported %}Router sílu signálu zařízení vydává – měření přímo z routeru přibude v další verzi.{% endif %}
+    {% if not m.meters %}Měřidlo = jakékoli přijaté čidlo, které posílá <span class="mono">wifi_dbm</span>
+    (například přijímač včelí váhy na powerbance).{% endif %}</p>
+</section>
+
+<section class="panel" style="margin-top:12px">
+  <h2>Co kde pojede</h2>
+  {% for lv in m.legend %}
+  <div class="kv"><span><span class="status-dot" style="background:{{ lv.color }}"></span>
+    <strong>{{ lv.label }}</strong> <span class="small muted">{{ lv.range }}</span>
+    {% if s.counts[lv.key] %}<span class="small"> · {{ s.counts[lv.key] }}×</span>{% endif %}</span>
+    <span class="small">{{ lv.works }}</span></div>
+  {% endfor %}
+  <p class="small muted" style="margin-top:6px">Měřte ve výšce, kde zařízení bude (sekačka u země, meteostanice na plotě).
+    Signál kolísá o pár dBm – na důležitých místech změřte dvakrát.</p>
+</section>
+
+{% if m.points %}
+<section class="panel" style="margin-top:12px">
+  <h2>Změřená místa</h2>
+  <table>
+    <tr><th>Kdy</th><th class="num">Signál</th><th>Hodnocení</th><th>Poznámka</th><th></th></tr>
+    {% for p in m.points|reverse %}
+    <tr><td class="small">{{ p.ts|ts }}</td>
+      <td class="num" style="white-space:nowrap">{{ p.rssi|num(0) }} dBm</td>
+      <td><span class="status-dot" style="background:{{ p.rate.color }}"></span>{{ p.rate.label }}{% if p.id in s.repeater_ids %} · <strong>místo pro opakovač</strong>{% endif %}</td>
+      <td class="small">{{ p.note or '' }}{% if p.source != 'manual' %} <span class="muted">({{ p.source[6:] }})</span>{% endif %}</td>
+      <td><form method="post" action="/mapa-wifi/bod/{{ p.id }}/smazat" class="inline"><button class="btn small" aria-label="Smazat bod">Smazat</button></form></td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<section class="panel" style="margin-top:12px">
+  <h2>Obrázek a body</h2>
+  <form method="post" action="/mapa-wifi/obrazek" enctype="multipart/form-data" class="row">
+    <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required aria-label="Nový obrázek pozemku">
+    <button class="btn">Vyměnit obrázek</button>
+  </form>
+  <p class="small muted">Body zůstanou na stejném místě obrázku – nový obrázek musí mít stejný výřez.</p>
+  {% if m.points %}
+  <form method="post" action="/mapa-wifi/vymazat" class="row" style="margin-top:8px">
+    <label class="small"><input type="checkbox" name="confirm" value="ano"> opravdu smazat všechny body</label>
+    <button class="btn">Smazat všechny body</button>
+  </form>
+  {% endif %}
+</section>
+
+<script>initWifiMap("/mapa-wifi/obrazek?v={{ m.image_v }}", {{ m.points_js|tojson }}, {{ s.repeater_ids|tojson }},
+  {{ (m.meters|length > 0)|tojson }}, {{ meter_max_age }});</script>
+{% endif %}
+{% endblock %}
