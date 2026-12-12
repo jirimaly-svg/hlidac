@@ -23,7 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ (github.event_name == 'workflow_dispatch' && inputs.windows) && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        # proměnná repozitáře VLASTNI_RUNNER (např. self-hosted) = testy na vlastním stroji (docs/CI_NA_NOTEBOOKU.md)
+        os: ${{ vars.VLASTNI_RUNNER && fromJSON(format('["{0}"]', vars.VLASTNI_RUNNER)) || ((github.event_name == 'workflow_dispatch' && inputs.windows) && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]')) }}
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -32,17 +33,22 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python }}
-          cache: pip
+          cache: ${{ !vars.VLASTNI_RUNNER && 'pip' || '' }}    # vlastní stroj má pip cache na disku
           cache-dependency-path: |
             pyproject.toml
             requirements.lock
+      - name: Čisté prostředí Pythonu (jen vlastní runner – interpreter v _work/_tool přežívá mezi joby)
+        if: ${{ vars.VLASTNI_RUNNER }}
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - run: pip install -c requirements.lock -e ".[dev]"
       - run: pytest -q
   raspberry:
     # Hlídač běží na Raspberry Pi 3B+ (64bitový Raspberry Pi OS): všechny balíky musí mít hotové
     # sestavení pro aarch64, jinak by se na Raspberry Pi kompilovaly (chybí překladače, 1 GB RAM).
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ${{ vars.VLASTNI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     strategy:
       matrix:
         python: ["3.11", "3.13"]     # Raspberry Pi OS bookworm / trixie
@@ -54,8 +60,8 @@ jobs:
       - name: Balíky pro aarch64 (Python ${{ matrix.python }})
         run: |
           set -eu
-          sed 's/ *#.*//' requirements.lock | grep -v '^$' | grep -v '^pyobjc' > /tmp/req.txt
-          pip download -q -r /tmp/req.txt -d /tmp/whl --only-binary=:all: --implementation cp \
+          sed 's/ *#.*//' requirements.lock | grep -v '^$' | grep -v '^pyobjc' > "$RUNNER_TEMP/req.txt"
+          pip download -q -r "$RUNNER_TEMP/req.txt" -d "$RUNNER_TEMP/whl" --only-binary=:all: --implementation cp \
             --python-version ${{ matrix.python }} --platform manylinux2014_aarch64 \
             --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64
-          ls /tmp/whl | wc -l
+          ls "$RUNNER_TEMP/whl" | wc -l

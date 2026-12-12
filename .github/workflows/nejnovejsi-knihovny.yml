@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  nejnovejsi:   # ne „test“: stabilni_kontroly.py by úspěšný týdenní běh mohl počítat jako povinné testy
+    # vždy na GitHubu: nezamčené nejnovější balíky z PyPI nepatří na trvalý stroj se sudo (posudek 12. 12. 2026)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

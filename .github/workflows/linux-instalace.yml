@@ -1,7 +1,9 @@
 name: linux-instalace
 # Ověří celý linuxový postup (install.sh, opakovaná instalace = aktualizace, rozbitá verze,
 # uninstall.sh) na čistém Ubuntu 24.04, na kterém stojí Linux Mint 22.
-# Běží v jobu s právy sudo - nic z toho se nikdy nespouští mimo GitHub Actions.
+# Běží v jobu s právy sudo - nic z toho se nikdy nespouští mimo GitHub Actions: na GitHubu v čistém
+# virtuálním stroji, s proměnnou VLASTNI_RUNNER v oddělené WSL instalaci jen pro CI (docs/CI_NA_NOTEBOOKU.md),
+# kde se před instalací uklidí zbytky předchozího běhu.
 on:
   push:
     branches: [main]
@@ -15,12 +17,31 @@ permissions:
 
 jobs:
   instalace:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.VLASTNI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
       PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Úklid po předchozím běhu (jen vlastní runner)
+        if: ${{ vars.VLASTNI_RUNNER }}
+        run: |
+          set -x
+          if [ -x /opt/hlidac/uninstall.sh ]; then sudo bash /opt/hlidac/uninstall.sh --yes --purge || true; fi
+          sudo systemctl disable --now hlidac hlidac-update.path hlidac-os-check.timer 2>/dev/null || true
+          sudo pkill -u hlidac || true
+          sudo rm -rf /opt/hlidac /var/lib/hlidac /var/lib/hlidac-update /usr/local/bin/hlidac-import /usr/local/bin/hlidac-vratit \
+            /etc/systemd/system/hlidac*.service /etc/systemd/system/hlidac*.path /etc/systemd/system/hlidac*.timer \
+            /etc/systemd/resolved.conf.d/hlidac.conf /etc/systemd/system.conf.d/hlidac-watchdog.conf
+          sudo userdel hlidac 2>/dev/null || true
+          sudo groupdel hlidac 2>/dev/null || true
+          sudo systemctl daemon-reload
+          sudo systemctl restart systemd-resolved
+          # ověření čistého stavu - když něco zůstalo, job zčervená (žádný falešně zelený běh)
+          test ! -e /opt/hlidac
+          if id hlidac 2>/dev/null; then exit 1; fi
+          if sudo ufw show added | grep -q "Hlidac "; then exit 1; fi
+
       - name: Stav runneru před instalací
         run: |
           set -x
