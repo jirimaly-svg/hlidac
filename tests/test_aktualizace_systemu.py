@@ -167,3 +167,11 @@ def test_skript_a_instalace():
     assert "DPkg::Lock::Timeout" in inst
     un = (ROOT / "scripts" / "linux" / "uninstall.sh").read_text(encoding="utf-8")
     assert "hlidac-os-check.timer" in un and "hlidac-os-check.service" in un
+
+
+def test_instalace_nepadne_na_zmizelem_souboru_sqlite():
+    # 12. 12. 2026: find vypsal hlidac.db-shm, běžící Hlídač ho smazal a chmod ukončil celou aktualizaci
+    inst = (ROOT / "scripts" / "linux" / "install.sh").read_text(encoding="utf-8")
+    lines = inst.splitlines()
+    i = next(n for n, ln in enumerate(lines) if "-exec chmod 0600" in ln)
+    assert lines[i].rstrip().endswith("\\") and lines[i + 1].strip().startswith("|| warn ")
