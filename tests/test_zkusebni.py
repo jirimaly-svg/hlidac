@@ -1,4 +1,4 @@
-"""Zkušební verze (Vyzkouset.bat): konfigurace z prostředí, vypnuté LTE/upozornění/sken,
+"""Zkušební verze (python -m hlidac.zkusebni): konfigurace z prostředí, vypnuté LTE/upozornění/sken,
 CLI import lte_log.csv, DEMO data a banner v GUI."""
 import socket
 

@@ -129,8 +129,7 @@ Až jsou oba runnery zelené: v obou repozitářích **Settings → Secrets and 
 Nebo napiš hlavnímu architektovi, ať proměnnou nastaví a pustí první zkušební běh.
 
 Od teď každý PR i sloučení do `main` testuje notebook. Po zeleném běhu na `main` se `stabilni` posune
-jako dřív a Raspberry Pi nabídne aktualizaci. (Ruční spuštění testů „i na Windows“ se s vlastním runnerem
-ignoruje.)
+jako dřív a Raspberry Pi nabídne aktualizaci.
 
 ---
 

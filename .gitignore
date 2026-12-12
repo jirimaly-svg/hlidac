@@ -7,7 +7,6 @@ instance/
 *.db-wal
 *.db-shm
 *.log
-start-hlidac.bat
 .pytest_cache/
 .venv-zkusebni/
 zkusebni-data/

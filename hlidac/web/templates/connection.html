@@ -296,7 +296,7 @@
     <h2>Nastavení měření</h2>
     {% if trial %}<div class="alert-banner small"><strong>Zkušební verze:</strong> zapínej jen tehdy, když neběží
       <span class="mono">lte_monitor.py</span> (ani jiné přihlášení do administrace routeru). Router pustí jen jedno přihlášení
-      najednou a SMS by se přeposílaly dvakrát. Po dalším spuštění Vyzkouset.bat se měření zase vypne.</div>{% endif %}
+      najednou a SMS by se přeposílaly dvakrát. Po dalším spuštění zkušební verze se měření zase vypne.</div>{% endif %}
     <form method="post" action="/connection/settings">
       <table>
         <tr><td>Měření</td><td><label><input type="checkbox" name="enabled" value="1" {% if st.enabled %}checked{% endif %}> zapnuto</label></td></tr>

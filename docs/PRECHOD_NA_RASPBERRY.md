@@ -242,8 +242,8 @@ nahradí SSH tunel:
 - [ ] V routeru: LAN Settings → DHCP → **Primary DNS = IP Raspberry Pi**, Secondary DNS nechte prázdné
       (Raspberry Pi běží pořád, Hlídač tak uvidí všechny dotazy) → Save.
 - [ ] Zařízení odpojte a znovu připojte k Wi-Fi (nebo restartujte), ať si nový DNS vezmou.
-- [ ] Na notebooku v ikoně Hlídače u hodin vypněte **Spouštět po přihlášení** a dejte **Ukončit Hlídač**.
-      Vypněte také `lte_monitor.py`, pokud ještě běží.
+- [ ] Na notebooku ukončete Hlídač a vypněte jeho spouštění po přihlášení (při přechodu 10. 12. 2026 přes ikonu
+      u hodin; od verze 1.10.0 Hlídač na Windows nepodporuje). Vypněte také `lte_monitor.py`, pokud ještě běží.
 - [ ] Do 10 minut se na hlavní stránce objeví zařízení z celé sítě a zelená tečka „DNS běží“.
 
 ### 10. Hlídání zvenku a přístup z mobilu mimo domov
@@ -432,8 +432,9 @@ Aktualizace systému nemá návrat zpět – jediná pojistka je kopie celé kar
 
 - **Nejde internet:** v routeru Primary DNS `0.0.0.0` a zařízení znovu připojit
   ([Nouzový postup](../README.md#nouzový-postup)).
-- **Zpět na notebook:** na notebooku spusťte Hlídač (data až do zálohy tam jsou), zapněte měření připojení
-  a v routeru nastavte Primary DNS na IP notebooku. Na Raspberry Pi: `sudo systemctl stop hlidac`.
+- **Zpět na notebook** (jen historie přechodu 10. 12. 2026; od verze 1.10.0 Hlídač na Windows nepodporuje, záloha
+  je záložní SD karta – oddíl G): tehdy šlo na notebooku spustit Hlídač, zapnout měření připojení a v routeru
+  nastavit Primary DNS na IP notebooku. Na Raspberry Pi: `sudo systemctl stop hlidac`.
 - **Raspberry Pi se samo restartuje:** `vcgencmd get_throttled` – jiná hodnota než `throttled=0x0` znamená slabý
   zdroj (podpětí). Použijte oficiální 5 V / 2,5 A. Hlídač napájení ukazuje na stránce **Stav systému**
   (na Raspberry Pi OS 13 z čidla `rpi_volt`, od verze 1.0.1).

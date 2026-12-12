@@ -197,7 +197,7 @@ class HealthMonitor:
         """Podpětí a přehřátí Raspberry Pi do mobilu. Jen čte; mimo Raspberry Pi nedělá nic."""
         p = sysinfo.throttled() if power is None else power
         if not p:
-            return      # není Raspberry Pi (Windows, PC): teplota PC pod zátěží by dělala planá upozornění
+            return      # není Raspberry Pi (PC): teplota PC pod zátěží by dělala planá upozornění
         if p.get("undervoltage_now") or p.get("undervoltage_past"):
             boot = boot or boot_id()
             if self.db.get_setting("power_alert_boot") != boot:     # jednou za běh systému

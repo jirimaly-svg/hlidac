@@ -6,7 +6,7 @@ Hlavně pro Raspberry Pi 3B+, kde je Hlídač jediný DNS domácnosti (audit 7. 
   - odezva DNS (``dns_queries.latency_ms``) ukáže, jestli Hlídač nezdržuje internet,
   - záloha na stejné SD kartě nestačí: hlídá se, kdy byla naposledy stažena.
 
-Všechno jen čte. Každý údaj se čte zvlášť a chyba (Windows, chybějící soubor, sandbox systemd)
+Všechno jen čte. Každý údaj se čte zvlášť a chyba (jiný systém než Raspberry Pi, chybějící soubor, sandbox systemd)
 dá jen ``None`` - stránka ukáže „—“ a nic nespadne. Odezva DNS se počítá v SQL (bez smyček v Pythonu,
 které by držely GIL a zdržovaly DNS) a výsledek se drží v paměti CACHE_S sekund.
 """

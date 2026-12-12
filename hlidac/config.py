@@ -7,7 +7,7 @@ Proměnné prostředí mají přednost před souborem:
   HLIDAC_DNS_LISTEN, HLIDAC_DNS_PORT  - adresa a port DNS senzoru
   HLIDAC_WEB_HOST, HLIDAC_WEB_PORT    - adresa a port webového GUI
   HLIDAC_DISCOVERY=0                  - nevyhledávat zařízení v síti (ping/ARP sken)
-  HLIDAC_ZKUSEBNI=1                   - zkušební verze (Vyzkouset.bat): upozornění v GUI,
+  HLIDAC_ZKUSEBNI=1                   - zkušební verze (python -m hlidac.zkusebni): upozornění v GUI,
                                         měření LTE a upozornění do mobilu se při startu vypnou
 """
 from __future__ import annotations
@@ -96,11 +96,8 @@ class Config:
 
 
 def secure_home(home: Path) -> None:
-    """Na Linuxu/macOS: datový adresář jen pro vlastníka (0700), soubory 0600.
-    Databáze obsahuje heslo k routeru a token Telegramu - Windows verze spoléhá na to,
-    že je v profilu uživatele (%LOCALAPPDATA%), tady to zajistí práva souborů."""
-    if os.name != "posix":
-        return
+    """Datový adresář jen pro vlastníka (0700), soubory 0600 - databáze obsahuje heslo
+    k routeru a token Telegramu."""
     try:
         if home.stat().st_uid != os.geteuid():
             return  # cizí adresář (např. root spouští import) - práva neměníme
