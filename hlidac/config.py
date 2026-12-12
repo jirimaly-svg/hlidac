@@ -33,7 +33,7 @@ timeout = 3.0
 
 [web]
 # 127.0.0.1 = GUI jen z tohoto počítače. Pro přístup z jiných zařízení v síti
-# nastav IP adresu notebooku (např. "192.168.1.50").
+# nastav IP adresu tohoto počítače (Raspberry Pi s Hlídačem má "192.168.1.101").
 host = "127.0.0.1"
 port = 8080
 # Jména, přes která GUI otevíráš (kromě IP adresy a localhost), např. ["hlidac.lan"].

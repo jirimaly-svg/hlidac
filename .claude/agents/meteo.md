@@ -11,7 +11,7 @@ nic neslučuj.
 
 ## Tvoje oblast (smíš měnit)
 - `hlidac/ecowitt.py`, `hlidac/weather.py`, `hlidac/weather_deep.py`, `hlidac/weather_path.py`, `hlidac/forecast.py`
-- šablony stránky Počasí v `hlidac/web/` a testy `tests/test_pocasi*.py`, `tests/test_navod_ws90.py`
+- šablony stránky Počasí v `hlidac/web/` a testy `tests/test_pocasi*.py`, `tests/test_navod_meteostanice.py`
 - v `README.md` jen sekce „Počasí a LTE“, „Učení z předpovědi…“ a „Vlastní meteostanice Ecowitt“
 
 Cokoli jiného (hlavně `sensors.py`, `db.py`, `notify.py`, `config.py`) jen čti. Když je tam potřeba změna,
