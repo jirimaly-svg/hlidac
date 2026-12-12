@@ -11,6 +11,8 @@ z notebooku, PC nebo mobilu na adrese `http://<IP Raspberry Pi>:8080`. Upozorně
 > **Stav k 10. 12. 2026:** kroky 1–7 a Telegram hotové (Raspberry Pi 192.168.1.101, verze 1.0.x,
 > aktualizace tlačítkem funguje). Zbývá krok 8 (zkouška DNS – `nslookup seznam.cz 192.168.1.101` z notebooku
 > prošla), krok 9 (přepnutí routeru), krok 10 (healthchecks.io) a vypnutí Hlídače na notebooku.
+> **12. 12. 2026:** DNS přepnuté na Raspberry Pi (Primary DNS 192.168.1.101). Uživatel na Raspberry Pi je `pi`,
+> jméno počítače `Pi` – připojení `ssh pi@192.168.1.101` (`hlidac.local` nefunguje). Zbývá krok 10 a krok 11.
 
 Internet se dá kdykoli vrátit do stavu bez Hlídače: v routeru **Primary DNS `0.0.0.0`**
 ([Nouzový postup](../README.md#nouzový-postup)).
@@ -52,13 +54,12 @@ Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
 
 | Položka | Ks | Cena | Kde |
 |---|---|---|---|
-| Seeed **XIAO ESP32S3 & Wio-SX1262 Kit** (868 MHz) | 2 | ~13,60 € (~340 Kč) | openelab.io, The Pi Hut. Jeden k úlům (uzel), jeden domů (přijímač). |
+| **Heltec WiFi LoRa 32 V4.3** (868 MHz) | 2 | objednáno 12. 12. 2026 | Jeden k úlům (uzel), jeden domů (přijímač). Nahradil XIAO ESP32S3 + Wio-SX1262. |
 | Tenzometr **YZC-1B 200 kg** | 2 | ~24,76 € (~620 Kč) | LaskaKit (kód LA131068G), AliExpress. Jeden na úl. |
 | Převodník **HX711** (modul) | 3 | ~40–80 Kč | LaskaKit, GME, AliExpress. Jeden na úl, jeden do zásoby. |
-| Energizer Ultimate Lithium AA (L91) | 3 (+3 do zásoby) | ~50 Kč | Napájení uzlu, vydrží zhruba rok. |
-| Držák 3× AA s vodiči | 1 | ~30 Kč | LaskaKit, GME, Hadex |
+| Článek Li-ion 18650, 3 000+ mAh, s ochranou | 1 (+1 do zásoby) | ~200 Kč | Napájení uzlu do konektoru baterie na desce. |
+| Držák 1× 18650 + kabel SH1.25-2P + vypínač | 1 | ~100 Kč | LaskaKit, GME, AliExpress |
 | Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | ~150–250 Kč | GME, Hadex |
-| Rezistory 1 MΩ | 2 | ~2 Kč | měření napětí baterie |
 | Kabel 4žilový stíněný, k úlům | pár metrů | ~20 Kč/m | GME, Hadex |
 | Šrouby a distanční podložky k tenzometru (M5/M6 podle kusu) | 2 sady | drobné | železářství |
 | Voděodolná překližka 18 mm, 2 desky ~55 × 45 cm na každý úl (Langstroth) | 2 sady | doma / dřevo | podložka pod úl |
@@ -229,6 +230,34 @@ nahradí SSH tunel:
       celého domu – to je v pořádku.
 - [ ] Volitelně **Tailscale** pro přístup z mobilu mimo domov: postup v
       [README](../README.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné). Příkazy se zadávají přes SSH.
+
+### 11. SSH jen klíčem (bezpečnost)
+
+Heslo k SSH se dá uhodnout nebo odchytit, klíč ne. Postup je bezpečný, když dodržíte pořadí: heslo se
+vypne až poté, co klíč prokazatelně funguje.
+
+- [ ] Na notebooku v PowerShellu vytvořte klíč (Enter na všechny otázky, nebo zadejte heslo ke klíči):
+  ```
+  ssh-keygen -t ed25519
+  ```
+- [ ] Nahrajte ho na Raspberry Pi (naposledy se zeptá na heslo k Raspberry Pi):
+  ```
+  type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh pi@192.168.1.101 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+  ```
+- [ ] Zkouška: `ssh pi@192.168.1.101` musí pustit **bez hesla k Raspberry Pi** (nanejvýš s heslem ke klíči).
+  Když se ptá na heslo k Raspberry Pi, dál nepokračujte a pošlete výpis.
+- [ ] V tomto přihlášení vypněte přihlašování heslem:
+  ```
+  echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/01-jen-klic.conf
+  sudo sshd -t && sudo sshd -T | grep -i passwordauthentication
+  ```
+  Musí vypsat `passwordauthentication no` (soubor `01-…` má přednost před `50-cloud-init.conf`, kam Imager
+  zapisuje přihlášení heslem). Teprve pak `sudo systemctl reload ssh`.
+- [ ] **Okno nezavírejte.** Otevřete druhý PowerShell a zkuste `ssh pi@192.168.1.101` znovu – musí pustit.
+  Pak ověřte, že heslo už neprojde: `ssh -o PubkeyAuthentication=no pi@192.168.1.101` musí skončit
+  *Permission denied (publickey)*. Když obojí sedí, hotovo. Když ne, v prvním okně vraťte zpět: `sudo rm /etc/ssh/sshd_config.d/01-jen-klic.conf && sudo systemctl reload ssh`.
+- Klíč je jen v notebooku (`C:\Users\<jméno>\.ssh\id_ed25519`). Když notebook přijde, k Raspberry Pi se
+  přes SSH nedostanete – Hlídač a DNS běží dál, oprava = záložní karta (oddíl G).
 
 ---
 

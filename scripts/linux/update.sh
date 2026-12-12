@@ -198,9 +198,40 @@ if [ -n "$SHA" ]; then
         *) echo "Verze ${SHA:0:7} není ověřená ve větvi $BRANCH – beru $BRANCH."; SHA="" ;;
     esac
 fi
-REF=${SHA:-$BRANCH}
-if [ -n "$SHA" ]; then echo "Instaluji verzi ${SHA:0:7} (ta, kterou ukázalo Nastavení)"
-else echo "Instaluji nejnovější ověřenou verzi (větev $BRANCH)"; fi
+gh_api() {  # gh_api <cesta> <klíč JSON> – jedna hodnota z GitHub API; token jen přes stdin (curl -K -)
+    printf '%s\n' "header = \"Accept: application/vnd.github+json\"" \
+            ${TOKEN:+"header = \"Authorization: Bearer $TOKEN\""} \
+        | curl -fsSL --max-time 30 -K - "https://api.github.com/repos/$REPO/$1" 2>/dev/null \
+        | "$VENV/bin/python" -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],""))' "$2" 2>/dev/null || true
+}
+# Bez přišpendlené verze: plný commit, na který teď ukazuje stabilni. Stahuje se přesně ten (ne větev,
+# která se mezi kontrolou a stažením může posunout).
+PINNED=$SHA
+if [ -z "$SHA" ]; then
+    SHA=$(gh_api "commits/$BRANCH" sha)
+    case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
+    if [ ${#SHA} != 40 ]; then
+        done_state failed "Nejde zjistit nejnovější ověřenou verzi na GitHubu (token nebo internet). Hlídač běží dál."
+        exit 1
+    fi
+    if [ -n "$CUR" ]; then
+        case "$SHA" in "$CUR"*) done_state ok "Už máš nejnovější verzi (${SHA:0:7})."; exit 0 ;; esac
+    fi
+fi
+# Instalovaný commit musí být i v hlavní větvi main (bezpečnostní analýza 12. 12. 2026): bezplatný GitHub
+# větev stabilni nechrání a commit poslaný přímo do stabilni by jinak obešel CI. stabilni se posouvá až
+# po CI na main, takže běžná verze v main je vždy. Nejde-li to ověřit, neinstaluje se nic.
+INMAIN=$(gh_api "compare/$SHA...main" status)
+case "$INMAIN" in
+    ahead|identical) ;;
+    "") done_state failed "Nejde ověřit, že verze ${SHA:0:7} prošla hlavní větví main (GitHub neodpověděl) – nic se neinstaluje, Hlídač běží dál. Zkus to později."
+        exit 1 ;;
+    *)  done_state failed "Verze ${SHA:0:7} není v hlavní větvi main – aktualizace zastavena (ochrana proti neověřené změně ve větvi $BRANCH). Hlídač běží dál."
+        exit 1 ;;
+esac
+REF=$SHA
+if [ -n "$PINNED" ]; then echo "Instaluji verzi ${SHA:0:7} (ta, kterou ukázalo Nastavení)"
+else echo "Instaluji nejnovější ověřenou verzi (větev $BRANCH, ${SHA:0:7})"; fi
 
 TMP=$(mktemp -d) || { TMP=""; done_state failed "Nejde vytvořit dočasnou složku (je plný disk?). Hlídač běží dál."; exit 1; }
 # token jen přes stdin (curl -K -), ne na příkazové řádce - tu vidí každý uživatel PC v `ps`
@@ -219,7 +250,7 @@ if ! tar -xzf "$TMP/hlidac.tar.gz" -C "$TMP/src" --strip-components=1 \
     exit 1
 fi
 rc=0
-HLIDAC_UPDATE=1 HLIDAC_SHA=${SHA:0:12} bash "$TMP/src/scripts/linux/install.sh" || rc=$?
+HLIDAC_UPDATE=1 HLIDAC_SHA=${REF:0:12} bash "$TMP/src/scripts/linux/install.sh" || rc=$?
 if [ "$rc" = 0 ]; then
     V=$("$VENV/bin/python" -c 'import hlidac; print(hlidac.version_label())' 2>/dev/null || echo "?")
     done_state ok "Aktualizováno na verzi $V"

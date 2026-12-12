@@ -265,6 +265,18 @@ def test_update_has_single_exit_trap_doing_both():
     assert "state failed" in body and 'rm -rf "$TMP"' in body
 
 
+STABLE_SHA = "abc1234" + "0" * 33
+
+
+def _api_ok(log=None):
+    """Začátek falešného curl: zaloguje adresy a odpoví na zjištění verze ve stabilni a kontrolu v main."""
+    rec = f'; echo "$a" >> "{log}"' if log else ""
+    return ('#!/bin/sh\nout=""; prev=""; u=""\nfor a; do [ "$prev" = "-o" ] && out=$a; prev=$a\n'
+            f'  case $a in https://*) u=$a{rec};; esac; done\n'
+            f'case $u in */commits/stabilni) echo \'{{"sha": "{STABLE_SHA}"}}\'; exit 0;;\n'
+            '  *...main) echo \'{"status": "identical"}\'; exit 0;; esac\n')
+
+
 def _update_sandbox(tmp_path, curl_script):
     """update.sh v bashi bez roota a systemd: cesty přesměrované do tmp_path, podvržené
     `runuser` a `curl` v PATH. Vrací (cesta ke kopii skriptu, env, složka stavu)."""
@@ -297,7 +309,7 @@ def test_update_interrupted_writes_state_and_removes_tmp(tmp_path):
     import json
     import signal
     marker = tmp_path / "curl-bezi"
-    copy, env, state, tmpdir = _update_sandbox(tmp_path, f'#!/bin/sh\ntouch "{tmp_path}/curl-bezi"\nexec sleep 60\n')
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, _api_ok() + f'touch "{tmp_path}/curl-bezi"\nexec sleep 60\n')
     p = subprocess.Popen(["bash", str(copy)], env=env, start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -320,7 +332,7 @@ def test_update_interrupted_writes_state_and_removes_tmp(tmp_path):
 
 def test_update_download_failure_keeps_its_message_and_removes_tmp(tmp_path):
     import json
-    copy, env, state, tmpdir = _update_sandbox(tmp_path, "#!/bin/sh\nexit 22\n")
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, _api_ok() + "exit 22\n")
     r = subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 1
     st = json.loads((state / "stav.json").read_text())
@@ -440,13 +452,21 @@ def test_rollback_without_older_version_changes_nothing(tmp_path):
 
 
 def test_update_follows_stable_branch_without_main_fallback(tmp_path):
-    """Bez uložené verze se stahuje jen větev stabilni; při chybě žádná náhrada za neověřený main."""
+    """Bez uložené verze se stahuje přesně commit, na který ukazuje stabilni; když ho nejde zjistit,
+    nestahuje se nic (žádná náhrada za neověřený main)."""
+    import json
     log = tmp_path / "urls"
     copy, env, state, tmpdir = _update_sandbox(tmp_path, f'#!/bin/sh\n'
                                                f'for a; do case $a in https://*) echo "$a" >> "{log}";; esac; done\nexit 22\n')
     subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
     urls = log.read_text().split()
-    assert urls[-1].endswith("/tarball/stabilni") and not any(u.endswith("/main") for u in urls)
+    assert urls[-1].endswith("/commits/stabilni") and not any("/tarball/" in u for u in urls)
+    assert "Nejde zjistit" in json.loads((state / "stav.json").read_text())["message"]
+    log.unlink()
+    copy, env, state, tmpdir = _update_sandbox(tmp_path / "b", _api_ok(log) + "exit 22\n")
+    subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    urls = log.read_text().split()
+    assert urls[-1].endswith(f"/tarball/{STABLE_SHA}") and any(u.endswith(f"/compare/{STABLE_SHA}...main") for u in urls)
 
 
 def test_pinned_commit_not_in_stable_branch_is_not_installed(tmp_path):
@@ -465,7 +485,7 @@ def test_pinned_commit_not_in_stable_branch_is_not_installed(tmp_path):
     r = subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
     urls = log.read_text().split()
     assert any("/compare/abcdef1234567...stabilni" in u for u in urls), r.stdout
-    assert urls[-1].endswith("/tarball/stabilni")
+    assert any(u.endswith("/commits/stabilni") for u in urls) and not any("abcdef1234567" in u and "/tarball/" in u for u in urls)
     assert json.loads((state / "stav.json").read_text())["state"] == "failed"
 
 
@@ -618,3 +638,57 @@ def test_stable_branch_decision(rows, ok):
     finally:
         sys.path.pop(0)
     assert stabilni_kontroly.decide([r + "\n" for r in rows])[0] is ok
+
+
+def _tarball(tmp_path, top):
+    """Archiv jako z GitHubu: horní složka vlastník-repo-<sha>, uvnitř instalační skript, který jen zapíše značku."""
+    import tarfile
+    src = tmp_path / "zdroj" / top / "scripts" / "linux"
+    src.mkdir(parents=True)
+    (src / "install.sh").write_text(f'#!/bin/sh\ntouch "{tmp_path}/instalovano"\n')
+    out = tmp_path / "archiv.tar.gz"
+    with tarfile.open(out, "w:gz") as t:
+        t.add(tmp_path / "zdroj" / top, arcname=top)
+    return out
+
+
+def _curl_with_tarball(tmp_path, archive, main_status):
+    log = tmp_path / "urls"
+    return log, (f'#!/bin/sh\nout=""; prev=""; u=""\nfor a; do [ "$prev" = "-o" ] && out=$a; prev=$a\n'
+                 f'  case $a in https://*) u=$a; echo "$a" >> "{log}";; esac; done\n'
+                 f'case $u in */tarball/*) cp "{archive}" "$out"; exit 0;;\n'
+                 f'  */commits/stabilni) echo \'{{"sha": "{STABLE_SHA}"}}\'; exit 0;;\n'
+                 f'  *...main) echo \'{{"status": "{main_status}"}}\'; exit 0;; esac\nexit 22\n')
+
+
+@pytest.mark.parametrize("status,installed", [("identical", True), ("ahead", True),
+                                              ("diverged", False), ("behind", False)])
+def test_update_installs_only_commit_that_is_in_main(tmp_path, status, installed):
+    """Bezpečnostní analýza 12. 12. 2026: commit poslaný přímo do stabilni (mimo main a CI) se neinstaluje;
+    stahuje se a ověřuje stejný plný commit."""
+    import json
+    archive = _tarball(tmp_path, "jirimaly-svg-hlidac-abc1234")
+    log, curl = _curl_with_tarball(tmp_path, archive, status)
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, curl)
+    subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    urls = log.read_text().split()
+    assert any(u.endswith(f"/compare/{STABLE_SHA}...main") for u in urls)
+    assert (tmp_path / "instalovano").exists() is installed
+    if installed:
+        assert any(u.endswith(f"/tarball/{STABLE_SHA}") for u in urls)
+    else:
+        assert not any("/tarball/" in u for u in urls)
+        st = json.loads((state / "stav.json").read_text())
+        assert st["state"] == "failed" and "není v hlavní větvi main" in st["message"]
+
+
+def test_update_without_main_check_answer_installs_nothing(tmp_path):
+    """GitHub na kontrolu neodpoví: nic se nestahuje ani neinstaluje (selhání do bezpečného stavu)."""
+    import json
+    archive = _tarball(tmp_path, "jirimaly-svg-hlidac-abc1234")
+    log, curl = _curl_with_tarball(tmp_path, archive, "x")
+    curl = curl.replace("*...main) echo", "*...main) exit 22; echo")
+    copy, env, state, tmpdir = _update_sandbox(tmp_path, curl)
+    subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
+    assert not (tmp_path / "instalovano").exists()
+    assert "Nejde ověřit" in json.loads((state / "stav.json").read_text())["message"]
