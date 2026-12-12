@@ -405,35 +405,49 @@ keep = 7
 ## Přístup z mobilu mimo domov (Tailscale, volitelné)
 
 Hlídač se do internetu nevystavuje (a na LTE za CGNAT to ani nejde). Když ho chceš otevřít z mobilu
-mimo domov, použij **Tailscale**: soukromá šifrovaná síť (WireGuard) mezi tvým PC a telefonem.
+mimo domov, použij **Tailscale**: soukromá šifrovaná síť (WireGuard) mezi Raspberry Pi s Hlídačem a telefonem.
 **Upozornění:** Tailscale je cizí služba. Data Hlídače přes ni neputují (spojení je přímé a šifrované
 mezi tvými zařízeními), ale přihlášení a propojení zařízení zajišťují servery Tailscale – je to tedy
 výjimka z „žádný cloud“. Zdarma pro osobní použití. Upozornění do mobilu (Telegram, ntfy) fungují i bez něj.
 
-1. Na Linux Mintu nainstaluj Tailscale podle oficiálního návodu (tailscale.com → Download → Linux).
-   Instalace Hlídače ho neinstaluje sama.
-2. Připoj PC příkazem **`sudo tailscale up --accept-dns=false`** a přihlas se. `--accept-dns=false` je
-   důležité: Tailscale pak nesahá do DNS tohoto PC, na kterém běží DNS celé domácnosti.
-3. Do telefonu nainstaluj aplikaci Tailscale a přihlas se stejným účtem.
-4. V mobilu otevři **`http://<IP Tailscale>:8080`** – IP adresu PC (100.x.y.z) ukáže `tailscale ip -4`
-   nebo aplikace. Přihlásíš se heslem do Hlídače jako doma.
-5. Je-li na PC zapnutý firewall ufw a stránka se neotevře, povol web i přes Tailscale:
+1. Na Raspberry Pi (přes SSH) nainstaluj Tailscale podle oficiálního návodu (tailscale.com → Download →
+   Linux). Instalace Hlídače ho neinstaluje sama.
+2. Připoj ho příkazem **`sudo tailscale up --accept-dns=false --ssh=false`** a přihlas se.
+   `--accept-dns=false` je důležité: Tailscale pak nesahá do DNS Raspberry Pi, na kterém běží DNS celé
+   domácnosti. `--ssh=false`: přes Tailscale se nedá přihlásit do systému, jen otevřít web.
+3. **Omez přístup (ACL):** výchozí nastavení Tailscale pouští každé tvoje zařízení na všechny porty
+   ostatních. V administraci Tailscale (Access controls) nahraď pravidla tímto – zařízení pak smějí
+   na sebe navzájem jen na web Hlídače:
+   ```
+   { "acls": [ { "action": "accept", "src": ["autogroup:member"], "dst": ["autogroup:self:8080"] } ] }
+   ```
+   Raspberry Pi přihlas svým účtem, bez tagu (`autogroup:self` zařízení s tagem nezahrnuje a web by
+   přes Tailscale nešel). Herní PC do Tailscale nepřipojuj; když ho tam někdy budeš potřebovat, i pro
+   něj platí jen port 8080.
+4. Do telefonu nainstaluj aplikaci Tailscale a přihlas se stejným účtem.
+5. V mobilu otevři **`http://<IP Tailscale>:8080`** – IP adresu Raspberry Pi (100.x.y.z) ukáže
+   `tailscale ip -4` nebo aplikace. Přihlásíš se heslem do Hlídače jako doma.
+6. Je-li zapnutý firewall ufw a stránka se neotevře, povol web i přes Tailscale:
    `sudo ufw allow in on tailscale0 to any port 8080 proto tcp comment 'Tailscale Hlidac web'`
    (odinstalace Hlídače tohle pravidlo nemaže: `sudo ufw status numbered` a `sudo ufw delete <číslo>`).
 
-Chceš-li místo IP jméno (MagicDNS, např. `pc.tailnet-1234.ts.net`), přidej ho do
-`/var/lib/hlidac/hlidac.toml`: `[web]` → `allowed_hosts = ["pc.tailnet-1234.ts.net"]` a restartuj
+Chceš-li místo IP jméno (MagicDNS, např. `pi.tailnet-1234.ts.net`), přidej ho do
+`/var/lib/hlidac/hlidac.toml`: `[web]` → `allowed_hosts = ["pi.tailnet-1234.ts.net"]` a restartuj
 Hlídač (`sudo systemctl restart hlidac`). Jiná jména Hlídač odmítne (ochrana proti DNS rebindingu).
 
 **Nedělej:**
-- PC jako **exit node** a ani ho exit node nenech používat (`--advertise-exit-node`, „Use exit node“) –
-  změnilo by to cestu internetu PC, na kterém běží DNS domácnosti.
+- Raspberry Pi jako **exit node** a ani ho exit node nenech používat (`--advertise-exit-node`, „Use exit
+  node“) – změnilo by to cestu internetu počítače, na kterém běží DNS domácnosti.
 - Hlídač jako **DNS celé Tailscale sítě** (administrace Tailscale → DNS) – telefon by pak mimo domov
   závisel na domácím LTE.
-- **`tailscale serve`** ani **Funnel**: `serve` by posílal požadavky jako z tohoto PC (127.0.0.1)
-  a obešel ochranu, podle které jde první heslo nastavit jen přímo na PC; Funnel vystaví Hlídač do internetu.
+- **`tailscale serve`** ani **Funnel**: `serve` by posílal požadavky jako z tohoto počítače (127.0.0.1)
+  a obešel ochranu, podle které jde první heslo nastavit jen přímo na něm; Funnel vystaví Hlídač do internetu.
 
-První heslo do Hlídače jde nastavit jen na PC, kde Hlídač běží – z mobilu přes Tailscale ne.
+**Doma po Wi-Fi jde web bez šifrování** (HTTP): heslo do Hlídače a stažená záloha (obsahuje heslo k routeru
+a tokeny) se po domácí síti posílají nešifrovaně. Zálohu proto stahuj z počítače na kabelu, nebo přes
+Tailscale (šifrované), ne z cizí Wi-Fi.
+
+První heslo do Hlídače jde nastavit jen na počítači, kde Hlídač běží – z mobilu přes Tailscale ne.
 
 ## Upozornění do mobilu
 

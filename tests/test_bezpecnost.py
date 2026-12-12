@@ -108,3 +108,18 @@ def test_retention_keeps_two_years_of_lte(svc):
     with svc.db.session() as conn:
         assert conn.execute("SELECT COUNT(*) FROM lte_measurements").fetchone()[0] == 2
         assert conn.execute("SELECT COUNT(*) FROM stats_hourly").fetchone()[0] == 2
+
+
+def test_workflows_pinned_and_least_privilege():
+    """Bezpečnostní analýza 12. 12. 2026: cizí akce jen na pevný commit (tag se dá přesunout),
+    každý workflow má vlastní oprávnění a zápis má jen posun větve stabilni."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+    for wf in root.glob("*.yml"):
+        text = wf.read_text(encoding="utf-8")
+        for ref in re.findall(r"uses:\s*(\S+)", text):
+            assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{wf.name}: {ref} není připnutá na commit"
+        assert re.search(r"^permissions:", text, re.M), f"{wf.name}: chybí permissions"
+        if wf.name != "stabilni.yml":
+            assert "write" not in text.split("jobs:")[0], f"{wf.name}: zápis jen pro stabilni.yml"
