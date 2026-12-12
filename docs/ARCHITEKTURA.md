@@ -41,6 +41,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |
 | `ecowitt.py` | volitelný HTTP příjem z meteostanice Ecowitt (protokol Customized/Ecowitt), jen z LAN a jen od schválené stanice; hodinové souhrny do `weather` (`source='ecowitt'`), trend tlaku |
 | `sensors.py` | volitelný HTTP příjem z vlastních čidel (JSON, port 8092, jen z LAN, přijetí čidla a otisk tokenu), tabulky `sensors` a `sensor_readings`, upozornění (nehlásí, baterie, rozsah, náhlá změna, údržba) |
+| `sensors_vaha.py` | včelí váha nad vrstvou čidel: přepočet surové hodnoty na kg, kalibrace (tára, známé závaží), poznámky u úlů, denní přehled vah (`sensors` jména re-exportuje) |
 | `activity.py` | 1× za hodinu: známé zařízení je v noci (0–5 h) mnohem aktivnější než za 4 týdny, nebo pravidelně komunikující zařízení den mlčí (jen čte DNS dotazy, do DNS cesty nezasahuje) |
 | `lte.py`, `cause.py`, `import_lte.py` | měření kvality LTE (ping, rychlost, signál z routeru); proč měření nedopadlo dobře (plná linka doma / slabý signál / síť operátora); import starého `lte_log.csv` |
 | `traffic.py`, `outbound.py` | spotřeba dat celkem a podle zařízení ze statistik routeru (nemožný skok počítadla nad 50 MB/s = chyba čtení, nepočítá se); neobvyklý tok dat ven (zařízení odesílá mnohem víc než dřív) |
