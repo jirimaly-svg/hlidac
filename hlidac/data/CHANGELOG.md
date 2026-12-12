@@ -9,6 +9,8 @@ Nejnovější verze je nahoře.
   a uložíte sílu signálu – ručně (číslo z aplikace WiFiAnalyzer), nebo z měřidla (čidlo, které posílá
   sílu Wi-Fi, třeba přijímač včelí váhy na powerbance). Body se vybarví podle toho, co tam pojede (kamera,
   sekačka, čidla), a když je někde signál slabý, mapa ukáže, kam dát opakovač. Z fotky se odstraní poloha GPS.
+- Obrázek pozemku nemusíte shánět: stačí zadat souřadnice domu (z Mapy.cz nebo Google Map) a Hlídač stáhne
+  letecký snímek z ČÚZK (zdarma, výřez 150–600 m).
 
 ## 1.6.0 – 12. 12. 2026
 

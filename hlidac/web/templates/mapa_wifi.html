@@ -1,6 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Mapa Wi-Fi{% endblock %}
 {% block content %}
+{% macro ortho_form(label) %}
+  <form method="post" action="/mapa-wifi/ortofoto" class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+    <input name="coords" value="{{ default_coords }}" placeholder="49.37123, 15.39876" style="width:220px"
+           aria-label="Souřadnice středu pozemku" required>
+    <select name="side" aria-label="Velikost výřezu">
+      {% for sz in ortho_sizes %}<option value="{{ sz }}" {{ 'selected' if sz == default_side else '' }}>{{ sz }} × {{ sz }} m</option>{% endfor %}
+    </select>
+    <button class="btn {{ 'primary' if label == 'Stáhnout snímek' else '' }}">{{ label }}</button>
+  </form>
+  <p class="small muted">Střed pozemku: v <strong>Mapy.cz</strong> pravé tlačítko (na mobilu podržet prst) → souřadnice
+    se zkopírují; v Google Mapách podržet prst na místě. {% if from_weather %}Předvyplněná je poloha obce z Počasí –
+    upravte ji na svůj dům. {% endif %}Úly 150 m od domu se vejdou do výřezu 400 m. Stáhne se jednou, asi 0,5–1,5 MB.</p>
+{% endmacro %}
 <h1>Mapa pokrytí Wi-Fi</h1>
 <div class="sub">Kde na pozemku Wi-Fi stačí a kde bude potřeba opakovač. Projděte pozemek s mobilem, klepněte do
   obrázku tam, kde stojíte, a uložte sílu signálu. Hodnocení platí pro 2,4 GHz – na tom jezdí skoro všechna
@@ -10,11 +23,13 @@
 {% if not m.has_image %}
 <section class="panel" style="margin-top:12px">
   <h2>1. Obrázek pozemku</h2>
-  <p>Fotka nebo snímek pozemku shora (snímek obrazovky z mapy, katastru, nebo vyfocený náčrt na papíře). Obrázek
-    zůstane jen v Hlídači; z fotky se odstraní poloha GPS a zmenší se.</p>
+  <p>Pozemek shora. Obrázek zůstane jen v Hlídači; z vlastní fotky se odstraní poloha GPS a zmenší se.</p>
+  <h3>Letecký snímek z ČÚZK (nejjednodušší)</h3>
+  {{ ortho_form('Stáhnout snímek') }}
+  <h3 style="margin-top:12px">Nebo vlastní obrázek</h3>
   <form method="post" action="/mapa-wifi/obrazek" enctype="multipart/form-data" class="row">
     <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required aria-label="Obrázek pozemku">
-    <button class="btn primary">Nahrát</button>
+    <button class="btn">Nahrát</button>
   </form>
 </section>
 {% else %}
@@ -36,6 +51,7 @@
   <link rel="stylesheet" href="/static/leaflet.css">
   <script src="/static/leaflet.js"></script>
   <div id="wm-map" style="height:360px;border-radius:8px;margin-top:10px;background:var(--line)"></div>
+  {% if geo %}<div class="small muted" style="text-align:right">{{ geo.source }} · výřez {{ geo.side_m }} × {{ geo.side_m }} m</div>{% endif %}
 
   <form method="post" action="/mapa-wifi/bod" id="wm-form" class="panel" style="margin-top:10px" hidden>
     <input type="hidden" name="x" id="wm-x"><input type="hidden" name="y" id="wm-y">
@@ -98,6 +114,8 @@
     <button class="btn">Vyměnit obrázek</button>
   </form>
   <p class="small muted">Body zůstanou na stejném místě obrázku – nový obrázek musí mít stejný výřez.</p>
+  <h3 style="margin-top:10px">Znovu stáhnout z ČÚZK</h3>
+  {{ ortho_form('Stáhnout znovu') }}
   {% if m.points %}
   <form method="post" action="/mapa-wifi/vymazat" class="row" style="margin-top:8px">
     <label class="small"><input type="checkbox" name="confirm" value="ano"> opravdu smazat všechny body</label>

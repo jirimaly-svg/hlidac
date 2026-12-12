@@ -204,3 +204,105 @@ def page_data(conn, home: Path) -> dict:
             "points_js": [{k: p[k] for k in ("id", "x", "y", "rssi", "note", "ts")}
                           | {"color": p["rate"]["color"] if p["rate"] else "#888",
                              "label": p["rate"]["label"] if p["rate"] else ""} for p in pts]}
+
+
+# ---------------------------------------------------------------- letecký snímek z ČÚZK
+# Ortofoto České republiky (ČÚZK, otevřená data, bez registrace). Stahuje se jen na pokyn uživatele,
+# jednou: obrázek pak leží v Hlídači jako by ho nahrál sám. Pevná adresa, žádné parametry od uživatele
+# kromě souřadnic a velikosti výřezu (čísla). Jen území ČR – jinde ČÚZK nemá snímky.
+ORTHO_URL = "https://ags.cuzk.gov.cz/arcgis1/services/ORTOFOTO/MapServer/WMSServer"
+ORTHO_ATTRIBUTION = "Ortofoto © ČÚZK"
+ORTHO_SIZES = (150, 250, 400, 600)     # strana čtvercového výřezu v metrech
+ORTHO_PX = 1600                         # 400 m → 25 cm na bod; víc dat po LTE netřeba
+ORTHO_LIMIT = 8 * 1024 * 1024
+CZ_BOUNDS = (48.5, 51.1, 12.0, 18.9)    # lat min, lat max, lon min, lon max
+GEO_SETTING = "wifimap_geo"
+_EARTH_R = 6378137.0
+
+
+def parse_coords(text: str) -> tuple[float, float] | None:
+    """„49.3712, 15.3988“, „49.3712322N, 15.3987667E“ (Mapy.cz) i s mezerami. Pořadí šířka, délka."""
+    import re
+    parts = re.findall(r"(-?\d+(?:[.,]\d+)?)\s*°?\s*([NSEWnsew])?", (text or "").replace(";", " "))
+    vals = []
+    for num, hemi in parts[:2]:
+        try:
+            v = float(num.replace(",", "."))
+        except ValueError:
+            return None
+        if hemi and hemi.upper() in "SW":
+            v = -abs(v)
+        vals.append((v, hemi.upper() if hemi else ""))
+    if len(vals) != 2:
+        return None
+    (a, ha), (b, hb) = vals
+    if ha in "EW" and ha and hb in "NS" and hb:     # zapsáno obráceně: 15.39E, 49.37N
+        a, b = b, a
+    return a, b
+
+
+def in_cz(lat: float, lon: float) -> bool:
+    return CZ_BOUNDS[0] <= lat <= CZ_BOUNDS[1] and CZ_BOUNDS[2] <= lon <= CZ_BOUNDS[3]
+
+
+def ortho_bbox(lat: float, lon: float, side_m: float) -> tuple[float, float, float, float]:
+    """Čtverec side_m × side_m kolem bodu v EPSG:3857 (Web Mercator zvětšuje k pólům o 1/cos φ)."""
+    import math
+    x = _EARTH_R * math.radians(lon)
+    y = _EARTH_R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+    half = side_m / 2 / math.cos(math.radians(lat))
+    return x - half, y - half, x + half, y + half
+
+
+def ortho_url(lat: float, lon: float, side_m: float) -> str:
+    import urllib.parse
+    bbox = ",".join(f"{v:.2f}" for v in ortho_bbox(lat, lon, side_m))
+    return ORTHO_URL + "?" + urllib.parse.urlencode({
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": "0", "STYLES": "default",   # prázdné STYLES ČÚZK odmítá
+        "CRS": "EPSG:3857", "BBOX": bbox, "WIDTH": ORTHO_PX, "HEIGHT": ORTHO_PX, "FORMAT": "image/jpeg"})
+
+
+def fetch_ortho(lat: float, lon: float, side_m: float, timeout: float = 40) -> bytes:
+    """Stáhne snímek. RuntimeError s českou zprávou (bez textu odpovědi serveru)."""
+    import urllib.error
+    import urllib.request
+    if not in_cz(lat, lon):
+        raise RuntimeError("Souřadnice nejsou v Česku – ČÚZK má snímky jen z území ČR.")
+    if side_m not in ORTHO_SIZES:
+        raise RuntimeError("Neplatná velikost výřezu.")
+    req = urllib.request.Request(ortho_url(lat, lon, side_m), headers={"User-Agent": "Hlidac (mapa Wi-Fi)"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (pevná adresa ČÚZK)
+            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip()
+            data = r.read(ORTHO_LIMIT + 1)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Server ČÚZK odpověděl chybou {exc.code}. Zkus to později.") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise RuntimeError("Server ČÚZK se nepodařilo zastihnout (internet, nebo je mimo provoz).") from None
+    if len(data) > ORTHO_LIMIT or ctype != "image/jpeg" or _kind(data) != "image/jpeg":
+        raise RuntimeError("Server ČÚZK nevrátil obrázek. Zkus to později.")
+    return data
+
+
+def save_ortho(db, home: Path, lat: float, lon: float, side_m: float, fetch=None) -> str:
+    """Stáhne a uloží snímek jako obrázek pozemku. Vrací chybovou hlášku, nebo "" při úspěchu."""
+    import json as _json
+    try:
+        data = (fetch or fetch_ortho)(lat, lon, side_m)
+    except RuntimeError as exc:
+        return str(exc)
+    err = save_image(home, data)
+    if err:
+        return err
+    db.set_setting(GEO_SETTING, _json.dumps({"lat": round(lat, 6), "lon": round(lon, 6), "side_m": side_m,
+                                             "source": ORTHO_ATTRIBUTION, "ts": int(time.time())}))
+    return ""
+
+
+def geo(db) -> dict | None:
+    import json as _json
+    try:
+        g = _json.loads(db.get_setting(GEO_SETTING) or "null")
+    except ValueError:
+        return None
+    return g if isinstance(g, dict) and g.get("side_m") else None

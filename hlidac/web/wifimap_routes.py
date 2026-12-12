@@ -26,8 +26,15 @@ def register(app: FastAPI, ctx) -> None:
             probe = json.loads(db.get_setting("wifi_signal_probe") or "{}")
         except ValueError:
             probe = {}
-        return render(request, "mapa_wifi.html", m=data, msg=msg, probe=probe,
-                      meter_max_age=wifimap.METER_MAX_AGE)
+        from .. import weather
+        g = wifimap.geo(db)
+        loc = weather.location(db)
+        default_coords = (f"{g['lat']:.6f}, {g['lon']:.6f}" if g else
+                          f"{loc['lat']:.5f}, {loc['lon']:.5f}" if loc else "")
+        return render(request, "mapa_wifi.html", m=data, msg=msg, probe=probe, geo=g,
+                      meter_max_age=wifimap.METER_MAX_AGE, ortho_sizes=wifimap.ORTHO_SIZES,
+                      default_coords=default_coords, default_side=(g or {}).get("side_m", 250),
+                      from_weather=bool(loc and not g), attribution=wifimap.ORTHO_ATTRIBUTION)
 
     @app.get("/mapa-wifi/obrazek")
     def wifimap_image():
@@ -41,6 +48,15 @@ def register(app: FastAPI, ctx) -> None:
         data = await file.read(wifimap.IMAGE_MAX_BYTES + 1)
         err = wifimap.save_image(home, data)
         return back(err or "Obrázek pozemku uložen. Klepni do něj tam, kde stojíš, a ulož sílu signálu.")
+
+    @app.post("/mapa-wifi/ortofoto")
+    def wifimap_ortho(coords: str = Form(""), side: int = Form(250)):
+        c = wifimap.parse_coords(coords)
+        if not c:
+            return back("Zadej souřadnice ve tvaru 49.37123, 15.39876 (v Mapy.cz pravé tlačítko → Co je zde?, "
+                        "v Google Mapách podržet prst na místě).")
+        err = wifimap.save_ortho(db, home, c[0], c[1], side)
+        return back(err or "Letecký snímek z ČÚZK uložen. Zkontroluj, že je na něm celý pozemek, a pak začni měřit.")
 
     @app.post("/mapa-wifi/bod")
     def wifimap_add(x: str = Form(""), y: str = Form(""), source: str = Form("manual"),
