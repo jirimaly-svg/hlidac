@@ -289,7 +289,11 @@ else
     fi
     ok "Konfigurace zůstává: $TOML"
 fi
-as_svc find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} +
+# Běžící Hlídač mezitím může smazat dočasné soubory SQLite (hlidac.db-shm, -wal): find je vypíše,
+# chmod je už nenajde a bez "|| warn" by set -e ukončilo celou aktualizaci (12. 12. 2026). Soubor,
+# který zmizel, práva nepotřebuje; ostatní chmod nastaví (chyba jednoho neruší ostatní) - jen varování.
+as_svc find "$DATA_DIR" -maxdepth 1 -type f -exec chmod 0600 {} + \
+    || warn "Práva některých souborů v $DATA_DIR se nepodařilo nastavit (soubor mezitím zmizel?) – pokračuji"
 # load_config zapisuje do datového adresáře (pojistka hlidac.toml.posledni-funkcni): běží proto jako
 # uživatel služby, ne root - root by v adresáři, který patří službě, mohl přes podstrčený symlink
 # přepsat cizí soubor (posudek S1).

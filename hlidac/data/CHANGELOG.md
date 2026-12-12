@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.7.1 – 12. 12. 2026
+
+- Oprava: aktualizace se občas zastavila hned na začátku s hláškou `chmod: cannot access
+  '/var/lib/hlidac/hlidac.db-shm'` (běžící Hlídač zrovna smazal dočasný soubor databáze). Nic se
+  nepokazilo – Hlídač běžel dál ve staré verzi – teď už aktualizace doběhne.
+
 ## 1.7.0 – 12. 12. 2026
 
 - Mapa pokrytí Wi-Fi (menu Síť → Mapa Wi-Fi): nahrajete obrázek pozemku, na mobilu klepnete, kde stojíte,
