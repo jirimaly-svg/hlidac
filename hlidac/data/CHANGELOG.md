@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.7.2 – 12. 12. 2026
+
+- Bezpečnost aktualizací: Hlídač nainstaluje jen verzi, která prošla hlavní větví a testy na GitHubu.
+  Kdyby se do ověřené větve dostala změna jinou cestou, aktualizace se zastaví a Hlídač běží dál ve staré
+  verzi. Když GitHub zrovna neodpoví na kontrolu, aktualizace se odloží (nic se nepokazí).
+- Návod: SSH na Raspberry Pi jen klíčem (Přechod na Raspberry Pi, krok 11), Tailscale nově pro Raspberry Pi
+  s omezením přístupu jen na web Hlídače.
+
 ## 1.7.1 – 12. 12. 2026
 
 - Oprava: aktualizace se občas zastavila hned na začátku s hláškou `chmod: cannot access

@@ -10,6 +10,9 @@ on:
 concurrency:
   group: linux-instalace-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read    # bezpečnostní analýza 12. 12. 2026: jen čtení, nic nezapisují
+
 jobs:
   instalace:
     runs-on: ubuntu-24.04
@@ -17,8 +20,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Stav runneru před instalací
         run: |
           set -x
