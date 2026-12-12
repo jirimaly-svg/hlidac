@@ -35,6 +35,8 @@ WATCHDOG_STALE = 5 * 60      # bez úspěšné kontroly déle než tohle -> syst
 STUCK_ALERT_EVERY = 3600     # upozornění na zaseknuté DNS nejvýš jednou za hodinu (i přes restarty)
 POWER_EVERY = 5 * 60         # napájení a teplotu Raspberry Pi kontrolovat každých 5 minut
 TEMP_ALERT_EVERY = 6 * 3600  # upozornění na přehřátí nejvýš jednou za 6 hodin (i přes restarty)
+OS_EVERY = 3600              # výsledek noční kontroly aktualizací systému číst jednou za hodinu
+OS_ALERT_EVERY = 7 * 86400   # bezpečnostní aktualizace připomenout nejvýš jednou týdně
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 
 
@@ -93,6 +95,7 @@ class HealthMonitor:
         self._dns_alerted = False
         self._last_ping = 0.0
         self._last_power = 0.0
+        self._last_os = 0.0
         self.last_ping_ok: int | None = None
         self.last_ping_error: str | None = None
         self._probe_fails = 0
@@ -151,6 +154,43 @@ class HealthMonitor:
                 self.check_power(t)
             except Exception:
                 log.exception("Kontrola napájení selhala")
+        if not self.trial and t - self._last_os >= OS_EVERY:
+            self._last_os = t
+            try:
+                self.check_os(t)
+            except Exception:
+                log.exception("Kontrola aktualizací systému selhala")
+
+    def check_os(self, t: float, state: dict | None = None) -> None:
+        """Čekající aktualizace systému do mobilu (os.json zapisuje noční hlidac-os-check, jen čteme).
+
+        Bezpečnostní aktualizace nejvýš jednou týdně, restart po novém jádru jednou na běžící jádro.
+        Běžné aktualizace jen na stránce Stav systému - do mobilu by chodily pořád."""
+        from . import oscheck
+        st = oscheck.read_state(now=t) if state is None else state
+        if not st or st.get("stale") or not st.get("ok"):
+            return
+        if st.get("reboot"):
+            kernel = str(st.get("running_kernel") or "?")
+            if self.db.get_setting("os_reboot_alert") != kernel:
+                self.db.set_setting("os_reboot_alert", kernel)
+                with self.db.session() as conn:
+                    add_alert(conn, "health", "warn", "Raspberry Pi čeká na restart (nové jádro systému)",
+                              detail={"co dělat": "sudo reboot, až nevadí pár minut bez internetu doma",
+                                      "pozor": "nerestartovat na dálku – když nenaběhne, doma nepojede internet"},
+                              ts=int(t))
+        n = int(st.get("security") or 0)
+        if n:
+            last = int(self.db.get_setting("os_security_alert_ts") or 0)
+            if not last or t - last >= OS_ALERT_EVERY:
+                self.db.set_setting("os_security_alert_ts", str(int(t)))
+                with self.db.session() as conn:
+                    add_alert(conn, "health", "warn", f"Čekají bezpečnostní aktualizace systému ({n})",
+                              detail={"celkem aktualizací": str(st.get("total") or n),
+                                      "postup": "Hlídač → Stav systému → Aktualizace systému"},
+                              ts=int(t))
+        elif self.db.get_setting("os_security_alert_ts") not in (None, "", "0"):
+            self.db.set_setting("os_security_alert_ts", "0")   # po instalaci příště ohlásit hned
 
     def check_power(self, t: float, power: dict | None = None, temp: float | None = None,
                     boot: str | None = None) -> None:

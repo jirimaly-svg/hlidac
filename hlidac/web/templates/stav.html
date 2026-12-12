@@ -46,6 +46,37 @@
   <div class="small muted" style="margin-top:8px">Odezva = jak dlouho trvá odpověď na dotaz (včetně dotazu na internet). Přepočítává se nejvýš jednou za 5 minut.</div>
 </section>
 
+{% set o = info.os %}
+<section class="panel" style="margin-top:12px" id="os">
+  <h2>Aktualizace systému</h2>
+  {% if not o %}
+  <div class="small muted">Zatím bez údajů. Kontrola běží jednou denně v noci (jen na Linuxu, od této verze
+    Hlídače); ručně: <code>sudo systemctl start hlidac-os-check.service</code>.</div>
+  {% else %}
+  <div class="grid g4">
+    <div class="check"><div class="l">Čeká aktualizací</div><div class="v">{{ o.total if o.ok else '—' }}</div></div>
+    <div class="check"><div class="l">Z toho bezpečnostních</div><div class="v {{ 'bad' if o.security else ('ok' if o.ok else '') }}">{{ o.security if o.ok else '—' }}</div></div>
+    <div class="check"><div class="l">Jádro a firmware</div><div class="v">{{ o.kernel if o.ok else '—' }}</div></div>
+    <div class="check"><div class="l">Restart</div><div class="v {{ 'bad' if o.reboot else 'ok' }}">{{ 'čeká na restart' if o.reboot else 'není potřeba' }}</div>
+      <div class="small muted">jádro {{ o.running_kernel or '—' }}</div></div>
+  </div>
+  <div class="small muted" style="margin-top:8px">Zkontrolováno {{ o.ts|ts }} ({{ o.ts|ago }}).
+    {% if o.ok is false %}<span class="bad">Kontrola selhala: {{ o.error }}</span>{% endif %}</div>
+  {% if o.ok and o.packages %}
+  <details style="margin-top:8px"><summary>Balíky ({{ o.total }})</summary>
+    {% for pk in o.packages %}<div class="kv"><span>{{ pk.name }}{% if pk.security %} <span class="bad">bezpečnostní</span>{% endif %}{% if pk.kernel %} <span class="muted">jádro</span>{% endif %}</span><span class="small muted">{{ pk.old }} → {{ pk.new }}</span></div>{% endfor %}
+    {% if o.total > o.packages|length %}<div class="small muted">… a dalších {{ o.total - o.packages|length }}</div>{% endif %}
+  </details>
+  {% endif %}
+  {% endif %}
+  <div class="small" style="margin-top:10px"><strong>Jak aktualizovat</strong> (Hlídač sám nic neinstaluje ani nerestartuje):
+    <ol style="margin:4px 0 0 18px">
+      <li>Nejdřív kopie celé karty na záložní – jediný návrat zpět, když systém po aktualizaci nenaběhne. Postup v návodu <em>Přechod na Raspberry Pi</em>, oddíl G (Klon karty před aktualizací systému).</li>
+      <li>Přes SSH: <code>sudo apt update &amp;&amp; sudo apt full-upgrade</code></li>
+      <li>Když se aktualizovalo jádro: <code>sudo reboot</code> – asi 2 minuty bez internetu doma, nedělejte to na dálku.</li>
+    </ol></div>
+</section>
+
 <section class="panel" style="margin-top:12px">
   <h2>Zálohy</h2>
   <div class="kv"><span>Poslední automatická záloha</span><strong>{{ (b.last|ts ~ ' (' ~ (b.last|ago) ~ ')') if b.last else '—' }}</strong></div>

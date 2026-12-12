@@ -45,10 +45,13 @@ if [ -d /run/systemd/system ]; then
     systemctl disable --now hlidac-tv.timer >/dev/null 2>&1 || true
     systemctl stop hlidac-tv.service >/dev/null 2>&1 || true
     systemctl disable --now hlidac-update.path >/dev/null 2>&1 || true
+    systemctl disable --now hlidac-os-check.timer >/dev/null 2>&1 || true
+    systemctl stop hlidac-os-check.service >/dev/null 2>&1 || true
     systemctl disable --now hlidac >/dev/null 2>&1 || true
 fi
 rm -f "$UNIT_FILE" /etc/systemd/system/hlidac-update.service /etc/systemd/system/hlidac-update.path \
-    /etc/systemd/system/hlidac-tv.service /etc/systemd/system/hlidac-tv.timer
+    /etc/systemd/system/hlidac-tv.service /etc/systemd/system/hlidac-tv.timer \
+    /etc/systemd/system/hlidac-os-check.service /etc/systemd/system/hlidac-os-check.timer
 rm -rf /var/lib/hlidac-update
 [ -d /run/systemd/system ] && systemctl daemon-reload
 echo "  Služba hlidac odebrána."

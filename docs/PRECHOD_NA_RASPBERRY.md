@@ -343,6 +343,29 @@ Hlídač je jediný DNS server domácnosti. Co se postará samo a co připravit 
       (dočasné heslo z kroku 5). Když karta odejde: vyměnit kartu, zapnout a v kroku 6 obnovit poslední staženou
       zálohu. Stejné Raspberry Pi má stejnou MAC adresu i rezervovanou IP, v routeru se nic nemění.
 
+
+### Klon karty před aktualizací systému
+
+Hlídač jednou denně v noci zjistí, kolik aktualizací systému čeká (stránka **Stav systému → Aktualizace
+systému**, bezpečnostní a restart po novém jádru i do mobilu). Sám nic neinstaluje ani nerestartuje.
+Aktualizace systému nemá návrat zpět – jediná pojistka je kopie celé karty. Před větší aktualizací
+(hlavně když se mění jádro, firmware nebo bootloader) proto:
+
+- [ ] **Kopie karty (spolehlivá cesta, asi 30–40 minut bez internetu doma):**
+  1. V routeru dočasně Primary DNS `0.0.0.0` (nouzový postup výše), aby doma šel internet.
+  2. `sudo poweroff`, kartu z Raspberry Pi do čtečky v notebooku.
+  3. Win32 Disk Imager → *Read* → uložit obraz `hlidac-RRRR-MM-DD.img` na notebook.
+  4. Záložní kartu do čtečky → *Write* stejného obrazu. Původní kartu zpět do Raspberry Pi a zapnout.
+  5. V routeru Primary DNS zpět na IP Raspberry Pi.
+- [ ] **Aktualizace přes SSH:** `sudo apt update && sudo apt full-upgrade`, když se aktualizovalo jádro,
+      `sudo reboot` (asi 2 minuty bez internetu doma – nedělejte to na dálku).
+- **Když po aktualizaci nenaběhne:** vyměňte kartu za záložní – je na ní systém i Hlídač přesně ze dne
+  kopie. Data od té doby doplníte obnovou poslední stažené zálohy (krok 6).
+- Kopie za běhu bez vypínání (`rpi-clone` do karty ve čtečce v USB Raspberry Pi) jde taky, ale na
+  Raspberry Pi OS 13 ji nejdřív ověřte – do té doby platí postup výše.
+- **Další hlavní verzi Raspberry Pi OS** neinstalujte na místě (Raspberry Pi to nepodporuje a rozbilo by to
+  prostředí Pythonu Hlídače): čistá instalace na záložní kartu podle kroků 1–5, obnova zálohy, výměna karet.
+
 ---
 
 ## Když se to nepovede

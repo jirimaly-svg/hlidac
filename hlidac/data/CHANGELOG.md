@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.5.0 – 12. 12. 2026
+
+- Aktualizace systému Raspberry Pi: Hlídač jednou denně v noci zjistí, kolik aktualizací systému čeká
+  a kolik z nich je bezpečnostních (Stav systému → Aktualizace systému). Bezpečnostní aktualizace
+  připomene do mobilu nejvýš jednou týdně, nové jádro čekající na restart jednou. Sám nic neinstaluje
+  ani nerestartuje – postup i s kopií karty před aktualizací je přímo na stránce.
+
 ## 1.4.0 – 10. 12. 2026
 
 - Nová stránka LTE, nebo Starlink? (v menu pod Připojení): porovná vaše změřené LTE (rychlost, večerní

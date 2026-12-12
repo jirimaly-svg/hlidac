@@ -1,4 +1,5 @@
-"""Stav počítače s Hlídačem (stránka /stav): napájení, teplota, místo, paměť, odezva DNS, zálohy.
+"""Stav počítače s Hlídačem (stránka /stav): napájení, teplota, místo, paměť, odezva DNS, zálohy,
+čekající aktualizace systému (``oscheck.py``).
 
 Hlavně pro Raspberry Pi 3B+, kde je Hlídač jediný DNS domácnosti (audit 7. 12. 2026, posudek poradce):
   - podpětí ze slabého zdroje je nejčastější příčina poškozené SD karty,
@@ -19,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import backup
+from . import backup, oscheck
 
 log = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ def collect(svc, now: float | None = None) -> dict:
                      "failed": svc.recorder.failed},
         "dns_running": bool(svc.dns.running),
         "backups": backups(cfg.home, svc.db),
+        "os": oscheck.read_state(now=now),
     }
 
     def _lat():
@@ -228,6 +230,7 @@ def issues(info: dict, now: float) -> list[str]:
         out.append("Některé DNS dotazy se nezapsaly do databáze (internet fungoval, chybí jen v historii).")
     for w in info.get("webs_down") or []:
         out.append(f"Web {w} neběží (Nastavení → Hlídání webů).")
+    out.extend(oscheck.issues(info.get("os")))
     b = info.get("backups") or {}
     if not b.get("downloaded") or now - b["downloaded"] > BACKUP_WARN_DAYS * 86400:
         out.append("Záloha nebyla stažena mimo tento počítač déle než 7 dní (Nastavení → Zálohy).")
