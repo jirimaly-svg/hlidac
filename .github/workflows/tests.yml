@@ -1,12 +1,15 @@
 name: testy
 # Úspora minut GitHub Actions (soukromý repozitář):
 #  - PR se testuje jednou (dřív push + pull_request = dvakrát), push jen do main,
+#  - PR jen na Pythonu 3.11 (nejstarší podporovaný), po sloučení do main oba – stabilni se posune až po obou,
+#  - rozpracovaný (draft) PR se netestuje, až po „Ready for review“,
 #  - automaticky jen Ubuntu; Windows (minuty se počítají dvojnásob) jen ručně:
 #    Actions → testy → Run workflow → zaškrtnout "windows".
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]   # rozpracovaný (draft) PR se netestuje
   workflow_dispatch:
     inputs:
       windows:
@@ -25,8 +28,9 @@ jobs:
       matrix:
         # proměnná repozitáře VLASTNI_RUNNER (např. self-hosted) = testy na vlastním stroji (docs/CI_NA_NOTEBOOKU.md)
         os: ${{ vars.VLASTNI_RUNNER && fromJSON(format('["{0}"]', vars.VLASTNI_RUNNER)) || ((github.event_name == 'workflow_dispatch' && inputs.windows) && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]')) }}
-        python: ["3.11", "3.13"]
+        python: ${{ github.event_name == 'pull_request' && fromJSON('["3.11"]') || fromJSON('["3.11", "3.13"]') }}
     runs-on: ${{ matrix.os }}
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -47,6 +51,7 @@ jobs:
   raspberry:
     # Hlídač běží na Raspberry Pi 3B+ (64bitový Raspberry Pi OS): všechny balíky musí mít hotové
     # sestavení pro aarch64, jinak by se na Raspberry Pi kompilovaly (chybí překladače, 1 GB RAM).
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ${{ vars.VLASTNI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     strategy:
