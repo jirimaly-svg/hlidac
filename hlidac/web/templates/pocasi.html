@@ -181,6 +181,9 @@
     <div class="panel stat"><div class="v">{{ e.last.humidity|num(0) }}<span class="unit"> %</span></div><div class="l">vlhkost</div></div>
     <div class="panel stat"><div class="v">{{ e.last.pressure_hpa|num(1) }}<span class="unit"> hPa</span></div><div class="l">tlak</div></div>
     <div class="panel stat"><div class="v">{{ e.last.gust_kmh|num(0) }}<span class="unit"> km/h</span></div><div class="l">nárazy · srážky {{ e.last.rain_rate_mm|num(1) }} mm/h</div></div>
+    {% if e.last.uv is not none or e.last.solar_wm2 is not none %}
+    <div class="panel stat"><div class="v">{{ e.last.uv|num(1) }}<span class="unit"> UV</span></div><div class="l">UV index{% if e.last.solar_wm2 is not none %} · záření {{ e.last.solar_wm2|num(0) }} W/m²{% endif %}</div></div>
+    {% endif %}
   </div>
   {% endif %}
   <form method="post" action="/pocasi/ecowitt" class="row" style="gap:12px;flex-wrap:wrap">

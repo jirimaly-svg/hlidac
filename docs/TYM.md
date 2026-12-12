@@ -33,7 +33,7 @@ na Heltec V4.3 s jedním článkem Li-ion 18650 (#102), meteostanice WS69 + GW20
 
 Pořadí podle architekta. Každý úkol = jeden malý PR.
 
-1. **`meteo` + architekt – ukládat směr větru, UV a světlo z WS69.** Dnes se zahazují (test
+1. **HOTOVO (1.8.0, PR čeká) – `meteo` + architekt: ukládat směr větru, UV a světlo z WS69.** Dříve se zahazovaly (test
    `tests/test_pocasi_ws69.py` to drží jako `xfail`). Potřeba migrace, která jen přidá sloupce do
    `ecowitt_raw` (sdílený `db.py` → architekt), pak `parse()` a metriky čidel. Ověřit název pole baterie
    venkovní jednotky (`wh65batt`?) na skutečném výstupu GW2000.
