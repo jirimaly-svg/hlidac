@@ -193,7 +193,7 @@ class Services:
         self.recorder.stop()
 
     def _maintenance(self) -> None:
-        # první údržba krátce po startu (notebook nemusí běžet celou hodinu), pak každou hodinu
+        # první údržba krátce po startu (po restartu či aktualizaci nemusí Hlídač běžet celou hodinu), pak každou hodinu
         delay = 120
         while not self._stop.wait(delay):
             delay = 3600

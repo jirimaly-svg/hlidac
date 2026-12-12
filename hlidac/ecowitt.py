@@ -1,5 +1,14 @@
 """Vlastní meteostanice Ecowitt: příjem dat přímo v domácí síti, bez cloudu.
 
+Počítá se s bránou GW2000 (LAN, bez displeje), venkovní jednotkou WS69 (7v1: teplota, vlhkost,
+vítr, nárazy, směr, srážky, UV a světlo) a teploměry WH31 (kanály 1–8). Hlídač běží na Raspberry Pi.
+Z WS69 se zatím ukládá teplota, vlhkost, vítr, nárazy a srážky; směr větru, UV a světlo se
+zahazují (viz tests/test_pocasi_ws69.py).
+
+Upozornění: WS69 je u nás na plotě ve výšce asi 1,5 m, ne na standardních 10 m (vítr) a 2 m
+na volném prostranství (teplota). Vítr je tam slabší a turbulentní, teplotu ovlivňuje plot a zeď
+(sálání, stín). Hodnoty ukazují poměry u domu, ne oficiální meteorologické měření.
+
 Brány a konzole Ecowitt (GW1100, GW2000, HP2550, WS2910 …) umějí v aplikaci WS View Plus /
 Ecowitt v části *Weather Services → Customized* posílat data na vlastní server. Hlídač pro to
 otevře malý HTTP příjem na zvoleném portu (výchozí 8091) a přijímá protokol „Ecowitt“

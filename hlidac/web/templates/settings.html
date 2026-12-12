@@ -127,7 +127,7 @@
           <tr><td colspan="2"><label><input type="checkbox" name="domains" value="1" {% if ns.domains %}checked{% endif %}> ostatní nové domény <span class="muted small">(bývá jich hodně)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="router" value="1" {% if ns.router %}checked{% endif %}> změny nastavení routeru <span class="muted small">(vážné chodí vždy)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="sms_fwd" value="1" {% if ns.sms %}checked{% endif %}> SMS z routeru <span class="muted small">(celý text; ve stručném režimu jen „nová SMS“)</span></label></td></tr>
-          <tr><td colspan="2"><label><input type="checkbox" name="health" value="1" {% if ns.health %}checked{% endif %}> Hlídač neběžel (pád, vypnuté PC) <span class="muted small">(nefunkční DNS chodí vždy)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="health" value="1" {% if ns.health %}checked{% endif %}> Hlídač neběžel (pád, vypnutý počítač) <span class="muted small">(nefunkční DNS chodí vždy)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="upload" value="1" {% if ns.upload %}checked{% endif %}> neobvykle mnoho odeslaných dat <span class="muted small">(zařízení posílá ven mnohem víc než za poslední 4 týdny; neznámé zařízení hlásím vždy)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="activity" value="1" {% if ns.activity %}checked{% endif %}> neobvyklá aktivita zařízení <span class="muted small">(známé zařízení je v noci 0–5 h mnohem aktivnější než za poslední 4 týdny; zařízení, které pravidelně komunikovalo, je den potichu)</span></label></td></tr>
           <tr><td colspan="2"><label><input type="checkbox" name="sensors" value="1" {% if ns.sensors %}checked{% endif %}> vlastní čidla <span class="muted small">(čidlo nehlásí, slabá baterie, hodnota mimo nastavený rozsah, náhlá změna; nastavení na stránce <a href="/cidla">Čidla</a>)</span></label></td></tr>
@@ -143,7 +143,7 @@
       </div>
     </div>
     <h2 style="margin-top:14px">Hlídání Hlídače zvenku <span class="muted small">(volitelné)</span></h2>
-    <p class="small muted">Když Hlídač nebo celé PC úplně stojí, nemůže nic poslat sám. Pomůže bezplatná služba
+    <p class="small muted">Když Hlídač nebo celý počítač, na kterém běží, úplně stojí, nemůže nic poslat sám. Pomůže bezplatná služba
       <strong>healthchecks.io</strong>: založ si účet, přidej kontrolu (Period 5 minut, Grace 10 minut), v Integrations
       připoj Telegram nebo ntfy a sem vlož její Ping URL. Hlídač ji volá každých 5 minut; když volání přestanou chodit
       (nebo neběží DNS senzor), služba ti napíše sama.</p>
@@ -285,7 +285,7 @@ https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }
     <input id="restore-pw" type="password" name="gui_password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:150px">
     <button class="btn">Obnovit ze zálohy</button>
   </form>
-  <p class="small muted">Nahraj soubor <span class="mono">.db.gz</span> stažený odsud (třeba z notebooku). Nahradí se všechno:
+  <p class="small muted">Nahraj soubor <span class="mono">.db.gz</span> stažený odsud (třeba z předchozího počítače s Hlídačem). Nahradí se všechno:
     zařízení, historie, nastavení i heslo do Hlídače (platí heslo z doby zálohy). Současná data se předtím uloží jako záloha.
     <strong>Záloha obsahuje i heslo k routeru a token Telegramu</strong> – neposílej ji nikomu a neukládej do cloudu.</p>
 </div>

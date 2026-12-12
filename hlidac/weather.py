@@ -1,8 +1,10 @@
 """Počasí u měření LTE: zhoršuje déšť, sníh, vítr nebo mráz internet doma?
 
-Zdroj zatím jen Open-Meteo (zdarma, bez klíče): hodinová data pro souřadnice obce. Později
-k němu přibude vlastní meteostanice (Ecowitt) jako další ``source`` ve stejné tabulce - pro
-vyhodnocení má pak přednost, protože měří přímo u domu.
+Zdroj: Open-Meteo (zdarma, bez klíče): hodinová data pro souřadnice obce. Vlastní meteostanice
+Ecowitt (ecowitt.py: WS69 na plotě ve výšce asi 1,5 m + brána GW2000) je další ``source`` ve stejné
+tabulce - pro vyhodnocení má přednost, protože měří přímo u domu. Pozor: ve výšce 1,5 m u plotu je
+vítr slabší a teplotu ovlivňuje okolí, takže to není standardní stanice (10 m vítr, 2 m teplota).
+Open-Meteo zůstává zálohou a zdrojem předpovědi.
 
 Je to nové odchozí spojení (api.open-meteo.com, při nastavení obce i geocoding-api.open-meteo.com),
 proto je ve výchozím stavu vypnuté a zapíná se na stránce Připojení. Ven jde jen poloha obce
@@ -360,14 +362,14 @@ def _diff(a, b):
     return None if a is None or b is None else round(a - b, 1)
 
 
-SETTLE_GAP = 20 * 60        # mezera v měření delší než tohle = Hlídač (notebook) neběžel
+SETTLE_GAP = 20 * 60        # mezera v měření delší než tohle = Hlídač (Raspberry Pi) neběžel
 SETTLE_SECONDS = 15 * 60    # po startu měření nebo po výpadku internetu se 15 min nepočítá do vlivu počasí
 
 
 def iter_settled(rows, since: int):
     """Měření, která do vlivu počasí patří: bez „BEZ SÍTĚ“ a bez úvodní řady problémových
     měření po výpadku internetu nebo po startu měření (nejvýš SETTLE_SECONDS). Router po výpadku
-    nebo po probuzení notebooku chvíli hledá síť a měření pak vypadají špatně bez ohledu na počasí
+    nebo po restartu Raspberry Pi chvíli hledá síť a měření pak vypadají špatně bez ohledu na počasí
     (špičky 1. a 4. 12. 2026). První měření v pořádku okno ukončí - dobrá data se nezahazují."""
     prev = None
     settle_until = 0

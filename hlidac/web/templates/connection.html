@@ -156,7 +156,7 @@
       {% endfor %}
     </table>
     {% else %}<div class="empty">Za zvolené období žádné výpadky.</div>{% endif %}
-    <p class="small muted">Výpadek = měření bez jediné odpovědi z internetu. Když notebook/PC spí, neměří se – mezera v grafu není výpadek.</p>
+    <p class="small muted">Výpadek = měření bez jediné odpovědi z internetu. Když počítač s Hlídačem spí nebo je vypnutý, neměří se – mezera v grafu není výpadek.</p>
   </div>
   <div class="panel">
     <h2>Verdikty</h2>
@@ -169,7 +169,7 @@
     </table>
     <p class="small muted">ZHORŠENÉ: odezva nad 100 ms, SNR pod 0, ztráta nad 10 % nebo kolísání (jitter) nad 50 ms.
       POMALÉ: odezva nad 300 ms, rychlost pod 5 Mbit/s nebo ztráta nad 30 %.
-      BEZ SÍTĚ: neodpovídal ani router (počítač odpojený od Wi-Fi) – nepočítá se jako výpadek LTE ani do podílu OK.</p>
+      BEZ SÍTĚ: neodpovídal ani router (počítač s Hlídačem odpojený od sítě) – nepočítá se jako výpadek LTE ani do podílu OK.</p>
   </div>
 </div>
 
@@ -336,7 +336,7 @@
       <tr><td>RSRQ</td><td>kvalita vč. zatížení buňky: nad −10 výborná, −10 až −15 průměrná, pod −15 slabá</td></tr>
       <tr><td>SNR</td><td>signál/šum: nad 20 výborný, 13–20 dobrý, 0–13 slabší, pod 0 špatný</td></tr>
       <tr><td>Odezva</td><td>pod 50 ms výborná, do 100 dobrá, do 300 znatelná</td></tr>
-      <tr><td>Router</td><td>vysoká odezva routeru = problém Wi-Fi k počítači, ne LTE</td></tr>
+      <tr><td>Router</td><td>vysoká odezva routeru = problém spojení (Wi-Fi nebo kabel) mezi routerem a počítačem s Hlídačem, ne LTE</td></tr>
     </table>
   </div>
 </div>

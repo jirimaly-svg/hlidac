@@ -3,6 +3,8 @@
 1. **Archiv** - při každém stažení počasí se uloží, co Open-Meteo předpovídalo na hodiny za
    1, 3, 6, 12, 24 a 48 h (``weather_forecast_archive``). Bez archivu by se nedalo zpětně
    zjistit, jak moc se předpověď u tebe plete.
+   (Stanice je ve výšce asi 1,5 m u plotu: oprava učí předpověď na poměry u domu, ne na standardní
+   měření; vítr tam bývá nižší než ve 10 m.)
 2. **Přesnost** - archiv se porovná se skutečností: vlastní stanice Ecowitt (když má dost dat),
    jinak zpětné údaje Open-Meteo (ty jsou ale výstup téhož modelu, takže ukazují jen, jak se
    předpověď mění s blížícím se časem, ne skutečnou chybu u domu).

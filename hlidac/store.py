@@ -85,7 +85,7 @@ def fix_self_device(conn, mac: str, ip: str, host: str | None = None) -> None:
     """Srovná záznam 'Tento počítač' s počítačem, na kterém Hlídač právě běží.
 
     - Starší verze mohla uložit MAC jiné síťové karty téhož počítače: záznam se přepíše na správnou MAC.
-    - Přenos zálohy na jiný počítač (notebook → Linux Mint): v DB je jako 'Tento počítač' starý počítač.
+    - Přenos zálohy na jiný počítač (např. Windows notebook → Raspberry Pi 3B+, 10. 12. 2026): v DB je jako 'Tento počítač' starý počítač.
       Ten se stane běžným známým zařízením („Předchozí počítač s Hlídačem“, historie zůstane jeho)
       a 'Tento počítač' je nový. Jiný počítač pozná podle toho, že jeho MAC už v DB je jako jiné
       zařízení, nebo že se změnilo jméno počítače či systém (``settings.self_host``).

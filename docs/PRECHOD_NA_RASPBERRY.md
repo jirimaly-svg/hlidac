@@ -1,12 +1,18 @@
-# Hlídač na Raspberry Pi 3B+ – co koupit a postup přechodu
+# Hlídač na Raspberry Pi 3B+ – přechod z notebooku, návod pro reinstalaci a nákupní seznam
 
-Všechno v jednom: nákupní seznam, přechod z notebooku na Raspberry Pi a připojení meteostanice
-Ecowitt, měření televizního signálu a včelí váhy. Rozhodnuto 7. 12. 2026: **celý Hlídač běží na Raspberry Pi 3B+**, které je
-stále zapnuté. Herní PC Hlídač nepotřebuje, později na něm poběží jen lokální AI, která čte data
-z Raspberry Pi.
+**Hotovo (10. 12. 2026):** Hlídač je nainstalovaný na Raspberry Pi 3B+ (RPi; 64bitový Raspberry Pi OS Lite,
+bez monitoru, přístup přes SSH, stále zapnuté, IP 192.168.1.101, uživatel `pi`, hostname `Pi`). Data z notebooku
+se obnovila ze zálohy a měření na notebooku je vypnuté. Aktualizace tlačítkem funguje. **Celý Hlídač běží na RPi.**
 
-Raspberry Pi nemá monitor ani klávesnici. Hlídač je webová aplikace, otevírá se v prohlížeči
-z notebooku, PC nebo mobilu na adrese `http://<IP Raspberry Pi>:8080`. Upozornění chodí do Telegramu.
+Tenhle dokument je teď hlavně **návod pro případnou reinstalaci** (nová SD karta, výměna RPi) a podklad pro
+doplnění meteostanice, televizního tuneru a včelí váhy. Kroky v části B jsou zapsané jako provedený postup; v
+reinstalaci je projdete stejně.
+
+**Herní PC** (Linux Mint) je jen nadstavba: lokální AI (fáze 4), AI-Agent-Hub, později kopie záloh. Hlídač na
+něm nezávisí, data tečou jen z PC na RPi. Rozhodnutí z 7. 12. 2026 („celý Hlídač na RPi“) platí.
+
+Hlídač je webová aplikace, otevírá se v prohlížeči z PC nebo mobilu na adrese `http://<IP RPi>:8080`
+(tedy `http://192.168.1.101:8080`). Upozornění chodí do Telegramu.
 
 > **Stav k 10. 12. 2026:** kroky 1–7 a Telegram hotové (Raspberry Pi 192.168.1.101, verze 1.0.x,
 > aktualizace tlačítkem funguje). Zbývá krok 8 (zkouška DNS – `nslookup seznam.cz 192.168.1.101` z notebooku
@@ -19,11 +25,12 @@ Internet se dá kdykoli vrátit do stavu bez Hlídače: v routeru **Primary DNS 
 
 ---
 
-## A. Co koupit
+## A. Co koupit (nákupní seznam, upravený podle stavu k 12. 12. 2026)
 
-Ceny jsou orientační (prosinec 2026), u položek bez ceny záleží na obchodě.
+Ceny jsou orientační (prosinec 2026). Raspberry Pi, zdroj a SD karta jsou už pořízené; seznam slouží i při výměně dílů.
+Co je u meteostanice a včelí váhy objednané, říká tabulka u příslušné části.
 
-### Raspberry Pi (Raspberry Pi 3B+, zdroj a SD kartu už máte)
+### Raspberry Pi 3B+ (zdroj a SD kartu už máte)
 
 | Položka | Ks | Cena | Poznámka |
 |---|---|---|---|
@@ -36,45 +43,60 @@ Zdroj: oficiální 5 V / 2,5 A. Se slabším se Raspberry Pi samo restartuje.
 
 ### Meteostanice Ecowitt (bez displeje)
 
-| Položka | Ks | Cena | Poznámka |
-|---|---|---|---|
-| Brána **Ecowitt GW1200** (místo nedostupné GW2000) | 1 | ~32 € | Jen Wi-Fi, jinak pro Hlídač stejná. Měří i teplotu, vlhkost a tlak uvnitř. Jde i **GW2000** (navíc síťový kabel) nebo **GARNI GTway Plus** (Alza) – Hlídači stačí jakákoli brána, která umí *Customized* s protokolem Ecowitt. |
-| Venkovní jednotka **Ecowitt WS90** (7 v 1: teplota, vlhkost, vítr, déšť, světlo, UV) | 1 | od ~4 950 Kč | Bez pohyblivých dílů, napájí ji solární článek, záloha 2× AA. **Pozor: verze „powered by Shelly“ nekupovat** – vysílá přes Bluetooth/Zigbee a s bránou Ecowitt/GARNI nefunguje. Potřebná je standardní verze 868 MHz (RF). Výhodnější bývá sada **Wittboy** (WS90 + GW2000). |
-| Teploměr a vlhkoměr **Ecowitt WN31 (WH31)** | 4 | ~11 € za kus | Čtyři místa, kde chcete měřit teplotu (dílna, sklep, sklad medu, venku pod stříškou…). Do vody, půdy nebo úlu místo něj **WN34** se sondou. Brána jich přijme až 8. |
-| Baterie AA lithium (Energizer Ultimate Lithium L91) | 2 + 4× 1 | ~50 Kč za kus | 2 do WS90 jako záloha, 1 do každého WN31 (vydrží i mráz). |
+Objednáno ze satelitnishop.cz; zatím ne všechno dorazilo. Platí **WS69 + GW2000 + WH31**.
+
+| Položka | Ks | Poznámka |
+|---|---|---|
+| Venkovní jednotka **Ecowitt WS69** | 1 | Na plotě ve výšce asi 1,5 m (ne výš), volně, mimo střechu a stromy. Pásmo 868 MHz (RF). |
+| Brána **Ecowitt GW2000** (síťový kabel do routeru, bez displeje) | 1 | Hlídači stačí jakákoli brána, která umí *Customized* s protokolem Ecowitt. |
+| Teploměr a vlhkoměr **Ecowitt WH31** (prodává se i jako WN31) | asi 4 | Teplota asi na čtyřech místech (dílna, sklep, sklad medu, venku pod stříškou…). Brána jich přijme až 8. Do vody, půdy nebo úlu místo něj **WN34** se sondou. |
+| Baterie AA lithium (Energizer Ultimate Lithium L91) | podle jednotek | Do WH31 (vydrží i mráz) a jako záloha do venkovní jednotky podle jejího návodu. |
+
+*Původní návrh (neplatí):* venkovní jednotka WS90 (7 v 1), brána GW1200 nebo GARNI GTway Plus. Kdyby někdo
+přesto zvažoval WS90: **verzi „powered by Shelly“ nekupovat** – vysílá přes Bluetooth/Zigbee a s bránou
+Ecowitt nefunguje; potřebná je standardní verze 868 MHz (RF).
 
 ### Televizní signál
 
 | Položka | Ks | Cena | Poznámka |
 |---|---|---|---|
-| USB tuner **Hauppauge WinTV-dualHD** (DVB-T2) | 1 | ~70 € (oficiální obchod) | Ověřený pod Linuxem a na Raspberry Pi. Pozor na přemrštěné ceny u některých prodejců. |
+| USB tuner **Hauppauge WinTV-dualHD** (DVB-T2) | 1 | ~70 € (oficiální obchod) | Ověřený pod Linuxem a na RPi. Anténa pro tuner je na půdě. Pozor na přemrštěné ceny u některých prodejců. |
 | Anténní rozbočovač 1→2 (F konektory) + krátký koaxiální kabel s redukcí na tuner (IEC) | 1 | ~100–200 Kč | Jeden výstup do televize, druhý do tuneru. |
 
-### Včelí váha – prototyp na 2 úly
+### Včelí váha – prototyp
 
-| Položka | Ks | Cena | Kde |
+Vše k váze (návrh, zapojení, podložka): [VCELI_VAHA.md](VCELI_VAHA.md). Váhu staví uživatel sám (pájí).
+
+| Položka | Ks | Stav | Poznámka |
 |---|---|---|---|
 | **Heltec WiFi LoRa 32 V4.3** (868 MHz) | 2 | objednáno 12. 12. 2026 | Jeden k úlům (uzel), jeden domů (přijímač). Nahradil XIAO ESP32S3 + Wio-SX1262. |
 | Tenzometr **YZC-1B 200 kg** | 2 | ~24,76 € (~620 Kč) | LaskaKit (kód LA131068G), AliExpress. Jeden na úl. |
 | Převodník **HX711** (modul) | 3 | ~40–80 Kč | LaskaKit, GME, AliExpress. Jeden na úl, jeden do zásoby. |
 | Článek Li-ion 18650, 3 000+ mAh, s ochranou | 1 (+1 do zásoby) | ~200 Kč | Napájení uzlu do konektoru baterie na desce. |
 | Držák 1× 18650 + kabel SH1.25-2P + vypínač | 1 | ~100 Kč | LaskaKit, GME, AliExpress |
-| Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | ~150–250 Kč | GME, Hadex |
+| Krabička IP65 ~120×80×50 mm + 2–3 průchodky PG7 | 1 | objednáno 12. 12. 2026 | GME, Hadex |
 | Kabel 4žilový stíněný, k úlům | pár metrů | ~20 Kč/m | GME, Hadex |
 | Šrouby a distanční podložky k tenzometru (M5/M6 podle kusu) | 2 sady | drobné | železářství |
 | Voděodolná překližka 18 mm, 2 desky ~55 × 45 cm na každý úl (Langstroth) | 2 sady | doma / dřevo | podložka pod úl |
 
-Přijímač doma nepotřebuje vlastní nabíječku: napájí se USB kabelem z Raspberry Pi.
+*Původní návrh (neplatí jako hlavní cesta):* Seeed XIAO ESP32S3 & Wio-SX1262 Kit s napájením 3× AA lithium.
+Firmware ho dál umí.
 
-**Shrnutí:** Raspberry Pi 0–700 Kč (jen karta), meteostanice zhruba 6 500–7 500 Kč, televizní tuner zhruba 2 000 Kč, včelí váha
-na 2 úly zhruba 2 500 Kč (každý další úl ~800 Kč: tenzometr, HX711, podložka, kabel).
+Přijímač doma nepotřebuje vlastní nabíječku: napájí se USB kabelem z RPi.
+
+**Orientačně:** RPi 0–700 Kč (jen karta), televizní tuner zhruba 2 000 Kč. Ceny meteostanice a váhy viz objednávky;
+u váhy závisí na počtu úlů a na rozhodnutí o napájení.
 
 ---
 
-## B. Přechod Hlídače z notebooku na Raspberry Pi
+## B. Přechod Hlídače z notebooku na Raspberry Pi (proveden 10. 12. 2026, návod pro reinstalaci)
 
-Počítejte zhruba se 2 hodinami, většinu času se jen čeká. Všechno se dělá z notebooku. Hlídač na notebooku
-nechte běžet, dokud v kroku 9 nepřepnete router.
+Takto přechod proběhl a takto se postupuje i při reinstalaci na novou kartu. Počítejte zhruba se 2 hodinami,
+většinu času se jen čeká. Všechno se dělá z Windows PowerShellu (SSH). Při přechodu běžel Hlídač na notebooku,
+dokud se v kroku 9 nepřepnul router; při samotné reinstalaci na RPi tento předpoklad odpadá (viz „Když karta odejde“ v části F).
+
+V příkladech je `uzivatel` jméno z kroku 1 (u hotové instalace `pi`) a `hlidac.local` hostname z kroku 1
+(u hotové instalace `Pi`); kdyby jméno nefungovalo, použijte IP RPi (192.168.1.101).
 
 ### 1. Připravit SD kartu (na notebooku)
 
@@ -85,15 +107,15 @@ nechte běžet, dokud v kroku 9 nepřepnete router.
     Musí být 64bitový, na 32bitovém se Hlídač nenainstaluje.
   - **Úložiště:** vaše SD karta
 - [ ] Na dotaz „Použít vlastní nastavení?“ zvolte **Upravit nastavení**:
-  - jméno počítače (hostname): `hlidac`
-  - uživatelské jméno a heslo: vlastní (heslo si zapište, budete ho potřebovat při přihlášení přes SSH)
+  - jméno počítače (hostname): `Pi` (v příkladech níže `hlidac.local` nahraďte svým jménem, tedy `Pi.local`)
+  - uživatelské jméno (`pi`) a heslo: vlastní (heslo si zapište, budete ho potřebovat při přihlášení přes SSH)
   - Wi-Fi **nenastavovat** (Raspberry Pi bude na kabelu)
   - místní nastavení: časové pásmo **Europe/Prague**, klávesnice `cz`. Na časovém pásmu závisí noční
     rozbor počasí i čas denního souhrnu.
   - záložka Služby: **Povolit SSH**, přihlášení heslem
 - [ ] Uložte, potvrďte a nechte kartu zapsat.
 - **Kontrola, že se nastavení použilo:** když Raspberry Pi v routeru (nebo na stránce Zařízení v Hlídači) vidíte
-  jako `raspberrypi` a `ssh` hlásí *Connection refused*, Imager vlastní nastavení nezapsal (SSH je vypnuté).
+  jako `raspberrypi` (místo zadaného jména) a `ssh` hlásí *Connection refused*, Imager vlastní nastavení nezapsal (SSH je vypnuté).
   Kartu nahrajte znovu a na dotaz „Použít vlastní nastavení?“ opravdu zvolte **Upravit nastavení → Uložit → Ano**.
   Jméno v routeru se může chvíli držet staré – rozhoduje, jestli `ssh` pustí k zadání hesla.
 - Místo SD karty jde použít i **USB flashku** (8 GB a víc): v Imageru ji zvolte jako úložiště, z Raspberry Pi
@@ -105,7 +127,7 @@ nechte běžet, dokud v kroku 9 nepřepnete router.
 
 - [ ] SD kartu do Raspberry Pi, síťový kabel do routeru, nakonec zdroj. Za 2–3 minuty je připravené.
 - [ ] V routeru (http://tplinkmodem.net → Advanced → Network → LAN Settings → **Address Reservation**)
-      najděte zařízení `hlidac` a zarezervujte mu jeho IP adresu. Adresu si zapište, dál se jí říká
+      najděte zařízení (podle hostname) a zarezervujte mu jeho IP adresu. Adresu si zapište, dál se jí říká
       **IP Raspberry Pi**.
 
 ### 3. Připojit se z notebooku (SSH)
@@ -261,27 +283,27 @@ vypne až poté, co klíč prokazatelně funguje.
 
 ---
 
-## C. Meteostanice Ecowitt (až ji budete mít)
+## C. Meteostanice Ecowitt (WS69 + GW2000 + WH31; až ji budete mít doma)
 
-1. **Bránu** (GW1200, GW2000 nebo GARNI) zapojte do napájení (GW2000 i kabelem do routeru). V aplikaci
-   **Ecowitt** v mobilu ji přidejte podle návodu v krabici a připojte k domácí Wi-Fi. V routeru jí zarezervujte IP adresu.
-2. **WS90** postavte venku na tyč (Ø 25 mm) volně, mimo střechu a stromy, natočenou podle návodu (šipka na sever).
-   Do WS90 dejte 2× AA lithium. Brána ji najde sama do pár minut.
-3. **WN31** (4×): na každém přepínejte jiný kanál (1–4), vložte baterii a rozmístěte. Brána je najde sama.
+1. **Bránu GW2000** zapojte do napájení a kabelem do routeru. V aplikaci
+   **Ecowitt** v mobilu ji přidejte podle návodu v krabici. V routeru jí zarezervujte IP adresu.
+2. **WS69** upevněte na plot ve výšce asi 1,5 m (ne výš), volně, mimo střechu a stromy, natočenou podle návodu
+   (šipka na sever). Baterie vložte podle návodu k jednotce. Brána ji najde sama do pár minut.
+3. **WH31** (asi 4×): na každém přepínejte jiný kanál (1–4), vložte baterii a rozmístěte. Brána je najde sama.
 4. V Hlídači: **Počasí → Vlastní meteostanice Ecowitt → zapnout příjem** (port 8091).
 5. V aplikaci Ecowitt (nebo WS View Plus) u brány: **Weather Services → Customized**: Enable,
-   protokol **Ecowitt**, Server IP = **IP Raspberry Pi**, Path `/data/report/`, Port `8091`, Interval `60`.
-6. Do minuty se v Hlídači ukáže stanice s tlačítkem **Přijmout**. Po přijetí se WN31 a baterie objeví
+   protokol **Ecowitt**, Server IP = **IP RPi**, Path `/data/report/`, Port `8091`, Interval `60`.
+6. Do minuty se v Hlídači ukáže stanice s tlačítkem **Přijmout**. Po přijetí se WH31 a baterie objeví
    na stránce **Čidla**, kde je pojmenujete podle místa a nastavíte případné hranice.
 
-Hlídač pak bere srážky a vítr přímo od domu místo z Open-Meteo, ukazuje trend tlaku a po 2 týdnech
+Hlídač pak bere srážky a vítr přímo od domu místo z Open-Meteo (ta zůstává jako záloha a předpověď), ukazuje trend tlaku a po 2 týdnech
 začne opravovat předpověď podle vaší stanice. Všechno se počítá na Raspberry Pi.
 
 ---
 
 ## D. Televizní signál (až budete mít tuner)
 
-Televizor sílu signálu nikomu nepředává, proto ji měří tuner v Raspberry Pi na stejné anténě. Hlídač pak
+Televizor sílu signálu nikomu nepředává, proto ji měří USB tuner v RPi na stejné anténě (anténa je na půdě). Měření běží jako služba `hlidac-tv`. Hlídač pak
 upozorní, když signál slábne nebo multiplex vypadne, a na stránce **Počasí** ukáže, jestli vadí sníh,
 námraza nebo déšť.
 
@@ -299,7 +321,7 @@ námraza nebo déšť.
 4. U každého nastavte upozornění, např. `lock 1` (multiplex se nenaladil) a `cn_db 15` (odstup signálu
    od šumu pod 15 dB = obraz brzy začne kostičkovat). Přesnou hranici upravíte po týdnu podle naměřených hodnot.
 
-5. **Pošlete mi jeden surový výpis tuneru**, ať ověřím, že Hlídač hodnoty čte správně (každý tuner je
+5. **Pošlete hlavnímu architektovi jeden surový výpis tuneru**, ať ověří, že Hlídač hodnoty čte správně (každý tuner je
    vypisuje trochu jinak):
    ```
    sudo -u hlidac-tv /opt/hlidac/venv/bin/python -I -m hlidac.tv vypis --kanaly 21
@@ -318,18 +340,19 @@ Odebrat: `sudo bash scripts/linux/tv-install.sh --remove`.
 ## E. Včelí váha (až dorazí díly)
 
 Podrobnosti k nahrání firmwaru a zapojení: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md),
-návrh a podložka: [VCELI_VAHA.md](VCELI_VAHA.md).
+návrh a podložka: [VCELI_VAHA.md](VCELI_VAHA.md). Deska uzlu i přijímače je **Heltec WiFi LoRa 32 V4.3** (2 kusy objednané 12. 12. 2026);
+XIAO ESP32S3 + Wio-SX1262 byl původní návrh. Tenzometry zatím nejsou objednané, celý postup je tedy plán.
 
 1. **Firmware:** na GitHubu Actions → **firmware** → poslední zelený běh → Artifacts →
    `vceli-vaha-firmware`. Na notebooku v Chrome nebo Edge otevřete https://espressif.github.io/esptool-js/
-   a nahrajte do jedné desky `vceli-vaha-prijimac.bin`, do druhé `vceli-vaha-uzel.bin` (adresa 0x0).
+   a nahrajte do jedné desky `vceli-vaha-heltec-prijimac.bin`, do druhé `vceli-vaha-heltec-uzel.bin` (každý soubor od adresy 0x0; soubory bez `heltec` v názvu jsou pro původní desky XIAO).
    **Antény nasaďte dřív, než desky zapnete.**
 2. **Hlídač:** **Čidla → Příjem dat z čidel** zapnout (port 8092).
 3. **Přijímač:** zapojte ho USB kabelem do Raspberry Pi. Vytvoří Wi-Fi `VceliVaha-prijimac`
    (heslo `vcelivaha`). Připojte se z mobilu, otevřete http://192.168.4.1 a zadejte domácí Wi-Fi,
    adresu Hlídače `<IP Raspberry Pi>:8092` a **klíč** (náhodný řetězec aspoň 16 znaků, nikam ho nepište).
    V Hlídači na stránce Čidla přijměte čidlo `vaha-prijimac`.
-4. **Uzel:** zapojte podle firmwaru (tenzometr YZC-1B → HX711 u úlu → kabel k uzlu, baterie do pinu 5V).
+4. **Uzel:** zapojte podle firmwaru (tenzometr YZC-1B → HX711 u úlu → kabel k uzlu, napájení: jeden článek Li-ion 18650 do konektoru baterie na desce, viz část A; 3× AA do pinu 5V patří jen k původnímu XIAO).
    Při prvním zapnutí vytvoří Wi-Fi `VceliVaha-uzel`: zadejte **stejný klíč** a počet úlů.
 5. **Dosah:** prvních 10 minut posílá uzel zprávu každých 30 s. Postavte ho u úlů a v Hlídači sledujte,
    že přicházejí data od `ul-1`, `ul-2` a jaký je signál (`rssi`).
@@ -346,7 +369,7 @@ Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když
 
 - [ ] **Jednou týdně** si zálohu stáhněte do notebooku: Nastavení → Zálohy databáze → u nejnovější zálohy
       heslo → **Stáhnout**. Ukládejte ji jen u sebe, ne do cloudu.
-- Až bude herní PC, doplníme automatické kopírování záloh na něj, kdykoli bude zapnuté.
+- Až bude herní PC sestavené, doplní se automatické kopírování záloh na něj, kdykoli bude zapnuté (zatím neexistuje).
 
 **Když karta odejde:** nová karta, kroky 1–5 a v kroku 6 obnovíte poslední staženou zálohu.
 
