@@ -34,7 +34,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 |---|---|
 | `config.py` | `hlidac.toml` v datovém adresáři, výchozí hodnoty |
 | `db.py` | schéma SQLite, připojení (WAL, každé vlákno má vlastní spojení) |
-| `dns_sensor.py` | přeposílací DNS server; odpověď nemění, jen zaznamená dotaz |
+| `dns_sensor.py` | přeposílací DNS server; odpověď nemění, jen zaznamená dotaz. UDP dotaz, na který router do 1 s neodpoví, pošle znovu po 1 a 2 s (stejné bajty i ID, `RESEND_AFTER`) – jen uvnitř `dns.timeout`, takže klient nečeká déle než dřív; TCP se neopakuje; vypnout jde `[dns] opakovat = false` |
 | `store.py` | zápis dotazů, správa zařízení, upozornění, retence |
 | `discovery.py`, `netutil.py` | sken sítě bez Npcap a bez práv správce (systém sám provede ARP dotaz) |
 | `categorize.py` | kategorie domén: ruční volba > nejspecifičtější shoda (pravidlo > seznam) > neznámé |

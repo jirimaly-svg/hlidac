@@ -29,6 +29,9 @@ port = 53
 # který je pošle dál DNS serveru operátora - chování sítě se tak nemění.
 upstream = ["192.168.1.1"]
 timeout = 3.0
+# Když router do 1 s neodpoví, pošle se mu tentýž dotaz znovu (a po 2 s ještě jednou) - ztracený
+# paket tak nečeká celé 3 s. Celkový čas na odpověď (timeout) se tím neprodlužuje. false = vypnuto.
+opakovat = true
 
 [web]
 # 127.0.0.1 = GUI jen z tohoto počítače. Pro přístup z jiných zařízení v síti
@@ -75,6 +78,7 @@ class Config:
     dns_port: int = 53
     dns_upstream: list[str] = field(default_factory=lambda: ["192.168.1.1"])
     dns_timeout: float = 3.0
+    dns_resend: bool = True        # [dns] opakovat: znovu poslat UDP dotaz po 1 a 2 s (uvnitř timeoutu)
     web_host: str = "127.0.0.1"
     web_port: int = 8080
     web_allowed_hosts: list[str] = field(default_factory=list)   # jména navíc k IP adresám a localhost
@@ -190,6 +194,7 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     cfg.dns_port = val("dns.port", env("HLIDAC_DNS_PORT") or dns.get("port"), _port, cfg.dns_port)
     cfg.dns_upstream = val("dns.upstream", dns.get("upstream"), _upstreams, cfg.dns_upstream)
     cfg.dns_timeout = val("dns.timeout", dns.get("timeout"), _positive_float, cfg.dns_timeout)
+    cfg.dns_resend = val("dns.opakovat", dns.get("opakovat"), _toml_bool, cfg.dns_resend)
     cfg.web_host = env("HLIDAC_WEB_HOST") or val("web.host", web.get("host"), _text, cfg.web_host)
     cfg.web_port = val("web.port", env("HLIDAC_WEB_PORT") or web.get("port"), _port, cfg.web_port)
     hosts = env("HLIDAC_WEB_ALLOWED_HOSTS")
@@ -245,6 +250,13 @@ def _nonneg_int(v) -> int:
     if n < 0:
         raise ValueError(v)
     return n
+
+
+def _toml_bool(v) -> bool:
+    """true/false z TOML (ne text, ne číslo) - jinak výchozí hodnota s hláškou."""
+    if isinstance(v, bool):
+        return v
+    raise ValueError("čekám true nebo false")
 
 
 def _positive_float(v) -> float:

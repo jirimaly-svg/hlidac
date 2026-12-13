@@ -113,7 +113,9 @@
     {% if z.blocked %}<tr><td>zablokované (vyřizuje Hlídač sám)</td><td>{{ z.blocked }}</td><td colspan="3" class="muted">doba se neměří</td></tr>{% endif %}
   </table>
   <div class="small muted" style="margin-top:4px">Bez odpovědi {{ z.timeout_pct|num(1) }} %, chyby celkem {{ z.error_pct|num(1) }} % přeposlaných dotazů.
-    {% if z.upstream_ms is not none %}Přímý dotaz na router bez Hlídače: {{ z.upstream_ms }} ms ({{ z.upstream_src }}).{% endif %}</div>
+    {% if z.upstream_ms is not none %}Přímý dotaz na router bez Hlídače: {{ z.upstream_ms }} ms ({{ z.upstream_src }}).{% endif %}
+    {% if z.resend and z.resend.resent %}Od startu Hlídače se {{ z.resend.resent }}× poslal dotaz routeru znovu (router do 1 s neodpověděl),
+    {{ z.resend.saved }}× pak přišla odpověď dřív, než by vypršely {{ z.timeout_ms // 1000 }} s.{% endif %}</div>
   {% if z.domains %}
   <details style="margin-top:8px"><summary>Nejpomalejší domény (aspoň 5 dotazů)</summary>
     <table><tr><th>Doména</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th><th>chyby podle typu</th></tr>

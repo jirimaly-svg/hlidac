@@ -358,6 +358,10 @@ typ, rozbor jako „odhad“ napíše, že router ho nejspíš nevyřizuje spole
 dotazem na router bez Hlídače (z měření LTE); práce Hlídače v měřené době není. Vyhodnocení: „změřeno“ je přímo
 z čísel, „odhad“ je výklad, který je potřeba ověřit.
 
+Od verze 1.17.0 Hlídač dotaz, na který router do 1 s neodpoví, pošle routeru znovu (po 1 a 2 s). Ztracený
+paket tak nečeká celé 3 s; celkově se nečeká déle než dřív. Rozbor ukazuje, kolikrát se to od startu stalo
+a kolikrát pak odpověď přišla dřív než za 3 s. Vypnout jde v `hlidac.toml`: v sekci `[dns]` řádek `opakovat = false` a restart.
+
 ## Zálohy databáze
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři

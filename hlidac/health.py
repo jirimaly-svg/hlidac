@@ -396,6 +396,8 @@ def hourly(db: Database, upstreams: list[str], timeout_s: float = 3.0, t: float 
         ref = upstream_reference(conn, ts - 86400, upstreams, probe)
         r = dns_rozbor.analyze(conn, ts - 86400, timeout_s, ref["ms"], ref["src"])
     r["ts"] = ts
+    from .dns_sensor import RESEND_STATS
+    r["resend"] = dict(RESEND_STATS)          # od startu Hlídače: kolikrát se dotaz poslal routeru znovu
     db.set_setting(sysinfo.DNS_KEY, json.dumps(r))
     sd_sample(db, ts, sd_path)
     return r
