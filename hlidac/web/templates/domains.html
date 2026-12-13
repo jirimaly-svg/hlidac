@@ -3,7 +3,12 @@
 {% block title %}Domény{% endblock %}
 {% block content %}
 <h1>Domény</h1>
-<div class="sub">{{ total }} domén celkem · zobrazeno max. 300. Kategorii lze ručně opravit – ruční volba má přednost před seznamy.</div>
+<nav class="tabs" aria-label="Výběr domén" style="margin:4px 0 8px">
+  <a class="btn small {% if category != 'privacy' %}on{% endif %}" href="/domains"{% if category != 'privacy' %} aria-current="page"{% endif %}>Všechny</a>
+  <a class="btn small {% if category == 'privacy' %}on{% endif %}" href="/domains?category=privacy"{% if category == 'privacy' %} aria-current="page"{% endif %}>Telemetrie a sledování</a>
+</nav>
+<div class="sub">{{ total }} domén celkem · zobrazeno max. 300. Kategorii lze ručně opravit – ruční volba má přednost před seznamy.
+  {% if category == 'privacy' %}Reklama, sledování a telemetrie výrobců; blokování nastavíš na stránce <a href="/blokovani">Blokování</a>.{% endif %}</div>
 {% if funkce %}
 <div class="panel" style="margin-bottom:16px" id="funkce">
   <h2>Funkce Hlídače: {{ funkce|length }}</h2>

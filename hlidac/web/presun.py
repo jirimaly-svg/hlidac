@@ -2,8 +2,8 @@
 
 Adresy formulářů (POST) se nikdy nemění – mění se jen GET stránka, na které oddíl leží.
 ``PRESUNUTO`` mapuje (stará stránka, kotva) -> nová stránka; kotva (id oddílu) zůstává stejná,
-aby staré záložky a odkazy fungovaly. Zatím se nic nepřesouvá: slovník je prázdný a všechna
-přesměrování vedou tam, kam vedla dosud.
+aby staré záložky a odkazy fungovaly. Stará stránka má viditelný odkaz na novou a malý skript,
+který starou kotvu (``/settings#blokovani``) pošle na novou stránku (``z_stranky``).
 """
 from __future__ import annotations
 
@@ -11,7 +11,16 @@ from urllib.parse import quote
 
 from fastapi.responses import RedirectResponse
 
-PRESUNUTO: dict[tuple[str, str], str] = {}
+PRESUNUTO: dict[tuple[str, str], str] = {
+    ("/settings", "blokovani"): "/blokovani",      # 1.21.0: Blokování reklam a sledování
+    ("/settings", "lists"): "/blokovani",          # 1.21.0: Seznamy reklamních a sledovacích domén
+}
+
+
+def z_stranky(puvodni: str) -> dict[str, str]:
+    """Kotvy, které se ze stránky ``puvodni`` přestěhovaly: {kotva: nová stránka}. Pro skript
+    na staré stránce, který starou záložku (#kotva) pošle na novou adresu."""
+    return {kotva: nova for (stara, kotva), nova in PRESUNUTO.items() if stara == puvodni}
 
 
 def stranka(puvodni: str, kotva: str = "") -> str:

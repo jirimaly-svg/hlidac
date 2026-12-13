@@ -43,6 +43,9 @@
     {{ side('/domains', 'Domény', path.startswith('/domains') and request.query_params.get('category') != 'privacy') }}
     {{ side('/domains?category=privacy', 'Telemetrie a sledování', path.startswith('/domains') and request.query_params.get('category') == 'privacy') }}
     {{ side('/mapa-wifi', 'Mapa Wi-Fi', path.startswith('/mapa-wifi')) }}
+    <div class="side-head">Ochrana</div>
+    {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
+    {{ side('/blokovani', 'Blokování', path.startswith('/blokovani')) }}
     <div class="side-head">Připojení</div>
     {{ side('/connection#signal', 'Signál a odezva', path.startswith('/connection')) }}
     {{ side('/connection#vypadky', 'Výpadky', False) }}
@@ -53,7 +56,6 @@
     {{ side('/pocasi#mapa', 'Mapa srážek', False) }}
     {{ side('/cidla', 'Čidla', path.startswith('/cidla')) }}
     <div class="side-head">Historie</div>
-    {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
     {{ side('/souhrny', 'Týdenní souhrny', path.startswith('/souhrny')) }}
     {{ side('/trendy', 'Trendy', path.startswith('/trendy')) }}
     <div class="side-head">Systém</div>

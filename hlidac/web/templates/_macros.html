@@ -46,3 +46,12 @@
     {% for kotva, label in toc %}<a href="#{{ kotva }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</nav>{% endif %}
 </div>
 {%- endmacro %}
+
+{# Stará záložka na přesunutý oddíl (např. /settings#blokovani) se pošle na novou stránku se stejnou
+   kotvou. mapa = {kotva: nová stránka} z presun.z_stranky(); bez JS zůstává viditelný odkaz „Přesunuto“. #}
+{% macro presun_skript(mapa) -%}
+{% if mapa %}<script>(function () {
+  var mapa = {{ mapa|tojson }}, kotva = location.hash.slice(1);
+  if (Object.prototype.hasOwnProperty.call(mapa, kotva)) location.replace(mapa[kotva] + location.hash);
+})();</script>{% endif %}
+{%- endmacro %}

@@ -15,7 +15,7 @@ from .. import backup, fwcheck, lte, notify, routercheck, sifra, weby
 from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
 from . import kontext
-from .presun import zpet
+from .presun import z_stranky, zpet
 from .app import TG_CHAT_RE, TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
 
 
@@ -32,23 +32,32 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, msg: str | None = None, at: str | None = None):
-        with db.session() as conn:
-            sources = [dict(r) for r in conn.execute("SELECT * FROM list_sources ORDER BY id")]
         db_stats = k.db_stats()
         size_mb = db_stats["size_mb"]
-        return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
+        blocker = getattr(svc, "blocker", None)
+        return render(request, "settings.html", cfg=svc.cfg, msg=msg,
                       msg_at=at if at == "notify" else None,
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
                       size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
                       upd=_update_ctx(),
                       rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
-                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db), blk=_blocking_ctx(),
+                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
+                      blk_on=bool(blocker and blocker.enabled),
+                      presunuto=z_stranky("/settings"),
                       web_sites=weby.load_sites(db), web_state=weby.load_state(db),
                       lte_on=lte.load_settings(db).enabled,
                       **k.zalohy(),
                       restored=getattr(svc, "restored", False),
                       under_systemd=running_as_service(), oui=_oui_info())
+
+    @app.get("/blokovani", response_class=HTMLResponse)
+    def blocking_page(request: Request, msg: str | None = None):
+        """Blokování reklam a sledování a seznamy domén (do 1.20.0 v Nastavení, stejná id oddílů).
+        Formuláře posílají dál na /settings/blocking… a /settings/lists/… (adresy se nemění)."""
+        with db.session() as conn:
+            sources = [dict(r) for r in conn.execute("SELECT * FROM list_sources ORDER BY id")]
+        return render(request, "blokovani.html", sources=sources, msg=msg, job=list_job, blk=_blocking_ctx())
 
     def _oui_info() -> dict:
         from .. import oui
@@ -513,14 +522,16 @@ def register(app: FastAPI, ctx) -> None:
             raise
         return True
 
+    BUSY = "Právě běží aktualizace nebo přepočet seznamů, zkus to za chvíli."
+
     def _lists_busy():
-        return zpet("/settings", "lists", "Právě běží aktualizace nebo přepočet seznamů, zkus to za chvíli.")
+        return zpet("/settings", "lists", BUSY)
 
     @app.post("/settings/lists/update")
     def lists_update(source_id: int = Form(0)):
         if not _start_list_job(_run_list_update, (source_id,), "Stahuji seznamy…"):
             return _lists_busy()
-        return RedirectResponse("/settings", status_code=303)
+        return zpet("/settings", "lists")          # zpráva o průběhu je u seznamů (stránka Blokování)
 
     def _run_oui_update():
         from .. import oui
@@ -536,7 +547,7 @@ def register(app: FastAPI, ctx) -> None:
     @app.post("/settings/oui/update")
     def oui_update():
         if not _start_list_job(_run_oui_update, (), "Stahuji databázi výrobců…"):
-            return _lists_busy()
+            return zpet("/settings", "oui", BUSY)
         return RedirectResponse("/settings", status_code=303)   # nahoru: tam je zpráva o průběhu
 
     @app.post("/settings/lists/{source_id}/toggle")
@@ -555,7 +566,7 @@ def register(app: FastAPI, ctx) -> None:
             list_job["running"] = False
             list_lock.release()
             raise
-        return RedirectResponse("/settings", status_code=303)
+        return zpet("/settings", "lists")
 
     @app.post("/settings/scan")
     def scan_now():

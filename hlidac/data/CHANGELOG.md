@@ -3,6 +3,19 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.21.0 – 13. 12. 2026
+
+- Nová stránka **Blokování** (v menu ve skupině **Ochrana**): blokování reklam a sledování, pozastavení,
+  výjimky „Nikdy neblokovat“, nejčastěji blokované domény a seznamy reklamních a sledovacích domén jsou teď
+  pohromadě na jednom místě. Nahoře je hned vidět, jestli Hlídač blokuje, kolik zablokoval za 24 h a kolik domén
+  je ve stažených seznamech. Delší vysvětlení je schované pod „Jak to funguje“.
+- V Nastavení tyto oddíly už nejsou – je tam jen odkaz „Přesunuto → Blokování“. Staré záložky
+  (např. Nastavení#blokovani) se samy přesměrují na novou stránku a tlačítka fungují jako dřív.
+- Menu: nová skupina **Ochrana** s položkami Upozornění (přesunuto z Historie) a Blokování.
+- Přehled: když je blokování zapnuté, ukazuje řádek „zablokováno za 24 h“ s odkazem na stránku Blokování
+  (stejné číslo, počítá se nejvýš jednou za 5 minut).
+- Domény: nahoře přepínač **Všechny | Telemetrie a sledování**. Položka Telemetrie a sledování v menu zůstává.
+
 ## 1.20.0 – 13. 12. 2026
 
 - Vzhled ani umístění ničeho se nemění – jde o přípravu na přehlednější stránky v dalších verzích.

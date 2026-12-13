@@ -44,6 +44,7 @@ LOGIN_MAX_TOTAL = 20            # pokusů celkem v okně (ochrana proti zkoušen
 FIELD_LABELS = {
     "interval": "interval měření", "outage_min": "délka výpadku", "speedtest_minutes": "test rychlosti",
     "speedtest_mb": "velikost testu", "data_limit_gb": "datový limit", "hours": "období",
+    "minutes": "doba pozastavení", "source_id": "seznam",
 }
 
 
@@ -317,6 +318,9 @@ def create_app(svc) -> FastAPI:
         if not path.startswith("/") or path.startswith("//"):
             path = "/settings"
         anchor = f"#{parts.fragment}" if parts.fragment else ""
+        if parts.fragment:                  # oddíl se mezitím přestěhoval na jinou stránku
+            from .presun import stranka
+            path = stranka(path, parts.fragment)
         return RedirectResponse(f"{path}?msg={quote(msg)}{anchor}", status_code=303)
 
     allowed_hosts = list(getattr(getattr(svc, "cfg", None), "web_allowed_hosts", []) or [])

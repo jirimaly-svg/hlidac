@@ -69,7 +69,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `oui.py` | výrobci síťových karet podle začátku MAC adresy |
 | `webserver.py`, `zkusebni.py`, `demo.py` | web ve vlastním vlákně; přenosná zkušební verze bez instalace (`python -m hlidac.zkusebni`) s ukázkovými daty |
 | `tv.py` | volitelné měření televizního signálu DVB-T2 přes USB tuner: samostatná služba `hlidac-tv` (`scripts/linux/tv-install.sh`, uživatel ve skupině `video`), `dvbv5-zap -m` po multiplexech, výsledek jako čidla `tv-k<kanál>` přes příjem 5a; vliv počasí `weather.tv_effect` |
-| `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně. `app.py` = sestavení aplikace, přihlášení a ochrana (Host, Origin, session); cesty po stránkách v `pages.py`, `settings_routes.py`, `connection_routes.py`, `api.py` |
+| `web/` | FastAPI, Jinja2 šablony, Chart.js přibalený lokálně. `app.py` = sestavení aplikace, přihlášení a ochrana (Host, Origin, session); cesty po stránkách v `pages.py`, `settings_routes.py`, `connection_routes.py`, `api.py`; stránka Blokování (`/blokovani`, šablona `blokovani.html`, oddíly dřív v Nastavení); `presun.py` = mapa přesunutých oddílů (stará stránka + kotva → nová stránka, adresy formulářů se nemění); `kontext.py` = sdílené drahé počty (např. zablokováno za 24 h) s mezipamětí 5 min; `rejstrik.py` = rejstřík „Kde co najdu“ a hledání funkcí |
 
 ## Datový model
 
