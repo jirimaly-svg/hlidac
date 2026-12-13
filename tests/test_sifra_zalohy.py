@@ -265,7 +265,7 @@ def test_web_download_plain_option(svc):
 def test_settings_page_has_backup_password_field(svc):
     c = logged_in(svc)
     c.post("/settings/backup/now")
-    html = c.get("/settings").text
+    html = c.get("/zalohy").text                                # od 1.24.0 stránka Zálohy
     assert 'name="backup_password"' in html and ".sifr" in html and 'name="plain"' in html
 
 

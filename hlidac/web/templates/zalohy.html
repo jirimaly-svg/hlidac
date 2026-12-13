@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Zálohy{% endblock %}
+{# POZOR: formuláře jsou 1:1 jako v Nastavení do 1.23.0 (stejné POST adresy /settings/backup/…):
+   stažení a obnova chtějí heslo do Hlídače (type=password, bez hodnoty), heslo zálohy autocomplete=off,
+   ověření hesla v handlerech beze změny. Žádné heslo ani klíč kopie se do stránky nevypisuje.
+   Bez automatické obnovy (formuláře s heslem). #}
+{% block content %}
+{% set s = bak_souhrn %}
+{% set kopie = ('vypnutá' if not bak_copy.dir else ('neproběhla' if bak_copy.error else ((bak_copy.last|ts) if bak_copy.last else 'zatím žádná'))) %}
+{{ m.page_head('Zálohy',
+     'Zálohy databáze Hlídače, kopie mimo kartu (flashka) a obnova nebo přenos na jiný počítač.',
+     facts=[('Poslední záloha', (s.last|ts) if s.last else 'zatím žádná'),
+            ('Mimo kartu', (s.offcard|ts) if s.offcard else 'nikdy'),
+            ('Staženo přes web', (s.downloaded|ts) if s.downloaded else 'nikdy'),
+            ('Kopie na flashku', kopie),
+            ('Záloh', backups|length)],
+     toc=[('backup', 'Zálohy databáze'), ('kopie', 'Kopie do adresáře'), ('obnova', 'Obnova ze zálohy')]) }}
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+
+<div class="panel" style="margin-top:16px" id="backup">
+  <div class="row" style="justify-content:space-between">
+    <h2>Zálohy databáze</h2>
+    <form method="post" action="/settings/backup/now"><button class="btn">Zálohovat teď</button></form>
+  </div>
+  {% if restored %}<div class="info-banner small">Při tomto spuštění byla databáze obnovena ze zálohy. Původní stav je uložený
+    jako záloha „před obnovou“ níže.</div>{% endif %}
+  {% if restore_pending %}<div class="alert-banner small"><strong>Obnova čeká na restart.</strong>
+    {% if under_systemd %}Pokud se Hlídač nerestartoval sám, spusť <span class="mono">sudo systemctl restart hlidac</span>.
+    {% else %}Ukonči Hlídač (ikona vedle hodin → Ukončit) a spusť ho znovu.{% endif %}
+    <form class="inline" method="post" action="/settings/backup/cancel-restore"><button class="btn small">Zrušit obnovu</button></form></div>{% endif %}
+  <p class="small muted">
+    {% if cfg.backup_enabled %}Automaticky jednou denně, drží se posledních {{ cfg.backup_keep }} záloh{% else %}Automatické zálohy jsou vypnuté (<span class="mono">[backup] enabled</span> v hlidac.toml){% endif %}
+    · složka <span class="mono">{{ cfg.home }}/zalohy</span>{% if bak_last %} · naposledy {{ bak_last|ts }}{% endif %}.
+    {% if bak_error %}<span style="color:var(--high)">Poslední záloha selhala: {{ bak_error }}</span>{% endif %}</p>
+  {% if backups %}
+  <table>
+    <tr><th>Záloha</th><th>Vytvořena</th><th class="num">Velikost</th><th></th></tr>
+    {% for b in backups %}
+    <tr><td class="mono small">{{ b.name }}{% if b.before_restore %} <span class="muted">(stav před obnovou)</span>{% elif b.before_update %} <span class="muted">(stav před aktualizací)</span>{% endif %}</td>
+      <td class="small">{{ b.ts|ts('%d.%m.%Y %H:%M') }}</td><td class="num">{{ b.size|bytes }}</td>
+      <td class="num"><form class="inline" method="post" action="/settings/backup/download">
+        <input type="hidden" name="name" value="{{ b.name }}">
+        <label class="sr-only" for="bp-{{ loop.index }}">Heslo do Hlídače</label>
+        <input id="bp-{{ loop.index }}" type="password" name="password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:140px">
+        <label class="small muted" title="Jen pro obnovu do starší verze Hlídače (před 1.9.0)"><input type="checkbox" name="plain" value="1"> bez šifrování</label>
+        <button class="btn small">Stáhnout</button></form></td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Záloha obsahuje i heslo k routeru a tokeny – proto se stahuje jen po zadání hesla a <strong>stažený soubor
+    (<span class="mono">.db.gz.sifr</span>) je zašifrovaný heslem do Hlídače</strong>, které při stažení zadáš. Zapamatuj si ho: bez něj zálohu
+    neobnovíš. Volba „bez šifrování“ je jen pro obnovu do starší verze Hlídače. Zálohy stažené dřív (<span class="mono">.db.gz</span>)
+    šifrované nejsou – jestli je někde máš, smaž je a stáhni novou. Proti odposlechu Wi-Fi šifrování souboru nepomáhá
+    (Hlídač běží přes HTTP) – stahuj na kabelu nebo přes Tailscale.</p>
+  {% else %}<div class="empty">Zatím žádná záloha – první vznikne do pár minut po spuštění, nebo klikni na „Zálohovat teď“.</div>{% endif %}
+
+  {% if backups %}<form method="post" action="/settings/backup/verify" class="row" style="margin-top:8px">
+    <button class="btn small">Ověřit poslední zálohu</button>
+    <span class="small muted">Rozbalí nejnovější zálohu do dočasného souboru, zkontroluje databázi a soubor smaže. Nic neobnovuje.</span>
+  </form>{% endif %}
+
+  <h2 style="margin-top:16px" id="kopie">Kopírovat zálohy také do adresáře</h2>
+  <form method="post" action="/settings/backup/copy" class="row">
+    <label class="sr-only" for="copy-dir">Adresář pro kopie záloh</label>
+    <input id="copy-dir" name="directory" value="{{ bak_copy.dir }}" placeholder="/media/hlidac-zaloha" style="width:260px">
+    <label class="sr-only" for="copy-pw">Heslo do Hlídače</label>
+    <input id="copy-pw" type="password" name="password" placeholder="heslo do Hlídače" autocomplete="current-password" style="width:150px">
+    <button class="btn small">Uložit</button>
+    {% if bak_copy.dir %}<button class="btn small" name="clear" value="1">Vypnout</button>{% endif %}
+  </form>
+  {% if bak_copy.dir %}<p class="small">{% if bak_copy.error %}<span style="color:var(--high)">Poslední kopie neproběhla: {{ bak_copy.error }}</span>
+    {% elif bak_copy.last %}Poslední kopie {{ bak_copy.last|ts }}.
+    {% else %}Kopie zatím neproběhla – vznikne při další denní záloze nebo po „Zálohovat teď“.{% endif %}</p>{% endif %}
+  <p class="small muted">Po každé denní záloze se do adresáře (třeba na flashce v Raspberry Pi) uloží <strong>jen šifrovaná</strong> kopie
+    (<span class="mono">.db.gz.sifr</span>) a drží se tam posledních {{ cfg.backup_keep }}. Doporučený adresář je
+    <span class="mono">/media/hlidac-zaloha</span> (jinam služba Hlídače zapisovat nesmí; připojení flashky popisuje návod
+    Přechod na Raspberry Pi, oddíl F). Kopie se šifruje heslem do Hlídače platným v době jejího vzniku – při obnově ho vyplň
+    jako „heslo zálohy“. Po změně hesla jdou starší kopie otevřít jen starým heslem. Když flashka není připojená, nic se
+    nezapíše (ani na kartu), jen to ukáže stránka Stav. Prázdné pole = kopie vypnutá.</p>
+
+  <h2 style="margin-top:16px" id="obnova">Obnova ze zálohy / přenos na jiný počítač</h2>
+  <form method="post" action="/settings/backup/restore" enctype="multipart/form-data" class="row"
+        onsubmit="return confirm('Nahradit všechna data Hlídače obsahem zálohy? Současný stav se předtím uloží jako záloha.')">
+    <input type="file" name="file" accept=".sifr,.gz,.db" required>
+    <label class="sr-only" for="restore-pw">Heslo do Hlídače</label>
+    <input id="restore-pw" type="password" name="gui_password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:150px">
+    <label class="sr-only" for="restore-bpw">Heslo zálohy (heslo do Hlídače v době vzniku zálohy)</label>
+    <input id="restore-bpw" type="password" name="backup_password" placeholder="heslo zálohy" autocomplete="off" style="width:150px"
+           title="Heslo do Hlídače platné v době vzniku zálohy (stažení nebo kopie na flashku). Prázdné = stejné jako současné.">
+    <button class="btn">Obnovit ze zálohy</button>
+  </form>
+  <p class="small muted">Nahraj soubor <span class="mono">.db.gz.sifr</span> (nebo starší <span class="mono">.db.gz</span>) stažený odsud (třeba z předchozího počítače s Hlídačem). Nahradí se všechno:
+    zařízení, historie, nastavení i heslo do Hlídače (platí heslo z doby zálohy). Současná data se předtím uloží jako záloha.
+    U šifrované zálohy vyplň „heslo zálohy“ = heslo do Hlídače platné v době vzniku zálohy, tj. při stažení nebo při
+    vzniku kopie na flashce (když je stejné jako současné, nech pole prázdné). Kopii z flashky obnoví jen Hlídač 1.14.0 a novější. Po obnově se znovu přihlásíš.
+    <strong>Záloha obsahuje i heslo k routeru a token Telegramu.</strong> Šifrovanou zálohu (.sifr) můžeš mít i mimo domov –
+    chrání ji jen síla hesla do Hlídače. Nešifrovanou (.db.gz) nikomu neposílej a neukládej do cloudu.</p>
+</div>
+{% endblock %}

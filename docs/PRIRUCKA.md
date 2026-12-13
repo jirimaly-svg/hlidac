@@ -57,7 +57,8 @@ paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde
 
 ### Aktualizace a odinstalace
 
-- **Aktualizace tlačítkem:** v **Nastavení → Aktualizace** vlož přístupový token GitHubu (jen pro čtení, návod je
+- **Aktualizace tlačítkem:** na stránce **Aktualizace** (v menu skupina Systém; do verze 1.23.0
+  v Nastavení) vlož přístupový token GitHubu (jen pro čtení, návod je
   přímo tam). Hlídač pak jednou denně zkontroluje novou verzi, pošle upozornění a tlačítkem *Aktualizovat teď*
   ji stáhne a nainstaluje (dělá to systémová služba `hlidac-update` s právy správce; Hlídač sám je nemá).
   Log poslední aktualizace: `/var/lib/hlidac-update/posledni.log`.
@@ -65,7 +66,7 @@ paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde
   postup v [VYDANI.md](VYDANI.md).
 - **Aktualizace ručně:** nový ZIP a znovu `sudo bash scripts/linux/install.sh`. Data, heslo i nastavení zůstávají.
   Starou rozbalenou složku z verzí před 1.0.0 smaž přes `sudo rm -rf hlidac-main` (zůstaly v ní soubory roota).
-- **Verze:** číslo verze (např. `1.0.1`) je nahoře u stavu DNS a v Nastavení → Aktualizace; klik na něj otevře
+- **Verze:** číslo verze (např. `1.0.1`) je nahoře u stavu DNS, na stránce Stav systému a na stránce Aktualizace; klik na něj otevře
   stránku **Co je nového** (seznam změn je v `hlidac/data/CHANGELOG.md`). U *Vrátit předchozí verzi* je vidět,
   na jakou verzi se vrátíš. Číslo je jen pro přehled – aktualizace se řídí ověřenou větví `stabilni`.
 - **Odinstalace:** nejdřív **vrať DNS v routeru**: http://tplinkmodem.net → Advanced → Network →
@@ -84,7 +85,7 @@ když Raspberry Pi selže: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md). P
 „Tento počítač (Hlídač)“ sám přesune na nový počítač a původní zůstane jako „Předchozí počítač s Hlídačem“.
 (Historie: 10. 12. 2026 se Hlídač takto přesunul ze starého notebooku na Raspberry Pi 3B+.)
 
-0. **Nejjednodušší – celá databáze:** na původním počítači v **Nastavení → Zálohy databáze** klikni na *Zálohovat teď*
+0. **Nejjednodušší – celá databáze:** na původním počítači na stránce **Zálohy** (v menu skupina Systém) klikni na *Zálohovat teď*
    a zálohu *Stáhni* (šifruje se heslem do Hlídače). Na Linuxu ji tamtéž nahraj tlačítkem *Obnovit ze zálohy*
    s heslem zálohy = heslem z původního počítače. Přenese se všechno
    (zařízení, historie, měření, nastavení, heslo k routeru i Telegram) a Hlídač se sám restartuje.
@@ -352,7 +353,9 @@ Každý multiplex pak přichází jako čidlo `tv-k<kanál>` (naladěno, síla s
 
 ## Stav systému
 
-Stránka **Stav systému** (`/stav`, v menu) ukazuje počítač s Hlídačem: napájení, teplotu, místo na kartě,
+Stránka **Stav systému** (`/stav`, v menu) má nahoře oddíl **Stav Hlídače** (verze, DNS senzor a port, kam
+přeposílá, zpracované dotazy, sken sítě s tlačítkem *Skenovat teď*, databáze, doba učení; do verze 1.23.0
+v Nastavení). Dál ukazuje počítač s Hlídačem: napájení, teplotu, místo na kartě,
 paměť systému i samotného Hlídače (teď a špička za 24 h), swap, aktualizace systému, zálohy a na Raspberry Pi
 kolik MB se za 24 h zapsalo na SD kartu (opotřebení karty; na PC se sekce neukáže). Když Hlídač zabírá
 víc než 300 MB paměti, přijde upozornění „Stav Hlídače“ (nejvýš jednou za 6 hodin); práh jde změnit
@@ -409,7 +412,8 @@ ji v seznamu nejčastěji blokovaných a pusť ji.
 
 Hlídač jednou denně uloží zálohu databáze do složky `zalohy` v datovém adresáři
 (`/var/lib/hlidac/zalohy`) a drží posledních 7.
-V **Nastavení → Zálohy databáze** jde zálohovat hned, zálohu stáhnout a obnovit (i na jiném počítači).
+Na stránce **Zálohy** (`/zalohy`, v menu skupina Systém; do verze 1.23.0 v Nastavení – staré odkazy
+a záložky se samy přesměrují) jde zálohovat hned, zálohu stáhnout a obnovit (i na jiném počítači).
 Před obnovou se současný stav uloží jako záloha „před obnovou“, takže jde vrátit.
 Záloha obsahuje i heslo k routeru a token Telegramu – nešifrovaná (`.db.gz`) patří jen na tvůj disk nebo flashku.
 Od verze 1.9.0 je **stažená záloha zašifrovaná heslem do Hlídače** zadaným při stažení (`.db.gz.sifr`,
@@ -419,10 +423,10 @@ platné v době vzniku zálohy (prázdné = stejné jako současné); po obnově
 neobnoví: nejdřív ji aktualizuj, nebo zálohu stáhni se zaškrtnutým „bez šifrování“.
 
 **Záloha mimo kartu.** Zálohy ve `zalohy` leží na stejné SD kartě jako databáze. Stránka **Stav systému** proto ukazuje,
-kdy byla záloha naposledy mimo kartu, a když je to víc než 7 dní (nebo nikdy), pošle Hlídač upozornění
+jedním řádkem, kdy byla záloha naposledy mimo kartu (podrobnosti na stránce Zálohy), a když je to víc než 7 dní (nebo nikdy), pošle Hlídač upozornění
 „Stav Hlídače“ – nejvýš jednou za týden. Mimo kartu se záloha dostane dvěma způsoby:
 
-- **stažením** (Nastavení → Zálohy databáze → Stáhnout),
+- **stažením** (Zálohy → Stáhnout),
 - **kopií na flashku**: v poli „Kopírovat zálohy také do adresáře“ zadej `/media/hlidac-zaloha` a heslo do Hlídače.
   Po každé denní záloze se tam uloží jen šifrovaná kopie `.db.gz.sifr` (nikdy nešifrovaná databáze) a drží se
   posledních 7. Šifruje se heslem do Hlídače platným v době vzniku kopie – při obnově ho vyplň jako „heslo zálohy“.
@@ -432,7 +436,7 @@ kdy byla záloha naposledy mimo kartu, a když je to víc než 7 dní (nebo nikd
   nic – ani na SD kartu (Hlídač pozná, že adresář leží na stejné kartě jako databáze) – a Stav systému ukáže chybu.
   Po novém nastavení hesla (reset) je potřeba kopii nastavit znovu s heslem.
 
-**Ověřit poslední zálohu** (tlačítko v Nastavení → Zálohy databáze) rozbalí nejnovější zálohu do dočasného souboru,
+**Ověřit poslední zálohu** (tlačítko na stránce Zálohy) rozbalí nejnovější zálohu do dočasného souboru,
 zkontroluje, že je to neporušená databáze Hlídače, a soubor smaže. Nic neobnovuje.
 
 ```toml

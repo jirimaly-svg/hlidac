@@ -68,7 +68,7 @@ def test_rejstrik_je_uplny_a_bez_duplicit():
 def test_hledani_bez_diakritiky_a_podle_starych_textu():
     assert rejstrik.hledej("router")[0].nazev == "Pustit mě do routeru"
     assert any(p.kotva == "backup" for p in rejstrik.hledej("zaloha"))
-    assert rejstrik.hledej("Nastavení → Zálohy")[0].odkaz == "/settings#backup"
+    assert rejstrik.hledej("Nastavení → Zálohy")[0].odkaz == "/zalohy#backup"          # 1.24.0
     assert rejstrik.hledej("Nastavení → Hlídání webů")[0].odkaz == "/mobil#weby"      # 1.23.0
     assert rejstrik.hledej("telegram")[0].odkaz == "/mobil#notify"
     assert rejstrik.hledej("") == [] and rejstrik.hledej("x") == []
@@ -86,7 +86,7 @@ def test_stranka_kde_a_menu(client):
     html = client.get("/kde").text
     for s in rejstrik.SKUPINY:
         assert s in html
-    assert 'href="/settings#backup"' in html and "Nastavení → Zálohy" in html
+    assert 'href="/zalohy#backup"' in html and "Nastavení → Zálohy" in html
     assert 'href="/kde"' in client.get("/").text          # položka v menu
     html = client.get("/kde?q=zaloha").text
     assert "Nalezeno" in html and "Obnova ze zálohy" in html

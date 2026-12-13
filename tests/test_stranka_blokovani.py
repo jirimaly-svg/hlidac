@@ -130,7 +130,9 @@ def test_nastaveni_odkazuje_na_blokovani_a_ma_skript(client):
     assert json.loads(htmllib.unescape(m.group(1))) == presun.z_stranky("/settings")
     assert presun.z_stranky("/settings") == {"blokovani": "/blokovani", "lists": "/blokovani",
                                              "router": "/router",                  # + Zabezpečení routeru (1.22.0)
-                                             "notify": "/mobil", "weby": "/mobil"}  # + Upozornění do mobilu (1.23.0)
+                                             "notify": "/mobil", "weby": "/mobil",  # + Upozornění do mobilu (1.23.0)
+                                             "backup": "/zalohy", "kopie": "/zalohy", "obnova": "/zalohy",
+                                             "update": "/aktualizace", "stav-hlidace": "/stav"}   # + 1.24.0
     assert "location.replace(" in html
 
 

@@ -327,4 +327,4 @@ def test_stranka_overit(svc, monkeypatch):
     assert "Kontrola po aktualizaci" in r.text and "dotaz zpracoval" in r.text and "DNS server" in r.text
     for s in SECRETS + ("tajneheslo",):
         assert s not in r.text
-    assert 'href="/overit"' in c.get("/settings").text
+    assert 'href="/overit"' in c.get("/aktualizace").text        # od 1.24.0 stránka Aktualizace

@@ -1,4 +1,4 @@
-"""Kontrola po aktualizaci: `python -m hlidac overit` a stránka /overit (Nastavení → Aktualizace).
+"""Kontrola po aktualizaci: `python -m hlidac overit` a stránka /overit (Systém → Aktualizace).
 
 Jen čte: nic nerestartuje, nic nezapisuje do databáze ani do nastavení. Každá kontrola vrací
 jeden řádek OK / POZOR / CHYBA; CHYBA znamená „zvaž návrat na předchozí verzi“ (docs/VYDANI.md).
@@ -196,7 +196,7 @@ def check_backup(cfg, setting=None, now: float | None = None) -> Result:
     age_h = (now - regular[0]["ts"]) / 3600
     when = f"{regular[0]['name']}, před {age_h:.0f} h" if age_h >= 1 else f"{regular[0]['name']}, před chvílí"
     if failed:
-        return Result(POZOR, name, f"poslední pokus o zálohu selhal (podrobnosti v Nastavení → Zálohy); "
+        return Result(POZOR, name, f"poslední pokus o zálohu selhal (podrobnosti na stránce Zálohy); "
                                    f"poslední zdařilá: {when}")
     if age_h > BACKUP_FRESH_H:
         return Result(POZOR, name, f"poslední je stará ({when})")

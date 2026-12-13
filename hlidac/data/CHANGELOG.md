@@ -3,6 +3,27 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.24.0 – 13. 12. 2026
+
+- Nová stránka **Zálohy** (v menu ve skupině **Systém**). Je na ní všechno, co bylo v Nastavení pod „Zálohy
+  databáze“: Zálohovat teď, seznam záloh a jejich stažení, Ověřit poslední zálohu, kopie záloh na flashku
+  a obnova ze zálohy / přenos na jiný počítač. Nahoře je hned vidět, kdy byla poslední záloha, kdy byla záloha
+  naposledy mimo kartu, kdy byla naposledy stažená přes web, jak dopadla kopie na flashku a kolik záloh
+  je uložených.
+- Nová stránka **Aktualizace** (v menu ve skupině **Systém**): kontrola a instalace nové verze, **Vrátit
+  předchozí verzi**, token GitHubu a odkazy *Co je nového* a *Zkontrolovat po aktualizaci*. Stránka je schválně
+  co nejjednodušší, aby návrat na předchozí verzi fungoval vždycky. Zkušební verze se z webu neaktualizuje
+  (jako dřív) – stránka to jen vysvětlí. Kdyby se stránka Aktualizace z jakéhokoli důvodu nedala zobrazit,
+  ukáže Hlídač nouzovou stránku, na které jde předchozí verze vrátit dál.
+- Oddíl **Stav Hlídače** (verze, DNS, kam přeposílá, zpracované dotazy, sken sítě s tlačítkem *Skenovat teď*,
+  databáze, doba učení) je teď nahoře na stránce **Stav systému**. Zálohy jsou tam jedním řádkem s odkazem
+  na stránku Zálohy.
+- Všechno funguje stejně jako dřív: stažení a obnova zálohy i nastavení kopie chtějí heslo do Hlídače,
+  stažená záloha i kopie na flashku jsou šifrované a uložený token GitHubu se nikdy nezobrazuje.
+- V Nastavení zůstalo Soukromí, Změna hesla a Databáze výrobců zařízení. Místo přesunutých oddílů je tam odkaz
+  „Přesunuto“ a staré záložky a odkazy (např. Nastavení#update nebo Nastavení#backup) se samy přesměrují
+  na nové stránky. Hlášky a upozornění teď místo „Nastavení → Zálohy“ píšou „Systém → Zálohy“.
+
 ## 1.23.0 – 13. 12. 2026
 
 - Nová stránka **Upozornění do mobilu** (v menu ve skupině **Ochrana**, hned pod Upozornění). Je na ní všechno,

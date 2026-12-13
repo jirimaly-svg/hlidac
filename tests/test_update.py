@@ -78,7 +78,7 @@ def test_web_token_check_and_run(svc, github, monkeypatch, tmp_path):
     (svc.cfg.home / "aktualizace").mkdir()
     r = c.post("/settings/update/run")
     assert "Aktualizace spuštěna" in r.text and update.pending(svc.cfg.home)
-    assert "Aktualizace běží" in c.get("/settings").text
+    assert "Aktualizace běží" in c.get("/aktualizace").text      # od 1.24.0 vlastní stránka
 
 
 def test_web_rollback_button(svc, monkeypatch, tmp_path):
@@ -92,9 +92,9 @@ def test_web_rollback_button(svc, monkeypatch, tmp_path):
     (svc.cfg.home / "aktualizace").mkdir()
     monkeypatch.setattr(update, "previous_release", lambda app_dir=None: None)
     assert "Starší verze není" in c.post("/settings/update/rollback").text
-    assert "Vrátit předchozí verzi" not in c.get("/settings").text
+    assert "Vrátit předchozí verzi" not in c.get("/aktualizace").text
     monkeypatch.setattr(update, "previous_release", lambda app_dir=None: "20261205-100000-bbb")
-    assert "Vrátit předchozí verzi" in c.get("/settings").text
+    assert "Vrátit předchozí verzi" in c.get("/aktualizace").text
     update.request_update(svc.cfg.home)                          # běží aktualizace: návrat počká
     assert "Právě běží" in c.post("/settings/update/rollback").text
     assert not (svc.cfg.home / "aktualizace" / "vratit").exists()

@@ -4,6 +4,7 @@
 <h1>Stav systému</h1>
 <div class="sub">Počítač, na kterém Hlídač běží: napájení, teplota, místo na kartě, rychlost DNS a zálohy.
   Hlídač je DNS celé domácnosti – když tady něco nehraje, může to zpomalit internet.</div>
+{% if msg %}<div class="info-banner" style="margin-top:12px">{{ msg }}</div>{% endif %}
 
 {% if info.issues %}
 <section class="panel" style="margin-top:12px">
@@ -13,6 +14,25 @@
 {% else %}
 <div class="info-banner" style="margin-top:12px">Vše v pořádku.</div>
 {% endif %}
+
+<section class="panel" style="margin-top:12px" id="stav-hlidace">
+  <h2>Stav Hlídače</h2>
+  <table>
+    <tr><td>Verze</td><td>{{ VERSION }}</td></tr>
+    <tr><td>DNS senzor</td><td><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>{{ 'běží' if dns_ok else 'neběží' }} na portu {{ cfg.dns_port }}</td></tr>
+    <tr><td>Přeposílá na</td><td class="mono">{{ cfg.dns_upstream|join(', ') }}</td></tr>
+    <tr><td>Zpracováno dotazů</td><td>{{ rec.processed }}{% if rec.dropped %} <span style="color:var(--high)">(zahozeno {{ rec.dropped }})</span>{% endif %}</td></tr>
+    {% if disc.enabled %}
+    <tr><td>Sken sítě</td><td>{{ disc.subnet or '—' }} · {{ disc.last_count }} zařízení · {{ disc.last_scan|ago }}
+      <form class="inline" method="post" action="/settings/scan"><button class="btn small">Skenovat teď</button></form></td></tr>
+    {% else %}
+    <tr><td>Sken sítě</td><td class="muted">vypnutý{% if trial %} (zkušební verze neposílá nic do okolní sítě){% endif %}</td></tr>
+    {% endif %}
+    {% if disc.error %}<tr><td>Chyba skenu</td><td style="color:var(--high)">{{ disc.error }}</td></tr>{% endif %}
+    <tr><td>Databáze</td><td>{{ db_stats.size_mb }} MB · {{ db_stats.queries }} dotazů · {{ db_stats.domains }} domén · uchovává {{ cfg.retention_days }} dní</td></tr>
+    <tr><td>Doba učení</td><td>{{ cfg.learning_days }} dní (pak upozorňuje na nové domény)</td></tr>
+  </table>
+</section>
 
 {% set p = info.power %}{% set d = info.disk %}{% set m = info.memory %}{% set lat = info.dns_latency %}{% set r = info.recorder %}{% set b = info.backups %}
 <section class="panel" style="margin-top:12px" id="pocitac">
@@ -185,12 +205,14 @@
     </ol></div>
 </section>
 
+{# Jeden řádek ze stejné funkce jako hlavička stránky Zálohy (kontext.zalohy -> sysinfo.backups);
+   podrobnosti, stažení, kopie na flashku a obnova jsou na /zalohy (1.24.0). #}
+{% set zs = zalohy.bak_souhrn %}
 <section class="panel" style="margin-top:12px" id="zalohy">
   <h2>Zálohy</h2>
-  <div class="kv"><span>Poslední automatická záloha</span><strong>{{ (b.last|ts ~ ' (' ~ (b.last|ago) ~ ')') if b.last else '—' }}</strong></div>
-  <div class="kv"><span>Naposledy mimo kartu</span><strong class="{{ '' if b.offcard else 'bad' }}">{{ (b.offcard|ts ~ ' (' ~ (b.offcard|ago) ~ ')') if b.offcard else 'nikdy' }}</strong></div>
-  <div class="kv"><span>Naposledy stažena přes web</span><strong>{{ (b.downloaded|ts ~ ' (' ~ (b.downloaded|ago) ~ ')') if b.downloaded else 'nikdy' }}</strong></div>
-  {% if b.copy_dir %}<div class="kv"><span>Kopie do <span class="mono">{{ b.copy_dir }}</span></span><strong class="{{ 'bad' if b.copy_error else '' }}">{% if b.copy_error %}neproběhla: {{ b.copy_error }}{% elif b.copy_last %}{{ b.copy_last|ts }} ({{ b.copy_last|ago }}){% else %}zatím žádná{% endif %}</strong></div>{% endif %}
-  <div class="small muted" style="margin-top:8px">Zálohy leží na stejné kartě jako databáze. Jednou týdně si nejnovější stáhněte, nebo nastavte kopii na flashku: <a href="/settings#backup">Nastavení → Zálohy</a>.</div>
+  <div class="kv"><span>Poslední záloha {{ (zs.last|ts) if zs.last else '—' }} · mimo kartu
+    <strong class="{{ '' if zs.offcard else 'bad' }}">{{ ((zs.offcard|ts) ~ ' (' ~ (zs.offcard|ago) ~ ')') if zs.offcard else 'nikdy' }}</strong>{% if zs.copy_dir %} · kopie na flashku
+    <strong class="{{ 'bad' if zs.copy_error else '' }}">{% if zs.copy_error %}neproběhla{% elif zs.copy_last %}{{ zs.copy_last|ts }}{% else %}zatím žádná{% endif %}</strong>{% endif %}</span>
+    <a href="/zalohy">Zálohy →</a></div>
 </section>
 {% endblock %}

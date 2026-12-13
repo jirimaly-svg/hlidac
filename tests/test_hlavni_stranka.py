@@ -130,5 +130,5 @@ def test_sidebar_on_every_page(svc):
     router_page = web.get("/router").text                 # od 1.22.0 nastavení měření a SMS na stránce Router
     for anchor in ('id="nastaveni"', 'id="sms"'):
         assert anchor in router_page
-    settings = web.get("/settings").text
-    assert 'id="update"' in settings and 'id="backup"' in settings
+    # od 1.24.0 Aktualizace a Zálohy na vlastních stránkách (stejná id oddílů)
+    assert 'id="update"' in web.get("/aktualizace").text and 'id="backup"' in web.get("/zalohy").text

@@ -63,9 +63,9 @@
     <div class="side-head">Systém</div>
     {{ side('/stav', 'Stav systému', path.startswith('/stav')) }}
     {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
-    {{ side('/settings#update', 'Aktualizace', False) }}
+    {{ side('/aktualizace', 'Aktualizace', path.startswith('/aktualizace')) }}
     {{ side('/zmeny', 'Co je nového', path.startswith('/zmeny')) }}
-    {{ side('/settings#backup', 'Zálohy', False) }}
+    {{ side('/zalohy', 'Zálohy', path.startswith('/zalohy')) }}
     {{ side('/kde', 'Kde co najdu', path.startswith('/kde')) }}
   </nav>
 </aside>

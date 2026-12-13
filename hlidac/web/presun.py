@@ -21,6 +21,11 @@ PRESUNUTO: dict[tuple[str, str], str] = {
     ("/settings", "router"): "/router",            # 1.22.0: Zabezpečení routeru a nový firmware
     ("/settings", "notify"): "/mobil",             # 1.23.0: Upozornění do mobilu vč. hlídání zvenku – vcelku
     ("/settings", "weby"): "/mobil",               # 1.23.0: Hlídání webů
+    ("/settings", "backup"): "/zalohy",            # 1.24.0: Zálohy databáze (seznam, stažení, ověření) – vcelku
+    ("/settings", "kopie"): "/zalohy",             # 1.24.0: Kopírovat zálohy také do adresáře (flashka)
+    ("/settings", "obnova"): "/zalohy",            # 1.24.0: Obnova ze zálohy / přenos na jiný počítač
+    ("/settings", "update"): "/aktualizace",       # 1.24.0: Aktualizace Hlídače vč. návratu na předchozí verzi
+    ("/settings", "stav-hlidace"): "/stav",        # 1.24.0: Stav Hlídače (verze, DNS, sken sítě, databáze)
 }
 
 

@@ -228,11 +228,13 @@ def register(app: FastAPI, ctx) -> None:
         return render(request, "zmeny.html", entries=changelog(), current=__version__)
 
     @app.get("/stav", response_class=HTMLResponse)
-    def system_status(request: Request):
+    def system_status(request: Request, msg: str | None = None):
         k = kontext.pro(svc)
         # zablokováno za 24 h: stejné číslo jako na Blokování a Přehledu (jedna funkce, mezipaměť 5 min)
+        # 1.24.0: nahoře oddíl Stav Hlídače z Nastavení (verze, DNS, sken sítě), zálohy jen jedním řádkem
         return render(request, "stav.html", info=sysinfo.collect(svc), db_stats=k.db_stats(),
-                      blocked_24h=k.blokovano_24h())
+                      blocked_24h=k.blokovano_24h(), cfg=svc.cfg, rec=svc.recorder, disc=svc.discovery,
+                      zalohy=k.zalohy(), msg=msg)
 
     @app.get("/overit", response_class=HTMLResponse)
     def verify_page(request: Request):

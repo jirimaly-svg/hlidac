@@ -135,7 +135,7 @@ def test_trial_banner_and_cookie(tmp_path, monkeypatch):
     assert "hlidac_zkusebni" in client.cookies
     assert "Zkušební verze" in r.text and "lte_monitor.py" in r.text and "DEMO" in r.text
     assert "Zkušební verze:" in client.get("/router").text      # upozornění u nastavení měření (od 1.22.0 Router)
-    assert "vypnutý" in client.get("/settings").text            # sken sítě
+    assert "vypnutý" in client.get("/stav").text                # sken sítě (od 1.24.0 na Stavu systému)
     assert "po každém spuštění" in client.get("/mobil").text    # upozornění do mobilu (od 1.23.0 vlastní stránka)
     assert client.get("/devices").status_code == 200 and "DEMO – Televize" in client.get("/devices").text
 

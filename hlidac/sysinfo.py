@@ -349,7 +349,7 @@ def issues(info: dict, now: float) -> list[str]:
     off = b.get("offcard") or b.get("downloaded")
     if not off or now - off > BACKUP_WARN_DAYS * 86400:
         out.append("Záloha nebyla mimo kartu (stažená nebo zkopírovaná na flashku) déle než 7 dní "
-                   "(Nastavení → Zálohy).")
+                   "(Systém → Zálohy).")
     if b.get("copy_dir"):
         if b.get("copy_error"):
             out.append(f"Kopie záloh do {b['copy_dir']} neproběhla: {b['copy_error']}.")

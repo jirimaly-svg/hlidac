@@ -1,4 +1,5 @@
-"""Nastavení: aktualizace, zálohy, router, upozornění, seznamy, heslo; stránka Upozornění do mobilu (/mobil)."""
+"""Nastavení: aktualizace, zálohy, router, upozornění, seznamy, heslo; stránky Upozornění do mobilu (/mobil),
+Zálohy (/zalohy) a Aktualizace (/aktualizace)."""
 from __future__ import annotations
 
 import json
@@ -32,21 +33,59 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, msg: str | None = None, at: str | None = None):
-        db_stats = k.db_stats()
-        size_mb = db_stats["size_mb"]
+        # 1.24.0: Stav -> /stav, Aktualizace -> /aktualizace, Zálohy -> /zalohy (presun.PRESUNUTO)
         blocker = getattr(svc, "blocker", None)
         return render(request, "settings.html", cfg=svc.cfg, msg=msg,
                       msg_at=at if at == "notify" else None,
-                      job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
-                      size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
+                      job=list_job, ns=notify.load_settings(db), notifier=svc.notifier,
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
-                      upd=_update_ctx(),
+                      upd={"has_token": bool(db.get_setting("update_github_token"))},   # jen pro Soukromí
                       blk_on=bool(blocker and blocker.enabled),
                       presunuto=z_stranky("/settings"),
                       web_sites=weby.load_sites(db), web_state=weby.load_state(db),
-                      **k.zalohy(),
-                      restored=getattr(svc, "restored", False),
-                      under_systemd=running_as_service(), oui=_oui_info())
+                      oui=_oui_info())
+
+    @app.get("/zalohy", response_class=HTMLResponse)
+    def backups_page(request: Request, msg: str | None = None):
+        """Zálohy databáze, kopie do adresáře (flashka) a obnova (do 1.23.0 v Nastavení, stejná id
+        oddílů). Formuláře posílají dál na /settings/backup/… (adresy ani ověření hesla se nemění)."""
+        resp = render(request, "zalohy.html", cfg=svc.cfg, msg=msg, **k.zalohy(),
+                      restored=getattr(svc, "restored", False), under_systemd=running_as_service())
+        resp.headers["Cache-Control"] = "no-store"     # formuláře s heslem, adresář kopie
+        return resp
+
+    @app.get("/aktualizace", response_class=HTMLResponse)
+    def update_page(request: Request, msg: str | None = None):
+        """Aktualizace Hlídače a návrat na předchozí verzi (do 1.23.0 v Nastavení, id ``update``).
+        Šablona schválně jen prostý HTML nad base.html (žádná makra): tlačítko „Vrátit předchozí
+        verzi“ musí fungovat, i když se rozbije něco ze společných částí stránek."""
+        try:
+            resp = render(request, "aktualizace.html", msg=msg, upd=_update_ctx())
+        except Exception as e:      # noqa: BLE001 - nouzová stránka bez Jinja, jen návrat na předchozí verzi
+            log.warning("Stránku Aktualizace nešlo vykreslit, ukazuji nouzovou: %s", type(e).__name__)
+            return _update_fallback()
+        resp.headers["Cache-Control"] = "no-store"     # formulář tokenu GitHubu
+        return resp
+
+    def _update_fallback() -> HTMLResponse:
+        """Holé HTML bez šablon a maker: když se stránka Aktualizace nevykreslí, musí jít aspoň vrátit
+        předchozí verzi. Formulář je stejný jako v aktualizace.html (bez polí, jen potvrzení)."""
+        from .. import update
+        try:
+            rollback = (not trial and update.can_update(svc.cfg.home) and bool(update.previous_release()))
+        except Exception:           # noqa: BLE001
+            rollback = False
+        form = ("<form method='post' action='/settings/update/rollback' style='margin-top:8px' "
+                "onsubmit=\"return confirm('Vrátit Hlídač na předchozí nainstalovanou verzi? DNS v síti na pár sekund "
+                "vypadne. Data zůstanou (co přidala novější verze, starší jen nepoužije). Novější verzi pak nabídne "
+                "Aktualizace znovu.')\"><button class='btn'>Vrátit předchozí verzi</button></form>") if rollback else ""
+        return HTMLResponse("<!doctype html><meta charset='utf-8'><title>Aktualizace · Hlídač</title>"
+                            "<link rel='stylesheet' href='/static/app.css'><main style='max-width:640px;margin:40px auto'>"
+                            "<h1>Aktualizace</h1><p>Stránku Aktualizace se nepodařilo zobrazit celou (podrobnosti "
+                            "v hlidac.log). Hlídač i DNS běží dál.</p>" + form +
+                            "<p class='small muted'>Kdyby ani to nešlo: přes SSH <span class='mono'>sudo hlidac-vratit</span>"
+                            "</p><p><a class='btn small' href='/'>Přehled</a></p></main>",
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/mobil", response_class=HTMLResponse)
     def mobile_page(request: Request, msg: str | None = None, at: str | None = None):
@@ -580,7 +619,7 @@ def register(app: FastAPI, ctx) -> None:
     @app.post("/settings/scan")
     def scan_now():
         svc.discovery.scan_now()
-        return RedirectResponse("/settings?msg=Sken+sítě+spuštěn", status_code=303)
+        return zpet("/settings", "stav-hlidace", "Sken sítě spuštěn")     # 1.24.0: oddíl Stav na /stav
 
     @app.post("/settings/password")
     def change_password(request: Request, old: str = Form(...), new: str = Form(...)):

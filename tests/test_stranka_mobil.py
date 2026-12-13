@@ -331,15 +331,18 @@ def test_hlaska_z_webu_je_u_panelu_webu(client):
 
 
 def test_zkusebni_verze_skryje_aktualizace_a_weby(svc):
-    """Pojistka na přesunutý {% if not trial %} v settings.html (začínal u #weby, teď u #update)."""
+    """Pojistka na přesunutý {% if not trial %} (do 1.23.0 v settings.html u #update, od 1.24.0
+    na stránce /aktualizace: ve zkušební verzi vysvětlení místo formulářů)."""
     from hlidac.web.app import create_app
     svc.cfg.trial = True
     c = TestClient(create_app(svc))
     c.post("/setup", data={"password": PW, "password2": PW})
     nastaveni = c.get("/settings").text
-    assert 'id="update"' not in nastaveni and 'id="backup"' in nastaveni and 'id="oui"' in nastaveni
+    assert 'id="update"' not in nastaveni and 'id="oui"' in nastaveni
+    assert 'id="backup"' in c.get("/zalohy").text                                  # zálohy i ve zkušební verzi
+    assert 'action="/settings/update/' not in c.get("/aktualizace").text
     assert 'id="weby"' not in c.get("/mobil").text
     svc.cfg.trial = False
     c2 = TestClient(create_app(svc))
     c2.post("/login", data={"password": PW})
-    assert 'id="update"' in c2.get("/settings").text and 'id="weby"' in c2.get("/mobil").text
+    assert 'id="update"' in c2.get("/aktualizace").text and 'id="weby"' in c2.get("/mobil").text

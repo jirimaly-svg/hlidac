@@ -15,7 +15,7 @@ Víc PR se proto slučuje do jedné verze a nasadí se najednou: jedna aktualiza
 
 ## Před aktualizací
 
-- **Stáhni zálohu mimo kartu:** Nastavení → Zálohy databáze → *Zálohovat teď*, pak u nejnovější zálohy
+- **Stáhni zálohu mimo kartu:** Systém → Zálohy → *Zálohovat teď*, pak u nejnovější zálohy
   zadej heslo do Hlídače a *Stáhnout*. Soubor ulož do počítače nebo na flashku (ne na Raspberry Pi).
   Od verze 1.9.0 je stažená záloha šifrovaná heslem do Hlídače – to si zapamatuj. Ve starší verzi se
   stáhne nešifrovaná `.db.gz` s heslem k routeru a tokeny – patří jen na tvůj disk.
@@ -29,12 +29,12 @@ Víc PR se proto slučuje do jedné verze a nasadí se najednou: jedna aktualiza
 
 ## Aktualizace
 
-Nastavení → Aktualizace → **Aktualizovat teď**. DNS v síti na chvíli vypadne, stránka se po pár desítkách
+Systém → Aktualizace → **Aktualizovat teď**. DNS v síti na chvíli vypadne, stránka se po pár desítkách
 sekund obnoví sama. Postup a token GitHubu: [příručka – Aktualizace a odinstalace](PRIRUCKA.md#aktualizace-a-odinstalace).
 
 ## Kontrola po aktualizaci
 
-**Z prohlížeče:** Nastavení → Aktualizace → **Zkontrolovat po aktualizaci** (stránka `/overit`).
+**Z prohlížeče:** Systém → Aktualizace → **Zkontrolovat po aktualizaci** (stránka `/overit`).
 
 **Z terminálu** (z počítače v domácí síti):
 
@@ -56,7 +56,7 @@ Kontrola databáze může na Raspberry Pi trvat i desítky sekund.
 ## Když je výsledek CHYBA
 
 1. Počkej minutu a spusť kontrolu znovu (služba může ještě startovat).
-2. Pořád CHYBA → **vrať předchozí verzi**: Nastavení → Aktualizace → *Vrátit předchozí verzi*,
+2. Pořád CHYBA → **vrať předchozí verzi**: Systém → Aktualizace → *Vrátit předchozí verzi*,
    nebo v terminálu `sudo hlidac-vratit`. Co přesně dělá a kde je log: [README – Nouzový postup](../README.md#nouzový-postup), bod 3.
    Data zůstanou; řádek „Verze databáze … z novější verze“ je po návratu v pořádku (POZOR, ne CHYBA).
 3. Nejde doma internet vůbec → [README – Nouzový postup](../README.md#nouzový-postup), bod 1 (DNS v routeru zpět na `0.0.0.0`).
