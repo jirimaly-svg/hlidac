@@ -291,6 +291,8 @@ def register(app: FastAPI, ctx) -> None:
                         health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
                         activity: str = Form(""), daily: str = Form(""), daily_hour: int = Form(20),
                         info_digest: str = Form(""), sensors: str = Form(""),
+                        lte_degraded: str = Form(""), lte_rsrp_db: int = Form(6), lte_snr_db: int = Form(4),
+                        quiet: str = Form(""), quiet_from: str = Form("22:00"), quiet_to: str = Form("07:00"),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
@@ -339,6 +341,12 @@ def register(app: FastAPI, ctx) -> None:
             "notify_daily_hour": str(max(0, min(daily_hour, 23))),
             "notify_info_digest": "1" if info_digest else "0",
             "notify_sensors": "1" if sensors else "0",
+            "notify_lte_degraded": "1" if lte_degraded else "0",
+            "notify_lte_rsrp_db": str(max(1, min(lte_rsrp_db, 40))),
+            "notify_lte_snr_db": str(max(1, min(lte_snr_db, 40))),
+            "notify_quiet": "1" if quiet else "0",
+            "notify_quiet_from": notify.hhmm(quiet_from, old.quiet_from),
+            "notify_quiet_to": notify.hhmm(quiet_to, old.quiet_to),
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
