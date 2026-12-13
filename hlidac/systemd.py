@@ -9,7 +9,7 @@ verze proměnnou ignoruje, takže se nic nerestartuje.
 Vlákno pak posílá WATCHDOG=1 každou třetinu limitu, ale jen když ``gate()`` vrací True. Kontrola
 stavu (health.py) vrací False, když DNS server běží, ale několik minut neodpovídá (zaseknutý),
 nebo když se zasekne kontrola sama. systemd pak Hlídač restartuje (SIGABRT, výpis vláken do
-journalu přes faulthandler). Bez systemd (Windows, zkušební verze, testy) nedělá nic.
+journalu přes faulthandler). Bez systemd (zkušební verze, testy) nedělá nic.
 
 Bez nových závislostí: zprávy jsou datagramy na unixový socket z $NOTIFY_SOCKET.
 """
@@ -101,6 +101,23 @@ class Watchdog:
 
 
 watchdog = Watchdog()
+
+
+def service_state(unit: str = "hlidac.service", run=None) -> str | None:
+    """Stav služby podle `systemctl is-active` (active, inactive, failed …). Jen čte, nic
+    nespouští. Bez systemd (zkušební verze, kontejner, chybí systemctl) None."""
+    import shutil
+    import subprocess
+    if run is None:
+        if not shutil.which("systemctl") or not os.path.isdir("/run/systemd/system"):
+            return None
+        run = subprocess.run
+    try:
+        out = run(["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    state = (out.stdout or "").strip().splitlines()
+    return state[0] if state else None
 
 
 def forget_env() -> None:

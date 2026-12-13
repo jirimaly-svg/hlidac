@@ -19,8 +19,7 @@ Obsah:
 
 ## 1. Uzel včelí váhy (Heltec V4.3)
 
-Piny bere tento návod z `firmware/vceli-vaha/include/deska.h` – to je jediný zdroj pravdy. Kdyby se
-tabulka tady a soubor `deska.h` někdy rozcházely, platí `deska.h`.
+Piny jsou v [README firmwaru](../firmware/vceli-vaha/README.md#zapojení-uzlu--heltec-v43) a v `firmware/vceli-vaha/include/deska.h` (tam je jediný zdroj pravdy).
 
 ### Přehled
 
@@ -55,8 +54,7 @@ digitální linka. Všechny HX711 mají společné hodiny (SCK), data (DT) má k
 | podle potřeby | Chránička (husí krk) nebo trubka na kabely | ochrana proti myším a sekačce |
 | podle potřeby | Smršťovací bužírky, vázací pásky, sáček silikagelu, štítky | izolace, pořádek |
 | volitelně | Pojistná (odvětrávací) zátka s membránou do krabice | odvod kondenzátu bez děr |
-
-Podložka pod úl (desky, šrouby, distanční podložky) je v [VCELI_VAHA.md](VCELI_VAHA.md#hlavní-díly).
+| 1 na úl | Podložka pod úl: 2 desky z překližky 18 mm (~55 × 45 cm), šrouby M5/M6 s maticemi, 2 distanční podložky, nožky nebo hranoly | podložka s tenzometrem (viz [Montáž u úlů](#2-montáž-u-úlů)) |
 
 **Nářadí:** mikropájka a cín, odizolovací kleště, multimetr (napětí, odpor, prozvánění), šroubováky,
 vrtačka s vrtákem na průchodky (PG7 potřebuje díru kolem 12–12,5 mm – ověř na průchodce), klíč na matice průchodek.
@@ -88,34 +86,19 @@ Kabel tenzometru nemusíš zkracovat, přebytek smotej v krabičce.
 ### HX711 → Heltec (kabel k uzlu)
 
 Každý HX711 má na druhé straně 4 piny: **GND, DT, SCK, VCC**. Pokud má tvůj modul zvlášť VCC a VDD,
-připoj oba na 3V3.
+připoj oba na 3V3. Na který pin Heltecu jde 3V3, GND, SCK a DT jednotlivých úlů, je v tabulce
+[Zapojení uzlu – Heltec V4.3](../firmware/vceli-vaha/README.md#zapojení-uzlu--heltec-v43) v README firmwaru (tam, blízko kódu). Tady jen to, co je navíc pro montáž:
 
-| Pin HX711 | Žíla kabelu | Pin Heltecu | Poznámka |
-|---|---|---|---|
-| VCC | 3V3 | **3V3** | společné pro všechny HX711 |
-| GND | GND | **GND** | společné pro všechny HX711 |
-| SCK | SCK | **GPIO47** | společné hodiny všech HX711 |
-| DT (DOUT) | DT | podle čísla úlu, viz další tabulka | každý úl vlastní pin |
+- **3V3, GND a SCK jsou společné** pro všechny HX711, **DT má každý úl svůj** (úly se číslují od 1 bez mezer).
+- Na desce spoj SCK všech úlů do jednoho bodu, stejně 3V3 a GND. Spojení dělej na pájecí liště nebo kousku
+  univerzálního plošného spoje v krabici uzlu, ne pětkrát na jeden pin desky.
 
-| Úl | DT na pin Heltecu |
-|---|---|
-| 1 | **GPIO48** |
-| 2 | **GPIO4** |
-| 3 | **GPIO6** |
-| 4 | **GPIO3** |
-| 5 | **GPIO33** |
-| 6 | **GPIO34** |
-
-Na desce se SCK všech úlů spojí do jednoho bodu (GPIO47), stejně 3V3 a GND. Spojení dělej na pájecí
-liště nebo kousku univerzálního plošného spoje v krabici uzlu, ne pětkrát na jeden pin desky.
-
-**Nic nepřipojuj** na piny, které obsazuje deska: 2, 5, 7 (zesilovač), 8–14 (LoRa), 17, 18, 21, 36
-(displej, Vext), 1, 37 (měření baterie), 35 (LED) a 0 (tlačítko PRG). Konektor GNSS a konektor pro solární
+**Nic nepřipojuj** na piny, které obsazuje deska (seznam v README firmwaru). Konektor GNSS a konektor pro solární
 panel se nepoužívají, konektor **Ve** (Vext) také ne. Kde přesně jsou piny na lištách, najdi podle
 potisku desky a schématu vývodů (pinout) od Heltecu pro **V4.3**.
 
 **Jak přidat další úl:** zapoj jeho HX711 stejně (3V3, GND, SCK společné) a jeho DT na **další volný pin
-v pořadí** z tabulky – úly se číslují bez mezer, protože uzel čte úly 1 až N. Pak v nastavení uzlu
+v pořadí** z tabulky v README firmwaru – úly se číslují bez mezer, protože uzel čte úly 1 až N. Pak v nastavení uzlu
 (hotspot `VceliVaha-uzel`, viz [README firmwaru](../firmware/vceli-vaha/README.md#nastavení-jednou-z-mobilu))
 zvyš **počet úlů**. Nezapojený úl uzel pozná a přijímač ho neposílá.
 
@@ -183,8 +166,8 @@ a článek se ani nenabíjí z USB-C.
 - Článek vyndávej a vkládej jen při vypnutém vypínači.
 
 Kdy článek měnit, ukáže `battery_v` čidla `ul-…` v Hlídači a displej přijímače (`Baterie uzlu x.xx V`).
-Výdrž zatím nikdo nezměřil – nepočítej s konkrétním číslem, dokud ho neověří agent `lora` (úkol 3
-v [TYM.md](TYM.md)).
+Výdrž zatím nikdo nezměřil – nepočítej s konkrétním číslem, dokud ho neověří agent `lora` (úkol „`lora` – po příchodu desek“
+v [TYM.md](TYM.md#otevřené-úkoly)).
 
 ### Anténa
 
@@ -244,8 +227,7 @@ Vypínač vypnutý, článek mimo držák, USB-C odpojené.
 
 ## 2. Montáž u úlů
 
-Návrh podložky (rozměry, materiál, princip uchycení tenzometru) je v
-[VCELI_VAHA.md – Hlavní díly](VCELI_VAHA.md#hlavní-díly). Tady jsou jen montážní kroky, které tam nejsou.
+Přehled váhy je v [VCELI_VAHA.md](VCELI_VAHA.md); podložka se popisuje jen tady.
 
 ### Rozmístění
 
@@ -263,7 +245,11 @@ Návrh podložky (rozměry, materiál, princip uchycení tenzometru) je v
 Uzel dej doprostřed řady, ať jsou kabely k úlům co nejkratší, a ve výšce aspoň úlů (výš je pro dosah
 lepší). Kde přesně, rozhodne test dosahu.
 
-### Podložka s tenzometrem (doplnění k VCELI_VAHA.md)
+### Podložka s tenzometrem
+
+Dvě pevné desky z překližky 18 mm (asi 55 × 45 cm; povolenou velikost a mimostředné zatížení ověř podle listu
+tenzometru) s jedním tenzometrem YZC-1B mezi nimi: spodní deska leží na nožkách, horní nese úl. Tenzometr je
+jednobodový, snese, že úl nestojí přesně uprostřed.
 
 1. **Šipka na tenzometru** (pokud ji kus má) ukazuje směr zatížení – musí mířit dolů.
 2. Tenzometr se upevňuje jen za koncové bloky: jeden konec ke spodní desce, druhý k horní, každý přes
@@ -363,7 +349,7 @@ hlásí čidlo `vaha-prijimac` každých 10 minut.
 
 ## 4. Meteostanice Ecowitt
 
-Nastavení brány a příjem v Hlídači: [PRECHOD_NA_RASPBERRY.md – část C](PRECHOD_NA_RASPBERRY.md#c-meteostanice-ecowitt-ws69--gw2000--wh31-až-ji-budete-mít-doma).
+Nastavení brány a příjem v Hlídači: [PRIRUCKA.md – Vlastní meteostanice Ecowitt](PRIRUCKA.md#vlastní-meteostanice-ecowitt).
 Tady jen fyzická montáž. **Kde se tento návod a návod Ecowittu v krabici liší, platí návod výrobce.**
 
 ### Venkovní jednotka WS69 na plotě
@@ -381,14 +367,12 @@ Rozhodnutí: na plotě ve výšce **asi 1,5 m (ne výš)**.
 5. Baterie podle návodu k jednotce. Pokud návod lithiové AA dovoluje, vydrží mráz lépe.
 6. Kabely žádné – jednotka je bezdrátová.
 
-Ve výšce 1,5 m u plotu bude vítr nižší než na volném prostranství; Hlídač ho bere tak, jak je.
-
 ### Brána GW2000
 
 1. Uvnitř domu, ne v kovové skříni, pokud možno blíž k plotu se WS69 a k teploměrům WH31.
 2. Napájení podle balení brány (adaptér a kabel z krabice).
 3. **Síťovým kabelem do LAN portu routeru** (TP-Link Archer MR600). Wi-Fi brány není potřeba.
-4. V routeru jí zarezervuj IP adresu a nastav podle části C návodu na přechod (odkaz výše).
+4. V routeru jí zarezervuj IP adresu a nastav podle [příručky](PRIRUCKA.md#vlastní-meteostanice-ecowitt).
 
 ### Teploměry WH31 (asi 4 kusy)
 
@@ -416,10 +400,8 @@ Ve výšce 1,5 m u plotu bude vítr nižší než na volném prostranství; Hlí
 
 ## 5. Raspberry Pi a televizní tuner
 
-Zde se nic neopakuje:
-
 - Zapojení Raspberry Pi 3B+ (zdroj 5 V / 2,5 A, síťový kabel): [PRECHOD_NA_RASPBERRY.md – část B, krok 2](PRECHOD_NA_RASPBERRY.md#2-zapojit-raspberry-pi).
-- Televizní tuner DVB-T2, anténní rozbočovač a napájení tuneru: [PRECHOD_NA_RASPBERRY.md – část D](PRECHOD_NA_RASPBERRY.md#d-televizní-signál-až-budete-mít-tuner).
+- Televizní tuner DVB-T2, anténní rozbočovač a napájení tuneru: [PRIRUCKA.md – Televizní signál (DVB-T2)](PRIRUCKA.md#televizní-signál-dvb-t2); instalace tuneru: [PRECHOD_NA_RASPBERRY.md – část D](PRECHOD_NA_RASPBERRY.md#d-televizní-signál-až-budete-mít-tuner).
 - Včelí váha, softwarový postup: [PRECHOD_NA_RASPBERRY.md – část E](PRECHOD_NA_RASPBERRY.md#e-včelí-váha-až-dorazí-díly).
 
 ---
@@ -431,10 +413,10 @@ Než se cokoli z toho ověří, berte to jako předpoklad.
 1. **Polarita a typ konektoru baterie** na Heltecu V4.3 (SH1.25, 2 piny): + a − podle potisku / schématu
    Heltecu a prozvoněním kabelu (postup v oddílu 1). Barvy hotových kabelů nejsou záruka.
 2. **Kde jsou na lištách GPIO47, 48, 4, 6, 3, 33, 34, 3V3 a GND** – podle pinoutu Heltec V4.3; zda jsou
-   všechny vyvedené (agent `lora`, úkol 3 v [TYM.md](TYM.md): GPIO3 je strapping pin, GPIO33/34).
+   všechny vyvedené (agent `lora`, úkol „`lora` – po příchodu desek“ v [TYM.md](TYM.md#otevřené-úkoly): GPIO3 je strapping pin, GPIO33/34).
 3. **SCK (GPIO47) v hlubokém spánku v log. 1:** změřit multimetrem napětí GPIO47 proti GND, když uzel
    spí (mezi zprávami) – má být ~3,3 V. GPIO47 není mezi piny RTC; kdyby ve spánku spadl do 0, HX711 se
-   zapnou a každý bere řádově miliampér. Spolu s měřením proudu ve spánku (agent `lora`).
+   zapnou a každý bere řádově miliampér. Spolu s měřením proudu ve spánku (úkol agenta `lora`, viz výše).
 4. **Typ konektoru antény** (u.FL/IPEX nebo SMA) a který konektor je LoRa a který GNSS.
 5. **Zda nabíječ na desce hlídá teplotu článku** – do ověření USB-C uzlu v mrazu nepřipojovat.
 6. **Modul HX711:** rozmístění a popis pinů (VCC/VDD, RATE), zda pracuje spolehlivě při 3,3 V.

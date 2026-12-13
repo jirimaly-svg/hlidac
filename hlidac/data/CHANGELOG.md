@@ -3,6 +3,73 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.16.0 – 13. 12. 2026
+
+- Kontrola po aktualizaci: v Nastavení → Aktualizace je nový odkaz „Zkontrolovat po aktualizaci“
+  (z terminálu `python -m hlidac overit`). Jen čte a během chvilky ukáže, jestli běží web a DNS,
+  jestli je databáze v pořádku a ve správné verzi, jak čerstvá je záloha, kolik je místa na kartě
+  a jestli běží služba. Každý řádek je OK, POZOR nebo CHYBA; při CHYBA poradí návrat na předchozí verzi.
+- Nový návod docs/VYDANI.md: co udělat před aktualizací, jak ji zkontrolovat a co dělat, když něco nejde.
+
+## 1.15.0 – 13. 12. 2026
+
+- Hlídač každých 5 minut zapíše vytížení počítače: volnou paměť, použitý swap, vytížení procesoru, zátěž,
+  teplotu a jestli se procesor zpomaloval. Měření se drží 30 dní.
+- Na stránce Stav systému je nová sekce „Vytížení Raspberry Pi (7 dní)“ s mediánem a horšími 5 % měření
+  a krátkým vyhodnocením (např. „Paměť stačí“ nebo „Paměti je málo – zvážit zram“). Podle ní jde rozhodnout,
+  jestli Raspberry Pi stačí. Hlídač jen měří – nic neinstaluje, systém nemění a žádná upozornění neposílá.
+
+## 1.14.0 – 13. 12. 2026
+
+- Stránka Stav ukazuje, kdy byla záloha naposledy mimo SD kartu (stažená nebo zkopírovaná na flashku).
+  Když je to víc než 7 dní, přijde upozornění „Stav Hlídače“ – nejvýš jednou za týden.
+- Nové nastavení „Kopírovat zálohy také do adresáře“ (Nastavení → Zálohy databáze): po každé denní záloze
+  se do zadaného adresáře, třeba na flashku, uloží šifrovaná kopie (`.db.gz.sifr`) a drží se posledních 7.
+  Šifruje se heslem do Hlídače platným v době vzniku kopie; po změně hesla jdou starší kopie otevřít jen starým
+  heslem. Kopii z flashky obnoví jen Hlídač 1.14.0 a novější (stažené zálohy fungují i ve starších).
+  Vytažená flashka nic nerozbije a na SD kartu se místo ní nic nezapíše, jen to ukáže Stav.
+- Instalace připraví adresář `/media/hlidac-zaloha` pro flashku a dovolí službě zapisovat jen tam.
+  Jak flashku připojit, popisuje návod Přechod na Raspberry Pi, oddíl F.
+- Tlačítko „Ověřit poslední zálohu“ zkontroluje, že nejnovější záloha jde otevřít a není poškozená.
+
+## 1.13.0 – 13. 12. 2026
+
+- Hlídač pozná, když je v domácí síti zapnuté IPv6. Router MR600 pak rozdává IPv6 DNS operátora (Vodafone) a zařízení
+  (hlavně Windows) se ptají jeho místo Hlídače – Hlídač jejich provoz nevidí a neblokuje.
+  Na stránce Stav systému je nový řádek „IPv6 v domácí síti“ a do mobilu přijde upozornění (nejvýš jednou za den).
+- Řešení je v README → Varianta B, krok 4: v routeru nový profil APN s typem IPv4. Tailscale ani kontejnery
+  falešný poplach nevyvolají.
+
+## 1.12.0 – 13. 12. 2026
+
+- Stránka Stav systému má novou část **Proč je DNS pomalé**: rozbor za 24 hodin zvlášť pro běžné odpovědi,
+  neexistující jména, chyby a dotazy, na které router neodpověděl do 3 s (ty samy umí vytáhnout
+  „95 % dotazů“ přes sekundu). Ukáže nejpomalejší domény, přípony (např. interní `.loc`), zařízení s nejvíc
+  dotazy, porovnání s přímým dotazem na router a krátké vyhodnocení – co je změřené a co jen odhad.
+- Na stránce Stav je paměť samotného Hlídače (teď a špička za 24 h) a swap. Když Hlídač zabírá víc než
+  300 MB, přijde upozornění „Stav Hlídače“, nejvýš jednou za 6 hodin.
+- Na Raspberry Pi stránka ukazuje, kolik MB se za posledních 24 h zapsalo na SD kartu.
+- Odezva DNS se počítá jednou za hodinu v údržbě, ne při každém otevření stránky (méně zátěže pro Raspberry Pi).
+
+## 1.11.0 – 13. 12. 2026
+
+- Nové upozornění **„Signál LTE horší než obvykle“**: když je signál dvě hodiny po sobě slabší než obvykle
+  ve stejnou hodinu dne (RSRP o víc než 6 dB nebo SNR o víc než 4 dB proti posledním 14 dnům), přijde zpráva,
+  o kolik je horší, a možná příčina – déšť, sníh nebo vítr (se zapnutým počasím) nebo nedávné přepnutí buňky.
+  Nejvýš jednou za 24 hodin, při výpadku internetu ne a bez aspoň 7 dní měření taky ne. Zapnuté je hned,
+  vypnout a změnit hranice jde v Nastavení → Upozornění do mobilu.
+- **Noční klid** (Nastavení → Upozornění do mobilu, výchozí vypnutý, při zapnutí 22:00–7:00): v noci se
+  do mobilu posílá jen to důležité – výpadek internetu, nové zařízení, neobvyklé odesílání dat, SMS a vážná
+  upozornění (škodlivá doména, nefunkční DNS). Ostatní zůstane v Hlídači a ráno přijde jedna zpráva
+  „Během noci: …“ s počty. Souhrn přijde i tehdy, když se Hlídač v noci restartuje.
+
+## 1.10.0 – 12. 12. 2026
+
+- Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.
+- Na Windows se Hlídač už neinstaluje: zmizely `Instalovat.bat`, zkušební `Vyzkouset.bat` a ikona u hodin.
+  Zkušební verze bez instalace jde na Linuxu dál spustit příkazem `python -m hlidac.zkusebni`.
+- Import historie LTE z `lte_log.csv` (stránka Připojení, `hlidac-import`) zůstává.
+
 ## 1.9.0 – 12. 12. 2026
 
 - Stažená záloha je zašifrovaná heslem do Hlídače, které zadáte při stažení (soubor `.db.gz.sifr`).

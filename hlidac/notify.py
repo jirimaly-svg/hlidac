@@ -46,7 +46,14 @@ DEFAULTS = {
     "notify_upload": "1",              # neobvykle mnoho odeslaných dat (neznámé zařízení chodí vždy)
     "notify_activity": "1",            # neobvyklá aktivita v noci, zařízení přestalo komunikovat
     "notify_sensors": "1",             # vlastní čidla: nehlásí, baterie, hodnota mimo rozsah, náhlá změna
+    "notify_lte_degraded": "1",        # signál LTE horší než obvykle (signal_horsi.py)
+    "notify_lte_rsrp_db": "6",         # ... o víc než tolik dB RSRP
+    "notify_lte_snr_db": "4",          # ... nebo o víc než tolik dB SNR
+    "notify_quiet": "0",               # noční klid (výchozí vypnutý)
+    "notify_quiet_from": "22:00",
+    "notify_quiet_to": "07:00",
 }
+QUIET_PENDING_KEY = "notify_quiet_pending"   # {"counts": {typ: počet}, "max_id": id, "since": ts} – přežije restart
 MAX_PER_HOUR = 20
 BATCH_SUMMARY = 5                       # víc upozornění najednou -> jedna souhrnná zpráva
 PRIORITY = {"high": 5, "warn": 4, "info": 3}
@@ -75,6 +82,12 @@ class NotifySettings:
     daily_hour: int = 20
     info_digest: bool = False       # info upozornění jen v denním souhrnu (platí, jen když je souhrn zapnutý)
     sensors: bool = True
+    lte_degraded: bool = True
+    lte_rsrp_db: int = 6
+    lte_snr_db: int = 4
+    quiet: bool = False
+    quiet_from: str = "22:00"
+    quiet_to: str = "07:00"
 
     @property
     def ready(self) -> bool:
@@ -110,7 +123,49 @@ def load_settings(db: Database) -> NotifySettings:
         daily_hour=min(23, num("notify_daily_hour")),
         info_digest=g("notify_info_digest") == "1",
         sensors=g("notify_sensors") == "1",
+        lte_degraded=g("notify_lte_degraded") == "1",
+        lte_rsrp_db=max(1, num("notify_lte_rsrp_db")),
+        lte_snr_db=max(1, num("notify_lte_snr_db")),
+        quiet=g("notify_quiet") == "1",
+        quiet_from=hhmm(g("notify_quiet_from"), DEFAULTS["notify_quiet_from"]),
+        quiet_to=hhmm(g("notify_quiet_to"), DEFAULTS["notify_quiet_to"]),
     )
+
+
+def hhmm(v: str, default: str) -> str:
+    """Čas „HH:MM“ z nastavení; nesmysl = výchozí hodnota."""
+    try:
+        h, m = (int(x) for x in str(v).strip().split(":"))
+    except ValueError:
+        return default
+    return f"{h:02d}:{m:02d}" if 0 <= h <= 23 and 0 <= m <= 59 else default
+
+
+def _minutes(v: str) -> int:
+    h, m = v.split(":")
+    return int(h) * 60 + int(m)
+
+
+def in_quiet(st: NotifySettings, ts: float | None = None) -> bool:
+    """Je teď noční klid? Úsek může jít přes půlnoc (22:00–07:00). Stejný začátek a konec = žádný klid."""
+    if not st.quiet:
+        return False
+    a, b = _minutes(st.quiet_from), _minutes(st.quiet_to)
+    if a == b:
+        return False
+    t = datetime.fromtimestamp(ts if ts is not None else time.time())
+    m = t.hour * 60 + t.minute
+    return a <= m < b if a < b else (m >= a or m < b)
+
+
+# Co jde do mobilu i během nočního klidu: výpadek internetu, nové zařízení v síti, neobvyklé odesílání
+# dat, SMS (ověřovací kódy) a všechno vážné (úroveň „high“: škodlivá doména, DNS/Hlídač neběží,
+# podpětí, vážná změna routeru). Ostatní počká na ranní souhrn.
+QUIET_EXCEPT = ("lte_outage", "new_device", "upload", "sms")
+
+
+def quiet_exception(alert: dict) -> bool:
+    return alert["type"] in QUIET_EXCEPT or alert["severity"] == "high"
 
 
 def new_ntfy_url() -> str:
@@ -150,6 +205,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.activity
     if t in SENSOR_TYPES:
         return st.sensors
+    if t == "lte_degraded":
+        return st.lte_degraded
     return alert["severity"] == "high"
 
 
@@ -176,6 +233,7 @@ SHORT_TITLES = {
     "sensor_battery": "Slabá baterie čidla",
     "sensor_range": "Čidlo: hodnota mimo rozsah",
     "sensor_step": "Čidlo: náhlá změna",
+    "lte_degraded": "Signál LTE horší než obvykle",
 }
 
 
@@ -209,7 +267,7 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += "\nNejvíc: " + ", ".join(f"{t['domain']} ({t['queries']})" for t in d["top"][:3])
     if a["type"] == "upload":
         body += upload_context_text(d)
-    if a["type"] in ("health", "router_firmware", "weather_warning") + SENSOR_TYPES:
+    if a["type"] in ("health", "router_firmware", "weather_warning", "lte_degraded") + SENSOR_TYPES:
         body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
 
@@ -302,6 +360,7 @@ class Notifier:
         self.db = db
         self._weekly_retry = 0.0
         self._daily_retry = 0.0
+        self._quiet_retry = 0.0
         self._stop = threading.Event()
         self._sent: list[float] = []
         self._retry_after = 0.0
@@ -341,9 +400,19 @@ class Notifier:
             except Exception:
                 log.exception("Kontrola aktivity zařízení selhala")
             try:
+                from . import signal_horsi
+                with self.db.session() as conn:
+                    signal_horsi.check(conn)
+            except Exception:
+                log.exception("Kontrola signálu LTE selhala")
+            try:
                 self.process()
             except Exception:
                 log.exception("Odesílání upozornění selhalo")
+            try:
+                self.quiet_summary()
+            except Exception:
+                log.exception("Souhrn po nočním klidu selhal")
             try:
                 self.weekly()
             except Exception:
@@ -386,8 +455,61 @@ class Notifier:
             log.warning("Denní souhrn nejde odeslat: %s", describe_error(exc, st.channel))
             return False
 
-    def process(self) -> int:
-        """Projde nová upozornění a pošle vybraná. Vrací počet odeslaných zpráv."""
+    def _quiet_pending(self) -> dict:
+        try:
+            p = json.loads(self.db.get_setting(QUIET_PENDING_KEY) or "{}")
+            return p if isinstance(p, dict) else {}
+        except ValueError:
+            return {}
+
+    def _quiet_hold(self, alerts: list[dict], ts: float) -> None:
+        """Upozornění z nočního klidu: nepošlou se, jen se započítají do ranního souhrnu (stav v DB,
+        přežije restart). Podle id se nic nezapočítá dvakrát, ani když se odeslání zbytku nepovede."""
+        p = self._quiet_pending()
+        max_id = int(p.get("max_id") or 0)
+        new = [a for a in alerts if a["id"] > max_id]
+        if not new:
+            return
+        counts = p.get("counts") or {}
+        for a in new:
+            counts[a["type"]] = int(counts.get(a["type"], 0)) + 1
+        self.db.set_setting(QUIET_PENDING_KEY, json.dumps(
+            {"counts": counts, "max_id": max(a["id"] for a in new), "since": int(p.get("since") or ts)}))
+
+    def quiet_summary(self, ts: float | None = None) -> bool:
+        """Po skončení nočního klidu jedna zpráva „Během noci: …“ s počty podle typu. Jen jednou:
+        po odeslání se stav smaže; při chybě sítě další pokus za 5 minut."""
+        ts = time.time() if ts is None else ts
+        if ts < self._quiet_retry:
+            return False
+        st = load_settings(self.db)
+        if not st.ready or in_quiet(st, ts):
+            return False
+        p = self._quiet_pending()
+        counts = {k: int(v) for k, v in (p.get("counts") or {}).items() if int(v) > 0}
+        if not counts:
+            return False
+        items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        lines = [f"{n}× {SHORT_TITLES.get(t, t)}" for t, n in items[:5]]
+        if len(items) > 5:
+            lines.append(f"… a další ({sum(n for _, n in items[5:])})")
+        total = sum(counts.values())
+        msg = "Během noci: " + ("1 upozornění" if total == 1 else f"{total} upozornění") + "\n" + \
+            "\n".join(lines) + "\nPodrobnosti v Hlídači (Upozornění)."
+        try:
+            self._send(st, "Hlídač: během noci", msg, "info")
+        except Exception as exc:
+            self._quiet_retry = ts + 300
+            log.warning("Souhrn po nočním klidu nejde odeslat: %s", describe_error(exc, st.channel))
+            return False
+        # max_id zůstává: upozornění, která už jsou v souhrnu, se nezapočítají znovu
+        self.db.set_setting(QUIET_PENDING_KEY, json.dumps({"counts": {}, "max_id": int(p.get("max_id") or 0)}))
+        return True
+
+    def process(self, ts: float | None = None) -> int:
+        """Projde nová upozornění a pošle vybraná. Vrací počet odeslaných zpráv.
+        V nočním klidu pošle jen výjimky (QUIET_EXCEPT, vážná), ostatní nechá na ranní souhrn."""
+        ts = time.time() if ts is None else ts
         st = load_settings(self.db)
         if not st.ready or time.time() < self._retry_after:
             return 0
@@ -399,6 +521,9 @@ class Notifier:
         if not rows:
             return 0
         todo = [a for a in rows if wanted(a, st)]
+        if in_quiet(st, ts):
+            self._quiet_hold([a for a in todo if not quiet_exception(a)], ts)
+            todo = [a for a in todo if quiet_exception(a)]
         sms_todo = [a for a in todo if a["type"] == "sms"]       # SMS jdou vždy celé, zvlášť
         todo = [a for a in todo if a["type"] != "sms"]
         self._sent = [t for t in self._sent if t > time.time() - 3600]

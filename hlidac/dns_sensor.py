@@ -11,7 +11,6 @@ import errno
 import logging
 import socket
 import struct
-import sys
 import threading
 import time
 from collections import defaultdict
@@ -517,8 +516,6 @@ class DNSSensor:
 
 
 def _bind_hint(exc: OSError) -> str:
-    if sys.platform.startswith("win"):
-        return "Běží aplikace jako správce? Neobsazuje port jiný program?"
     if exc.errno == errno.EACCES:
         return ("Na Linuxu smí port pod 1024 otevřít jen služba s oprávněním CAP_NET_BIND_SERVICE - "
                 "spouštěj Hlídač jako službu (sudo systemctl start hlidac), ne ručně.")

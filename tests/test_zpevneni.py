@@ -236,14 +236,12 @@ def test_zamek_knihoven_pokryva_zavislosti_a_instalace_ho_pouziva():
         assert Version(pins[name]) in r.specifier, f"{name}=={pins[name]} neodpovídá {r.specifier}"
     inst = (ROOT / "scripts/linux/install.sh").read_text(encoding="utf-8")
     assert 'LOCK=(-c "$SRC/requirements.lock")' in inst and '"${PIP[@]}" install "${LOCK[@]}" "$TMP/build"' in inst
-    assert "-c requirements.lock -e ." in (ROOT / "scripts/windows/install.ps1").read_text(encoding="utf-8")
-    assert "'-c', 'requirements.lock'" in (ROOT / "Vyzkouset.bat").read_text(encoding="utf-8")
     assert 'pip install -c requirements.lock -e ".[dev]"' in (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
 
 
 def test_zamek_je_cisty_a_uplny_pro_tuto_platformu():
     """Zámek: jen jména a přesné verze (žádné URL, -e, hlidac) a všechny tranzitivní závislosti
-    nainstalovaného Hlídače pro tuhle platformu (na Windows by chytil např. chybějící colorama)."""
+    nainstalovaného Hlídače pro tuhle platformu."""
     from importlib.metadata import PackageNotFoundError, distribution
     from packaging.requirements import Requirement
     text = (ROOT / "requirements.lock").read_text(encoding="utf-8")
@@ -274,9 +272,3 @@ def test_zamek_je_cisty_a_uplny_pro_tuto_platformu():
                 todo.append(n)
     missing = sorted(seen - pins)
     assert not missing, f"v requirements.lock chybí: {missing}"
-
-
-def test_zkusebni_verze_pozna_zmenu_zamku():
-    bat = (ROOT / "Vyzkouset.bat").read_text(encoding="utf-8")
-    assert 'fc /b "%~dp0requirements.lock" "%VENV%\\hlidac-requirements.lock.txt"' in bat
-    assert 'copy /y "%~dp0requirements.lock" "%VENV%\\hlidac-requirements.lock.txt"' in bat

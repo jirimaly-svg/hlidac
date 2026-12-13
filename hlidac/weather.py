@@ -183,6 +183,10 @@ def geocode(name: str) -> dict:
     raise RuntimeError(f"Obec „{name}“ jsem nenašel – zkus přesnější název")
 
 
+def _num(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def parse_hourly(data: dict, now: float) -> list[tuple]:
     """Odpověď forecast API (timeformat=unixtime) -> řádky (ts, temp, vlhkost, srážky, sníh, kód,
     vítr, nárazy). Jen hodiny, které už proběhly (předpověď se do historie neukládá)."""
@@ -194,23 +198,15 @@ def parse_hourly(data: dict, now: float) -> list[tuple]:
     for key in HOURLY:
         col = h.get(key)
         cols.append(col if isinstance(col, list) and len(col) == n else [None] * n)
-
-    def num(v):
-        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-
     rows = []
     for i, t in enumerate(h["time"]):
         if not isinstance(t, int) or isinstance(t, bool) or t % 3600 or t > now:
             continue
-        temp, hum, precip, snow, code, wind, gust = (num(c[i]) for c in cols)
+        temp, hum, precip, snow, code, wind, gust = (_num(c[i]) for c in cols)
         if precip is None and temp is None and wind is None:
             continue
         rows.append((t, temp, hum, precip, snow, int(code) if code is not None else None, wind, gust))
     return rows
-
-
-def _num(v):
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def parse_forecast(data: dict, now: float) -> list[tuple]:

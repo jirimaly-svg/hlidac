@@ -4,7 +4,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from hlidac import lte, traffic, wifi
+from hlidac import lte, traffic
 
 STAT_1 = [  # STAT_ENTRY, 1. čtení
     {"hostType": "2.4g", "macAddress": "EC:4C:8C:75:97:2F", "totalBytesRx": "450853", "totalBytesTx": "565285"},

@@ -51,6 +51,9 @@ def register(app: FastAPI, ctx) -> None:
                       bak_last=int(db.get_setting("backup_last") or 0),
                       bak_error=db.get_setting("backup_error") or "",
                       restore_pending=backup.has_pending(svc.cfg.home),
+                      bak_copy={"dir": db.get_setting(backup.S_COPY_DIR) or "",
+                                "last": int(db.get_setting(backup.S_COPY_LAST) or 0),
+                                "error": db.get_setting(backup.S_COPY_ERROR) or ""},
                       restored=getattr(svc, "restored", False),
                       under_systemd=running_as_service(), oui=_oui_info())
 
@@ -143,7 +146,7 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.post("/settings/backup/now")
     def backup_now():
-        path = svc.backup_if_due(force=True)
+        path = svc.backup_if_due(force=True, copy_wait=False)   # kopie na flashku ve vlákně
         if not path:
             return _bak("Záloha se nepodařila: " + (db.get_setting("backup_error") or "neznámá chyba"))
         return _bak(f"Záloha vytvořena: {path.name}")
@@ -200,6 +203,47 @@ def register(app: FastAPI, ctx) -> None:
                         "a přihlas se heslem, které platilo v době zálohy.")
         return _bak("Záloha nahrána. Obnova proběhne při příštím spuštění: ukonči Hlídač (ikona vedle hodin → "
                     "Ukončit) a spusť ho znovu. Pak se přihlas heslem, které platilo v době zálohy.")
+
+    @app.post("/settings/backup/verify")
+    def backup_verify():
+        name, err = backup.verify_latest(svc.cfg.home)
+        if not name:
+            return _bak(f"Není co ověřit: {err}")
+        if err:
+            log.warning("Ověření zálohy %s: %s", name, err)
+            return _bak(f"Záloha {name} NENÍ v pořádku: {err}. Klikni na „Zálohovat teď“ a ověř novou.")
+        return _bak(f"Záloha {name} je v pořádku (databáze jde otevřít a kontrola integrity prošla).")
+
+    @app.post("/settings/backup/copy")
+    def backup_copy(request: Request, directory: str = Form(""), password: str = Form(""),
+                    clear: str = Form("")):
+        if clear or not directory.strip():
+            db.set_setting(backup.S_COPY_DIR, "")
+            db.set_setting(backup.S_COPY_KEY, "")
+            db.set_setting(backup.S_COPY_ERROR, "")
+            return _bak("Kopie záloh do adresáře vypnuta (soubory, které tam už jsou, zůstaly)")
+        directory = directory.strip()
+        if any(c in directory for c in "\r\n\x00") or len(directory) > 300 or not Path(directory).is_absolute():
+            return _bak("Kopie nenastavena: zadej úplnou cestu k adresáři (začíná /)")
+        # Kopie se šifruje heslem do Hlídače: ověří se a odvodí se z něj klíč (heslo se neukládá).
+        err = check_password(request, password)
+        if err:
+            return _bak(f"Kopie nenastavena: {err} Pro nastavení kopie zadej heslo do Hlídače.")
+        problem = backup.copy_dir_problem(directory)
+        if Path(directory).resolve() == (Path(svc.cfg.home) / backup.DIR_NAME).resolve():
+            return _bak("Kopie nenastavena: to je složka, kde zálohy už jsou")
+        try:
+            blob = sifra.derive_key_blob(password)
+        except Exception as e:      # noqa: BLE001 - podrobnosti ani heslo ven nesmí
+            log.warning("Klíč pro kopii záloh nešlo odvodit: %s", type(e).__name__)
+            return _bak("Kopie nenastavena: klíč pro šifrování nešlo připravit")
+        db.set_setting(backup.S_COPY_KEY, blob.hex())
+        db.set_setting(backup.S_COPY_DIR, directory)
+        db.set_setting(backup.S_COPY_ERROR, problem or "")
+        msg = f"Kopie záloh do {directory} nastavena. Kopie vznikne při další denní záloze nebo po „Zálohovat teď“."
+        if problem:
+            msg += f" Teď to ale nepůjde: {problem}."
+        return _bak(msg)
 
     @app.post("/settings/backup/cancel-restore")
     def backup_cancel_restore():
@@ -291,6 +335,8 @@ def register(app: FastAPI, ctx) -> None:
                         health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
                         activity: str = Form(""), daily: str = Form(""), daily_hour: int = Form(20),
                         info_digest: str = Form(""), sensors: str = Form(""),
+                        lte_degraded: str = Form(""), lte_rsrp_db: int = Form(6), lte_snr_db: int = Form(4),
+                        quiet: str = Form(""), quiet_from: str = Form("22:00"), quiet_to: str = Form("07:00"),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
@@ -339,6 +385,12 @@ def register(app: FastAPI, ctx) -> None:
             "notify_daily_hour": str(max(0, min(daily_hour, 23))),
             "notify_info_digest": "1" if info_digest else "0",
             "notify_sensors": "1" if sensors else "0",
+            "notify_lte_degraded": "1" if lte_degraded else "0",
+            "notify_lte_rsrp_db": str(max(1, min(lte_rsrp_db, 40))),
+            "notify_lte_snr_db": str(max(1, min(lte_snr_db, 40))),
+            "notify_quiet": "1" if quiet else "0",
+            "notify_quiet_from": notify.hhmm(quiet_from, old.quiet_from),
+            "notify_quiet_to": notify.hhmm(quiet_to, old.quiet_to),
             "notify_outage_min": str(max(0, min(outage_min, 1440))),
             "notify_data_daily_mb": str(max(0, min(data_daily_mb, 1_000_000))),
         }
@@ -541,6 +593,12 @@ def register(app: FastAPI, ctx) -> None:
         if err:
             return RedirectResponse("/settings?msg=" + quote(f"Heslo nezměněno: {err}"), status_code=303)
         db.set_setting("password_hash", hash_password(new))
+        if db.get_setting(backup.S_COPY_KEY):   # kopie na flashku se dál šifruje novým heslem
+            try:
+                db.set_setting(backup.S_COPY_KEY, sifra.derive_key_blob(new).hex())
+            except Exception as e:      # noqa: BLE001
+                log.warning("Klíč pro kopii záloh nešlo obnovit: %s", type(e).__name__)
+                db.set_setting(backup.S_COPY_KEY, "")
         sessions.drop_others(request.session.get("sid"))  # ostatní zařízení se musí přihlásit znovu
         return RedirectResponse("/settings?msg=Heslo+změněno+(ostatní+zařízení+byla+odhlášena)",
                                 status_code=303)

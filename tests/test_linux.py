@@ -43,7 +43,6 @@ def test_parse_ip_neigh_and_proc_arp():
 
 
 def test_read_arp_falls_back_when_commands_missing(monkeypatch):
-    monkeypatch.setattr(netutil, "IS_WINDOWS", False)
     monkeypatch.setattr(netutil, "_run", lambda cmd: None)  # ip ani arp nejsou
     t = netutil.read_arp_table()
     assert isinstance(t, dict)  # /proc/net/arp (na Linuxu) nebo prázdno, ale bez výjimky
@@ -55,7 +54,6 @@ def test_parse_ping_linux_with_loss_and_dup():
 
 
 def test_ping_linux_command_and_missing_binary(monkeypatch):
-    monkeypatch.setattr(lte, "IS_WINDOWS", False)
     seen = {}
 
     class R:

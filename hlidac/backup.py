@@ -16,6 +16,7 @@ pracuje už jen s dešifrovanou, zkontrolovanou databází.
 """
 from __future__ import annotations
 
+import errno
 import gzip
 import logging
 import os
@@ -46,11 +47,10 @@ DAY = 86400
 def backup_dir(home: Path) -> Path:
     d = Path(home) / DIR_NAME
     d.mkdir(parents=True, exist_ok=True)
-    if os.name == "posix":
-        try:
-            d.chmod(0o700)   # obsahuje heslo k routeru
-        except OSError:
-            pass
+    try:
+        d.chmod(0o700)   # obsahuje heslo k routeru
+    except OSError:
+        pass
     return d
 
 
@@ -68,8 +68,7 @@ def _gzip_file(src: Path, dest: Path) -> None:
     tmp = dest.with_name(dest.name + ".tmp")
     with open(src, "rb") as f, gzip.open(tmp, "wb", compresslevel=6) as g:
         shutil.copyfileobj(f, g, 1 << 20)
-    if os.name == "posix":
-        tmp.chmod(0o600)
+    tmp.chmod(0o600)
     os.replace(tmp, dest)
 
 
@@ -191,7 +190,7 @@ def stage_restore(fileobj, home: Path, password: str | None = None) -> str | Non
             head = f.read(len(sifra.MAGIC))
         if sifra.is_encrypted(head):
             if not password:
-                return "záloha je šifrovaná – zadej heslo do Hlídače platné v době jejího stažení"
+                return "záloha je šifrovaná – zadej heslo do Hlídače platné v době jejího vzniku (stažení nebo kopie)"
             with open(upload, "rb") as f:
                 err = sifra.decrypt_to(f, dec, password)
             if err:
@@ -213,8 +212,7 @@ def stage_restore(fileobj, home: Path, password: str | None = None) -> str | Non
             _fresh_sessions(upload)
         except sqlite3.Error:
             return "zálohu nešlo připravit k obnově (databázi v ní nejde zapsat)"
-        if os.name == "posix":
-            upload.chmod(0o600)
+        upload.chmod(0o600)
         os.replace(upload, pending)
         return None
     finally:
@@ -258,3 +256,211 @@ def apply_pending_restore(db_path: Path, home: Path) -> bool:
     os.replace(pending, db_path)
     log.warning("Databáze obnovena ze zálohy (původní je v %s/pred-obnovou-…)", DIR_NAME)
     return True
+
+
+# ---------------------------------------------------------------- záloha mimo kartu
+# Zálohy v zalohy/ leží na stejné SD kartě jako databáze - když karta odejde, odejdou s ní.
+# Mimo kartu se záloha dostane stažením (Nastavení → Zálohy) nebo automatickou kopií do adresáře
+# na jiném zařízení (flashka). Do toho adresáře se zapisuje VÝHRADNĚ šifrovaná kopie (.sifr).
+
+OFFCARD_DAYS = 7
+COPY_RE = re.compile(r"^hlidac-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.db\.gz\.sifr$")
+# klíče v tabulce settings
+S_COPY_DIR = "backup_copy_dir"            # cílový adresář (prázdné = kopie vypnutá)
+S_COPY_KEY = "backup_copy_key"            # hex: sůl + klíč odvozený z hesla do Hlídače (ne heslo)
+S_COPY_LAST = "backup_copy_last"          # čas poslední úspěšné kopie
+S_COPY_ERROR = "backup_copy_error"        # proč poslední kopie neproběhla (prázdné = v pořádku)
+S_COPY_OFFCARD = "backup_copy_offcard"    # čas poslední kopie na jiném zařízení než DB
+S_DOWNLOADED = "backup_downloaded"        # čas posledního stažení zálohy přes web
+S_REMINDED = "backup_reminder_sent"       # čas posledního upozornění „záloha mimo kartu je stará“
+
+
+def copy_dir_problem(dest: str | Path) -> str | None:
+    """Proč do adresáře nejde kopírovat (None = jde). Adresář se nikdy nezakládá: chybějící
+    adresář obvykle znamená vytaženou flashku a zakládat ho by znamenalo psát na kartu."""
+    dest = Path(dest)
+    if not dest.is_absolute():
+        return "cesta musí být úplná (začínat /)"
+    if not dest.is_dir():
+        return "adresář neexistuje (flashka není připojená?)"
+    if not os.access(dest, os.W_OK | os.X_OK):
+        return "do adresáře nejde zapisovat (práva, nebo ochrana služby Hlídače)"
+    return None
+
+
+def other_device(dest: str | Path, db_path: str | Path) -> bool:
+    """Leží adresář na jiném zařízení (disku, flashce) než databáze?"""
+    try:
+        return os.stat(dest).st_dev != os.stat(Path(db_path).resolve().parent).st_dev
+    except OSError:
+        return False
+
+
+def _unlink(p: Path) -> None:
+    try:
+        p.unlink(missing_ok=True)
+    except OSError:                 # flashka vytažená, jen pro čtení …: úklid nesmí shodit zálohu
+        pass
+
+
+def _clean_tmp(dest: Path) -> None:
+    """Zbytky vlastních nedokončených kopií (.sifr.tmp po vytažení flashky / výpadku). Cizí soubory zůstanou."""
+    try:
+        for p in Path(dest).iterdir():
+            if p.name.endswith(".tmp") and COPY_RE.match(p.name[:-4]):
+                _unlink(p)
+    except OSError:
+        pass
+
+
+def _write_copy(src: Path, out: Path, key_blob: bytes) -> None:
+    tmp = out.with_name(out.name + ".tmp")
+    chunks = sifra.encrypt_stream_key(src, key_blob)    # chyba (klíč, knihovna) ještě před zápisem
+    try:
+        with open(tmp, "wb") as f:
+            for chunk in chunks:
+                f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())                   # flashka se může vytáhnout kdykoli
+        os.replace(tmp, out)
+    finally:
+        _unlink(tmp)
+
+
+def copy_encrypted(src: Path, dest: Path, key_blob: bytes, keep: int) -> Path:
+    """Zašifrovaná kopie zálohy `src` (.db.gz) do `dest` jako <jméno>.sifr; nechá `keep` nejnovějších.
+    Zapisuje se jen šifrový text (formát verze 2, nejdřív do .tmp, pak přejmenování). Před zápisem
+    se staré kopie promažou na keep-1 (místo pro novou); plná flashka -> smazat nejstarší a 1× znovu."""
+    dest = Path(dest)
+    out = dest / (Path(src).name + sifra.SUFFIX)
+    _clean_tmp(dest)
+    prune_copies(dest, keep, protect=out.name)
+    try:
+        _write_copy(src, out, key_blob)
+    except OSError as e:
+        if e.errno != errno.ENOSPC or not _drop_oldest(dest, protect=out.name):
+            raise
+        _write_copy(src, out, key_blob)
+    return out
+
+
+def _drop_oldest(dest: Path, protect: str) -> bool:
+    files = _copies(dest, protect)
+    if not files:
+        return False
+    _unlink(files[-1])
+    return True
+
+
+def _copies(dest: Path, protect: str | None = None) -> list[Path]:
+    """Vlastní kopie v adresáři (jen hlidac-….db.gz.sifr), nejnovější první."""
+    try:
+        files = [p for p in Path(dest).iterdir() if p.is_file() and COPY_RE.match(p.name) and p.name != protect]
+        files.sort(key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    except OSError:
+        return []
+    return files
+
+
+def prune_copies(dest: Path, keep: int, protect: str | None = None) -> int:
+    """V cílovém adresáři nechá `keep` kopií včetně `protect` (právě vznikající); cizí soubory nechá."""
+    limit = max(1, keep) - (1 if protect else 0)
+    removed = 0
+    for p in _copies(dest, protect)[max(0, limit):]:
+        _unlink(p)
+        removed += 1
+    return removed
+
+
+def copy_after_backup(db, src: Path, db_path: Path, keep: int) -> str | None:
+    """Po denní záloze: kopie do nastaveného adresáře, je-li zapnutá. Výsledek zapíše do settings,
+    vrací chybu (None = kopie proběhla, nebo je vypnutá). Nikdy nevyhodí výjimku."""
+    dest = (db.get_setting(S_COPY_DIR) or "").strip()
+    if not dest:
+        return None
+    err = copy_dir_problem(dest)
+    try:
+        blob = bytes.fromhex(db.get_setting(S_COPY_KEY) or "")
+    except ValueError:
+        blob = b""
+    if not err and not other_device(dest, db_path):
+        # flashka nepřipojená: prázdný přípojný bod leží na SD kartě - tam se nikdy nepíše
+        err = "adresář je na stejné kartě jako databáze (flashka není připojená?) – nic se nezapsalo"
+    if not err and len(blob) != sifra.KEY_BLOB_LEN:
+        err = "chybí klíč pro šifrování – nastav kopii znovu s heslem"
+    if not err:
+        try:
+            copy_encrypted(src, Path(dest), blob, keep)
+        except Exception as e:          # noqa: BLE001 - plná flashka, vytažená uprostřed, chybí knihovna …
+            log.warning("Kopie zálohy do adresáře selhala: %s", type(e).__name__)   # bez podrobností
+            err = f"kopie selhala ({type(e).__name__})"
+    if err:
+        db.set_setting(S_COPY_ERROR, err)
+        return err
+    now = str(int(time.time()))
+    db.set_setting(S_COPY_ERROR, "")
+    db.set_setting(S_COPY_LAST, now)
+    db.set_setting(S_COPY_OFFCARD, now)
+    return None
+
+
+def _int_setting(db, key: str) -> int | None:
+    try:
+        return int(db.get_setting(key) or 0) or None
+    except (TypeError, ValueError):
+        return None
+
+
+def offcard_last(db) -> int | None:
+    """Kdy byla záloha naposledy mimo kartu: stažení přes web, nebo kopie na jiné zařízení."""
+    ts = [t for t in (_int_setting(db, S_DOWNLOADED), _int_setting(db, S_COPY_OFFCARD)) if t]
+    return max(ts) if ts else None
+
+
+def offcard_stale(last: int | None, now: float | None = None) -> bool:
+    return not last or (now or time.time()) - last > OFFCARD_DAYS * DAY
+
+
+def remind_offcard(db, home: Path, now: float | None = None) -> bool:
+    """Upozornění (typ health) na starou zálohu mimo kartu, nejvýš jednou za OFFCARD_DAYS dní.
+    Jen když nějaká záloha existuje (jinak není co stáhnout). Vrací True, když upozornění vzniklo."""
+    now = time.time() if now is None else now
+    if not offcard_stale(offcard_last(db), now):
+        return False
+    if not any(b["kind"] == "hlidac" for b in list_backups(home)):
+        return False
+    sent = _int_setting(db, S_REMINDED)
+    if sent and now - sent < OFFCARD_DAYS * DAY:
+        return False
+    from .store import add_alert
+    with db.session() as conn:
+        add_alert(conn, "health", "warn", "Záloha není mimo kartu – stáhni ji (Nastavení → Zálohy)",
+                  detail={"proč": "zálohy leží na stejné SD kartě jako databáze; když karta odejde, "
+                                  "odejdou s ní"}, ts=int(now))
+    db.set_setting(S_REMINDED, str(int(now)))
+    return True
+
+
+# ---------------------------------------------------------------- ověření zálohy
+
+def verify_latest(home: Path) -> tuple[str | None, str | None]:
+    """Rozbalí nejnovější pravidelnou zálohu do dočasného souboru, zkontroluje ji (check_db) a soubor smaže.
+    Nic neobnovuje. Vrací (jméno zálohy, chyba); (None, chyba) když žádná záloha není."""
+    regular = [b for b in list_backups(home) if b["kind"] == "hlidac"]
+    if not regular:
+        return None, "zatím žádná záloha"
+    name = regular[0]["name"]
+    src = Path(home) / DIR_NAME / name
+    tmp = backup_dir(home) / f"overeni-{secrets.token_hex(4)}.tmp"
+    try:
+        try:
+            with gzip.open(src, "rb") as g:
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # obsahuje heslo k routeru
+                with os.fdopen(fd, "wb") as out:
+                    shutil.copyfileobj(g, out, 1 << 20)
+        except (OSError, EOFError, zlib.error):
+            return name, "soubor zálohy je poškozený nebo neúplný"
+        return name, check_db(tmp)
+    finally:
+        for p in (tmp, Path(str(tmp) + "-journal"), Path(str(tmp) + "-wal"), Path(str(tmp) + "-shm")):
+            p.unlink(missing_ok=True)

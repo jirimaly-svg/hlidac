@@ -544,6 +544,7 @@ def prune_old(db: Database, ts: int | None = None) -> dict:
 
 
 def apply_retention(db: Database, days: int) -> int:
+    from . import vytizeni     # vytížení počítače: vlastní lhůta (30 dní), nezávislá na retenci DNS
     cutoff = now() - days * 86400
     try:
         aggregate_stats(db)
@@ -564,6 +565,7 @@ def apply_retention(db: Database, days: int) -> int:
         conn.execute("DELETE FROM device_traffic WHERE ts < ? AND span < 3600", (cutoff,))
         conn.execute("DELETE FROM device_traffic WHERE ts < ?", (cutoff - 335 * 86400,))
         conn.execute("DELETE FROM lte_traffic WHERE ts < ?", (cutoff - 335 * 86400,))
+        conn.execute("DELETE FROM system_load WHERE ts < ?", (now() - vytizeni.KEEP_DAYS * 86400,))
         # dlouhodobé údaje (měření LTE, hodinové souhrny DNS) se drží 2 roky – kvůli srovnání v čase.
         # SMS se nemažou: slouží i jako evidence už přeposlaných zpráv a je jich málo.
         long_cut = now() - LONG_DAYS * 86400

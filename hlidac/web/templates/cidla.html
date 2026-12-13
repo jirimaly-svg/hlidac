@@ -131,7 +131,6 @@
   <p class="small muted">Jméno čidla: malá písmena, číslice, „-“ a „_“. Token si zvol v zařízení a nikam ho nepiš –
     Hlídač si uloží jen jeho otisk. Nové čidlo se objeví nahoře a ukládat se začne, až ho přijmeš. Data se přijímají
     jen z místní sítě, nejvýš jednou za 20 s od jednoho čidla.
-    Na Linuxu instalace Hlídače povolí ve firewallu ufw výchozí port 8092; {% if st.port != 8092 %}pro port {{ st.port }} spusť: <span class="mono">sudo ufw allow from {{ my_net }} to any port {{ st.port }} proto tcp</span>{% else %}nic dalšího není potřeba{% endif %}.
-    Na Windows potvrď dotaz firewallu, pokud se objeví.</p>
+    Na Linuxu instalace Hlídače povolí ve firewallu ufw výchozí port 8092; {% if st.port != 8092 %}pro port {{ st.port }} spusť: <span class="mono">sudo ufw allow from {{ my_net }} to any port {{ st.port }} proto tcp</span>{% else %}nic dalšího není potřeba{% endif %}.</p>
 </div>
 {% endblock %}

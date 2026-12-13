@@ -1,13 +1,13 @@
-"""Zkušební (přenosná) verze Hlídače – spouští ji Vyzkouset.bat, bez instalace a bez práv správce.
+"""Zkušební (přenosná) verze Hlídače – bez instalace a bez práv správce.
 
-  - data ve složce ``zkusebni-data`` vedle Vyzkouset.bat (smazáním složky zmizí),
+  - data ve složce ``zkusebni-data`` v kořeni rozbaleného projektu (smazáním složky zmizí),
   - DNS senzor jen na 127.0.0.1 a nestandardním portu, web na localhostu,
   - žádný sken sítě, měření LTE a upozornění do mobilu se při každém startu vypnou
     (router TP-Link pustí do administrace jen jedno přihlášení; běží lte_monitor.py),
-  - naimportuje lte_log.csv (vedle .bat, přetažený na .bat, ze složky běžícího
+  - naimportuje lte_log.csv (z kořene projektu, zadaný na příkazové řádce, ze složky běžícího
     lte_monitor.py nebo zadaný ručně), volitelně přidá ukázková DEMO data.
 
-Spuštění i bez .bat: python -m hlidac.zkusebni [--demo | --bez-demo] [lte_log.csv ...]
+Spuštění: python -m hlidac.zkusebni [--demo | --bez-demo] [lte_log.csv ...]
 """
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def collect_csvs(db, explicit: list[str]) -> list[Path]:
         add(p)
     if not paths and _interactive() and db.get_setting("zkusebni_csv_asked") != "1":
         db.set_setting("zkusebni_csv_asked", "1")
-        print("\n  Nenašel jsem lte_log.csv (ani vedle Vyzkouset.bat, ani u běžícího lte_monitor.py).")
+        print("\n  Nenašel jsem lte_log.csv (ani ve složce projektu, ani u běžícího lte_monitor.py).")
         print("  Přetáhni sem soubor lte_log.csv (nebo vlož jeho cestu) a stiskni Enter.")
         print("  Jen Enter = přeskočit (naimportovat jde i později na stránce Připojení).")
         p = _normalize_path(_ask("  Cesta k lte_log.csv: "))
@@ -119,16 +119,16 @@ def collect_csvs(db, explicit: list[str]) -> list[Path]:
 
 
 def import_csvs(db, paths: list[Path]) -> None:
-    from .__main__ import read_csv_file
+    from .import_lte import decode
     from .lte import import_csv
     if not paths:
-        print(f"  Import LTE: žádný {CSV_NAME} – zkopíruj ho vedle Vyzkouset.bat (nebo ho na .bat přetáhni)")
+        print(f"  Import LTE: žádný {CSV_NAME} – zkopíruj ho do složky projektu (nebo zadej jeho cestu)")
         print("              a spusť znovu, případně ho nahraj na stránce Připojení.")
         return
     for p in paths:
         try:
             # Jen čteme: lte_monitor.py může do souboru dál zapisovat, nic se mu nezmění.
-            added, skipped = import_csv(db, read_csv_file(p))
+            added, skipped = import_csv(db, decode(p.read_bytes()))
         except (OSError, ValueError) as exc:
             print(f"  Import LTE: {p}: nepovedlo se ({exc})")
             continue
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Web:         {url}" + ("" if args.neotvirat else "   (otevírá se v prohlížeči)"))
         print(f"  Data:        {c.home}")
         print("               (zkušební data smažeš smazáním této složky; plná instalace")
-        print("                v %LOCALAPPDATA%\\Hlidac se jí netýká)")
+        print("                v /var/lib/hlidac se jí netýká)")
         state = "běží" if svc.dns.running else f"NEBĚŽÍ – {svc.dns.error}"
         print(f"  DNS senzor:  {c.dns_listen}:{c.dns_port} – {state}")
         print("               jen pro tento počítač; DNS, firewall ani síť se nemění.")

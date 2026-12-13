@@ -233,7 +233,7 @@ def tuner_lock(config_path: str):
     """Jen jedno měření nebo hledání najednou (tuner by byl obsazený a hledání nic nenašlo)."""
     try:
         import fcntl
-    except ImportError:                       # Windows: jen vývoj a testy
+    except ImportError:                       # systém bez fcntl (ne Linux)
         yield
         return
     path = Path(config_path).with_name("tv.lock")

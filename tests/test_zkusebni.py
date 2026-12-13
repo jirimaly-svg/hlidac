@@ -1,4 +1,4 @@
-"""Zkušební verze (Vyzkouset.bat): konfigurace z prostředí, vypnuté LTE/upozornění/sken,
+"""Zkušební verze (python -m hlidac.zkusebni): konfigurace z prostředí, vypnuté LTE/upozornění/sken,
 CLI import lte_log.csv, DEMO data a banner v GUI."""
 import socket
 
@@ -88,22 +88,31 @@ def test_trial_safety_switches_off_lte_and_notify(tmp_path, monkeypatch):
 
 
 def test_cli_import_lte(tmp_path, capsys):
+    """Import lte_log.csv z příkazové řádky jde přes hlidac-import (import_lte.py)."""
+    from hlidac import import_lte
     csv = tmp_path / "lte_log.csv"
     csv.write_text(CSV, encoding="utf-8")
     home = tmp_path / "data"
-    assert main(["--home", str(home), "import-lte", str(csv)]) == 0
-    assert "přidáno 3" in capsys.readouterr().out
+    assert import_lte.main(["--home", str(home), str(csv)]) == 0
+    assert "Importováno 3" in capsys.readouterr().out
     assert count(home, "SELECT COUNT(*) FROM lte_measurements") == 3
     assert count(home, "SELECT COUNT(*) FROM lte_measurements WHERE place='obývák'") == 3
     assert count(home, "SELECT COUNT(*) FROM lte_traffic") == 3
-    # opakovaný import (i s --home za příkazem) nic nezdvojí
-    assert main(["import-lte", "--home", str(home), str(csv)]) == 0
-    assert "přidáno 0" in capsys.readouterr().out
+    # opakovaný import nic nezdvojí
+    assert import_lte.main([str(csv), "--home", str(home)]) == 0
+    assert "Importováno 0" in capsys.readouterr().out
     # starší soubor v cp1250 a chybějící soubor
     old = tmp_path / "stary.csv"
     old.write_bytes(CSV.replace("2026-11-27", "2026-11-20").encode("cp1250"))
-    assert main(["--home", str(home), "import-lte", str(old), str(tmp_path / "neni.csv")]) == 1
+    assert import_lte.main(["--home", str(home), str(old)]) == 0
+    assert import_lte.main(["--home", str(home), str(tmp_path / "neni.csv")]) == 1
     assert count(home, "SELECT COUNT(*) FROM lte_measurements") == 6
+
+
+def test_cli_import_lte_podprikaz_zrusen(tmp_path):
+    """python -m hlidac import-lte zrušen (dělal totéž co hlidac-import)."""
+    with pytest.raises(SystemExit):
+        main(["--home", str(tmp_path), "import-lte", str(tmp_path / "lte_log.csv")])
 
 
 def test_cli_demo_data(tmp_path, capsys):

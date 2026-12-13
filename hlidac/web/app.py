@@ -396,6 +396,11 @@ def create_app(svc) -> FastAPI:
                 {"error": "Heslo musí mít aspoň 8 znaků a obě hesla se musí shodovat."},
                 status_code=400)
         db.set_setting("password_hash", hash_password(password))
+        # heslo nastavené znovu (po resetu): klíč kopie na flashku je ze starého hesla a nový bez hesla
+        # odvodit nejde - kopie se musí nastavit znovu (do té doby se nic nekopíruje, Stav to ukáže)
+        if db.get_setting("backup_copy_key"):
+            db.set_setting("backup_copy_key", "")
+            db.set_setting("backup_copy_error", "nastav kopii znovu s heslem (heslo do Hlídače bylo nastaveno znovu)")
         request.session.clear()
         request.session["sid"] = sessions.create()
         return RedirectResponse("/", status_code=303)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 
 from .categorize import PRIVACY_CATEGORIES
+from .cause import _median
 from .db import now
 
 PRIV = "('" + "','".join(PRIVACY_CATEGORIES) + "')"
@@ -180,14 +181,6 @@ def device_activity(conn, device_id: int, hours: int = 24) -> dict:
 
 _LTE_COLS = ("rsrp", "rsrq", "snr", "latency_ms", "loss_pct", "jitter_ms", "router_ms", "dns_ms",
              "download_mbps")
-
-
-def _median(vals):
-    vals = sorted(v for v in vals if v is not None)
-    if not vals:
-        return None
-    m = len(vals) // 2
-    return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2
 
 
 def lte_summary(conn, hours: int = 24) -> dict:

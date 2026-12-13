@@ -1,5 +1,8 @@
 # Testy (CI) na vlastním notebooku
 
+> **Záložní varianta, nepoužívá se, dokud nejsou potřeba.** Testy běží na strojích GitHubu. Tenhle návod
+> se použije, až dojdou bezplatné minuty; mechanismus `VLASTNI_RUNNER` poslouží i pro herní PC.
+
 Testy Hlídače a Hubu normálně běží na strojích GitHubu. Na soukromé repozitáře dává bezplatný GitHub jen
 omezený objem minut za měsíc. Když dojdou, testy neběží a **větev `stabilni` se neposune** – na
 Raspberry Pi pak nedorazí žádná aktualizace (záměrná pojistka).
@@ -129,8 +132,7 @@ Až jsou oba runnery zelené: v obou repozitářích **Settings → Secrets and 
 Nebo napiš hlavnímu architektovi, ať proměnnou nastaví a pustí první zkušební běh.
 
 Od teď každý PR i sloučení do `main` testuje notebook. Po zeleném běhu na `main` se `stabilni` posune
-jako dřív a Raspberry Pi nabídne aktualizaci. (Ruční spuštění testů „i na Windows“ se s vlastním runnerem
-ignoruje.)
+jako dřív a Raspberry Pi nabídne aktualizaci.
 
 ---
 

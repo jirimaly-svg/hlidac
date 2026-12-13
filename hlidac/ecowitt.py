@@ -31,7 +31,6 @@ import hashlib
 import ipaddress
 import json
 import logging
-import os
 import threading
 import time
 import urllib.parse
@@ -268,7 +267,6 @@ class State:
         self.lock = threading.Lock()
         self.last: dict[str, float] = {}        # PASSKEY -> čas posledního uloženého měření
         self.pending_written = 0.0
-        self.pending_fp = ""
         self.last_write = 0.0
 
 
@@ -290,10 +288,10 @@ def handle(db, form: dict, client_ip: str, received: float | None = None, state:
                    "new_ip": passkey == approved, "passkey": passkey}
         if state is not None:
             with state.lock:
-                # stejnou stanici jen občas obnovit, jinou nejvýš jednou za PENDING_EVERY
+                # neschválenou stanici (kteroukoli, i jinou než minule) zapsat nejvýš jednou za PENDING_EVERY
                 if received - state.pending_written < PENDING_EVERY:
                     return "pending" if not approved else "ignored"
-                state.pending_written, state.pending_fp = received, fp
+                state.pending_written = received
         db.set_setting("ecowitt_pending", json.dumps(pending))
         return "pending" if not approved else "ignored"
     if state is not None:
@@ -492,9 +490,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 class _Server(ThreadingHTTPServer):
     """HTTP server se stropem souběžných spojení, odmítnutím cizích adres ještě před vláknem
-    a bez sdílení portu s jiným programem (Windows by s SO_REUSEADDR port „půjčil“)."""
+    a s rychlým znovuotevřením portu po restartu (SO_REUSEADDR – na Linuxu port s jiným programem nesdílí)."""
     daemon_threads = True
-    allow_reuse_address = os.name != "nt"
+    allow_reuse_address = True
     request_queue_size = 16
     handler_class = _Handler       # příjem čidel (sensors.py) používá stejný server s vlastním handlerem
 

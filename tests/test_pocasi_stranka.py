@@ -1,7 +1,6 @@
 """Stránka Počasí: předpověď, aktuální stav, historie s LTE a varování do mobilu."""
 import json
 
-import pytest
 from fastapi.testclient import TestClient
 
 from hlidac import notify, weather

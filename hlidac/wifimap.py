@@ -140,10 +140,6 @@ def meter_value(conn, sensor_id: int, now: float | None = None) -> tuple[float |
 
 
 # ---------------------------------------------------------------- body
-def _clip(v: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, v))
-
-
 def add_point(conn, x: float, y: float, rssi: float, source: str = "manual", note: str = "",
               ts: int | None = None) -> int | None:
     """Uloží bod. x, y = zlomek šířky a výšky obrázku. Vrací id, nebo None pro nesmyslné hodnoty."""

@@ -23,8 +23,8 @@ def dev(c, mac, name, is_self=0):
 
 
 def dns(c, did, n, ts):
-    dom = c.execute("INSERT OR IGNORE INTO domains(name, etld1, category, first_seen, last_seen) "
-                    "VALUES('a.cz','a.cz','other',?,?)", (ts, ts))
+    c.execute("INSERT OR IGNORE INTO domains(name, etld1, category, first_seen, last_seen) "
+              "VALUES('a.cz','a.cz','other',?,?)", (ts, ts))
     dom_id = c.execute("SELECT id FROM domains WHERE name='a.cz'").fetchone()[0]
     for i in range(n):
         c.execute("INSERT INTO dns_queries(ts, device_id, client_ip, domain_id, qtype) VALUES(?,?,?,?,'A')",

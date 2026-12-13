@@ -289,42 +289,6 @@ def test_second_bad_pending_restore_does_not_raise(tmp_path):
         assert backup.apply_pending_restore(tmp_path / "hlidac.db", tmp_path) is False
 
 
-def test_tray_starts_when_port_held_by_other_program(tmp_path, monkeypatch):
-    from http.server import BaseHTTPRequestHandler, HTTPServer
-    import threading
-
-    class Other(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"jiny program")
-
-        def log_message(self, *a):
-            pass
-    other = HTTPServer(("127.0.0.1", 0), Other)
-    threading.Thread(target=other.serve_forever, daemon=True).start()
-    port = other.server_address[1]
-    (tmp_path / "hlidac.toml").write_text(f'[web]\nhost="127.0.0.1"\nport={port}\n', encoding="utf-8")
-    from hlidac import tray
-    started, opened = [], []
-
-    class FakeApp:
-        def __init__(self, home):
-            started.append(home)
-
-        def run(self):
-            pass
-    monkeypatch.setattr(tray, "App", FakeApp)
-    monkeypatch.setattr(tray.webbrowser, "open", lambda url: opened.append(url))
-    monkeypatch.setattr(sys, "argv", ["hlidac.tray", "--home", str(tmp_path)])
-    try:
-        assert tray.hlidac_answers("127.0.0.1", port) is False
-        tray.main()
-        assert started and not opened          # dřív: "Hlídač už běží", DNS vůbec nenaběhl
-    finally:
-        other.shutdown()
-
-
 def test_hlidac_marks_its_pages(tmp_path):
     from hlidac.__main__ import Services
     from hlidac.web import app as webapp
@@ -333,29 +297,3 @@ def test_hlidac_marks_its_pages(tmp_path):
     svc = Services.__new__(Services)
     svc.dns = type("D", (), {"running": True})()
     assert TestClient(emergency_app(svc)).get("/").headers["X-Hlidac"] == "1"
-
-
-def test_tray_watch_quiet_in_emergency_mode(tmp_path, upstream, monkeypatch, caplog):
-    dns_port = free_port()
-    write_toml(tmp_path, dns_port, upstream)
-    (tmp_path / "hlidac.db").write_bytes(b"poskozeno" * 500)
-    from hlidac import tray
-    from hlidac.__main__ import Services
-    app = tray.App.__new__(tray.App)
-    app.svc = Services(str(tmp_path), early_dns=True)
-    app.icon = None
-
-    class Stop:
-        n = 0
-
-        def wait(self, t):
-            Stop.n += 1
-            return Stop.n > 3
-    app._stop = Stop()
-    app.last_alert_id = 0
-    try:
-        caplog.clear()
-        app._watch()
-        assert not [r for r in caplog.records if r.levelname == "ERROR"]
-    finally:
-        app.svc.stop()

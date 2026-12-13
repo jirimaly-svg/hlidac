@@ -1,8 +1,9 @@
 """Spuštění: python -m hlidac [--home ADRESÁŘ]
 
 Další příkazy:
-  python -m hlidac import-lte lte_log.csv [další.csv ...]   import měření ze skriptu lte_monitor.py
-  python -m hlidac demo-data                                ukázková zařízení a DNS dotazy (DEMO)
+  python -m hlidac demo-data   ukázková zařízení a DNS dotazy (DEMO)
+  python -m hlidac overit      kontrola po aktualizaci (jen čte; návratový kód 0 = bez CHYBA)
+  (import lte_log.csv: příkaz hlidac-import, viz import_lte.py)
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import threading
 import time
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, version_label
+from . import version_label
 from .categorize import CATEGORIZER_VERSION, Categorizer
 from .config import load_config
 from .db import Database
@@ -50,6 +51,7 @@ class Services:
         self.blocker = None
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
+        self._copy_lock = threading.Lock()      # kopie na flashku: nejvýš jedna naráz
         self._prev_excepthook = None
         for msg in self.cfg.errors:
             log.error("Konfigurace: %s", msg)
@@ -125,7 +127,7 @@ class Services:
 
     def _thread_crashed(self, args) -> None:
         """Poslední záchrana: vlákno spadlo na nezachycené výjimce. Dřív to šlo jen na stderr
-        (pod pythonw nikam) a uživatel se nedozvěděl, že měření nebo upozornění stojí."""
+        (pod systemd jen do žurnálu) a uživatel se nedozvěděl, že měření nebo upozornění stojí."""
         if issubclass(args.exc_type, SystemExit):
             return
         name = args.thread.name if args.thread else "?"
@@ -204,9 +206,20 @@ class Services:
             except Exception:
                 log.exception("Údržba selhala")
             try:
-                self.backup_if_due()
+                self.backup_if_due(copy_wait=False)    # zaseknutá flashka nesmí zastavit údržbu
             except Exception:
                 log.exception("Kontrola zálohy selhala")
+            if not self.cfg.trial:      # zkušební verze běží jen občas a upozornění má vypnutá
+                try:
+                    from .backup import remind_offcard
+                    remind_offcard(self.db, self.cfg.home)
+                except Exception:
+                    log.exception("Připomínka zálohy mimo kartu selhala")
+            try:
+                from .health import hourly as health_hourly
+                health_hourly(self.db, list(self.cfg.dns_upstream), float(self.cfg.dns_timeout))
+            except Exception:
+                log.exception("Hodinová kontrola zdraví Hlídače selhala")
             if not self.cfg.trial:
                 try:
                     from .update import daily_check
@@ -237,8 +250,9 @@ class Services:
                 except Exception:
                     log.exception("Úklid dat z čidel selhal")
 
-    def backup_if_due(self, force: bool = False):
-        """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""
+    def backup_if_due(self, force: bool = False, copy_wait: bool = True):
+        """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None.
+        Po záloze volitelná kopie na flashku; copy_wait=False ji pustí ve vlastním vlákně."""
         from . import backup
         if not force and not (self.cfg.backup_enabled
                               and backup.due(int(self.db.get_setting("backup_last") or 0))):
@@ -252,7 +266,30 @@ class Services:
                 return None
             self.db.set_setting("backup_last", str(int(time.time())))
             self.db.set_setting("backup_error", "")
-            return path
+        self._copy_backup(path, copy_wait)
+        return path
+
+    def _copy_backup(self, path, wait: bool) -> None:
+        """Volitelná šifrovaná kopie na flashku. Chyba jen do Stavu, záloha na kartě platí. Zaseknuté USB
+        (zápis visí) drží jen vlákno kopie; další kopie se do té doby nespustí."""
+        from . import backup
+        if not (self.db.get_setting(backup.S_COPY_DIR) or "").strip():
+            return
+        if not self._copy_lock.acquire(blocking=False):
+            self.db.set_setting(backup.S_COPY_ERROR, "předchozí kopie ještě běží (zaseknutá flashka?)")
+            return
+
+        def run():
+            try:
+                backup.copy_after_backup(self.db, path, self.cfg.db_path, self.cfg.backup_keep)
+            except Exception:
+                log.exception("Kopie zálohy do adresáře selhala")
+            finally:
+                self._copy_lock.release()
+        if wait:
+            run()
+        else:
+            threading.Thread(target=run, name="kopie-zalohy", daemon=True).start()
 
 
 def trial_safety(db: Database) -> list[str]:
@@ -268,31 +305,6 @@ def trial_safety(db: Database) -> list[str]:
     if off:
         log.info("Zkušební verze: vypnuto %s", " a ".join(off))
     return off
-
-
-def read_csv_file(path) -> str:
-    raw = open(path, "rb").read()
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return raw.decode("cp1250", errors="replace")  # starší lte_monitor.py na Windows
-
-
-def import_lte_files(home, paths) -> int:
-    """Import lte_log.csv bez spouštění služeb. Vrací 0 = vše v pořádku, 1 = některý soubor selhal."""
-    from .lte import import_csv
-    cfg = load_config(home)
-    db = Database(cfg.db_path)
-    db.init()
-    rc = 0
-    for p in paths:
-        try:
-            added, skipped = import_csv(db, read_csv_file(p))
-            print(f"{p}: přidáno {added} měření, přeskočeno {skipped} (už byla v databázi nebo vadný řádek)")
-        except (OSError, ValueError) as exc:
-            print(f"{p}: import selhal: {exc}")
-            rc = 1
-    return rc
 
 
 def setup_logging(svc_home) -> None:
@@ -322,7 +334,7 @@ def run(home: str | None = None, on_ready=None) -> None:
     try:                               # při zaseknutí (SIGABRT od hlídacího psa) výpis všech vláken do logu
         import faulthandler
         faulthandler.enable()
-    except Exception:                  # pythonw na Windows nemá stderr
+    except Exception:                  # proces bez stderr
         pass
     from . import systemd
     systemd.forget_env()
@@ -361,13 +373,14 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd")
     home_opt = argparse.ArgumentParser(add_help=False)
     home_opt.add_argument("--home", default=argparse.SUPPRESS, help="datový adresář")
-    p_imp = sub.add_parser("import-lte", parents=[home_opt], help="import lte_log.csv ze skriptu lte_monitor.py")
-    p_imp.add_argument("files", nargs="+", help="cesta k lte_log.csv")
     sub.add_parser("demo-data", parents=[home_opt], help="přidat ukázková DEMO zařízení a DNS dotazy")
+    sub.add_parser("overit", parents=[home_opt],
+                   help="kontrola po aktualizaci (jen čte): web, DNS, databáze, záloha, disk, služba")
     args = parser.parse_args(argv)
 
-    if args.cmd == "import-lte":
-        return import_lte_files(args.home, args.files)
+    if args.cmd == "overit":
+        from .overeni import main as overit
+        return overit(args.home)
     if args.cmd == "demo-data":
         from .demo import add_demo_data
         n = add_demo_data(Services(args.home))

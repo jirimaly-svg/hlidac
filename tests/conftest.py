@@ -13,3 +13,12 @@ def _not_systemd_service(monkeypatch):
     """Runner GitHub Actions běží pod systemd a má INVOCATION_ID - testy nesmí myslet, že jsou
     služba Hlídače (obnova zálohy by ukončila celý pytest). Test služby si ho nastaví sám."""
     monkeypatch.delenv("INVOCATION_ID", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_ipv6_from_host(monkeypatch, tmp_path):
+    """Kontrola IPv6 v síti čte /proc/net/if_inet6 – runner GitHub Actions může mít globální IPv6
+    a přidal by do testů upozornění navíc. Testy IPv6 si cestu k souboru předávají samy."""
+    from hlidac import ipv6
+    monkeypatch.setattr(ipv6, "IF_INET6", tmp_path / "chybi_if_inet6")
+    monkeypatch.setattr(ipv6, "IPV6_ROUTE", tmp_path / "chybi_ipv6_route")

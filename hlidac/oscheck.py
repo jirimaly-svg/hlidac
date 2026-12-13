@@ -99,7 +99,7 @@ def write_state(state: dict, path: Path = STATE_FILE) -> None:
 
 
 def read_state(path: Path = STATE_FILE, now: float | None = None) -> dict | None:
-    """Pro Hlídač: obsah os.json, nebo None (Windows, kontrola ještě neproběhla, poškozený soubor)."""
+    """Pro Hlídač: obsah os.json, nebo None (kontrola ještě neproběhla, poškozený soubor)."""
     try:
         st = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -122,7 +122,7 @@ def read_state(path: Path = STATE_FILE, now: float | None = None) -> dict | None
 def _running_kernel() -> str | None:
     try:
         return os.uname().release
-    except AttributeError:      # Windows
+    except AttributeError:      # systém bez os.uname
         return None
 
 
