@@ -1,5 +1,8 @@
 # Testy (CI) na vlastním notebooku
 
+> **Záložní varianta, nepoužívá se, dokud nejsou potřeba.** Testy běží na strojích GitHubu. Tenhle návod
+> se použije, až dojdou bezplatné minuty; mechanismus `VLASTNI_RUNNER` poslouží i pro herní PC.
+
 Testy Hlídače a Hubu normálně běží na strojích GitHubu. Na soukromé repozitáře dává bezplatný GitHub jen
 omezený objem minut za měsíc. Když dojdou, testy neběží a **větev `stabilni` se neposune** – na
 Raspberry Pi pak nedorazí žádná aktualizace (záměrná pojistka).

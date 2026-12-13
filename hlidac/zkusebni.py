@@ -119,7 +119,7 @@ def collect_csvs(db, explicit: list[str]) -> list[Path]:
 
 
 def import_csvs(db, paths: list[Path]) -> None:
-    from .__main__ import read_csv_file
+    from .import_lte import decode
     from .lte import import_csv
     if not paths:
         print(f"  Import LTE: žádný {CSV_NAME} – zkopíruj ho do složky projektu (nebo zadej jeho cestu)")
@@ -128,7 +128,7 @@ def import_csvs(db, paths: list[Path]) -> None:
     for p in paths:
         try:
             # Jen čteme: lte_monitor.py může do souboru dál zapisovat, nic se mu nezmění.
-            added, skipped = import_csv(db, read_csv_file(p))
+            added, skipped = import_csv(db, decode(p.read_bytes()))
         except (OSError, ValueError) as exc:
             print(f"  Import LTE: {p}: nepovedlo se ({exc})")
             continue

@@ -125,7 +125,7 @@ class ProbeDNS:
         self.resolver = types.SimpleNamespace(upstreams=[("192.168.1.1", 53)])
         self.server = None
         if answer:
-            from dnslib import RCODE, DNSRecord
+            from dnslib import RCODE
             from dnslib.server import BaseResolver, DNSServer
             self.sock.close()
 

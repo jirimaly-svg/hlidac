@@ -22,7 +22,8 @@ import time
 
 
 
-def _median_or_none(vals):
+def _median(vals):
+    """Medián bez None; prázdný vstup = None. Sdílí ho i queries a porovnani."""
     vals = sorted(v for v in vals if v is not None)
     if not vals:
         return None
@@ -47,7 +48,7 @@ def capacity_mbps(conn, now: int | None = None) -> float:
     vals = [r[0] for r in conn.execute(
         "SELECT download_mbps FROM lte_measurements WHERE download_mbps IS NOT NULL AND ts>=?",
         (now - 7 * 86400,))]
-    m = _median_or_none(vals)
+    m = _median(vals)
     return round(m, 1) if m else DEFAULT_CAPACITY
 
 

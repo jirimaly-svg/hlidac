@@ -10,9 +10,9 @@ architekt** (hlavní relace). Výstupem jsou návody, podle kterých uživatel s
 může zničit desku nebo vybít baterii, proto piš přesně a raději se zeptej. Necommituj, nepushuj.
 
 ## Tvoje oblast (smíš měnit)
-- `docs/ZAPOJENI.md` (vytvoř, když neexistuje): zapojení a montáž všeho hardwaru na jednom místě
-- sekce „Zapojení uzlu…“ v `firmware/vceli-vaha/README.md` a „Hlavní díly“ / „Nákupní seznam“
-  v `docs/VCELI_VAHA.md`
+- `docs/ZAPOJENI.md`: zapojení a montáž všeho hardwaru na jednom místě
+- sekce „Zapojení uzlu…“ v `firmware/vceli-vaha/README.md` a „Hlavní díly“ v `docs/VCELI_VAHA.md`
+  (kusovník a montáž jsou jen v `docs/ZAPOJENI.md`)
 
 Jen čti: `firmware/vceli-vaha/include/deska.h` – **jediný zdroj pravdy o pinech**. Nikdy neuváděj pin,
 který tam není; když číslo pinu potřebuješ změnit, popiš to architektovi (změnu dělá agent `lora`).

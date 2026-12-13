@@ -99,7 +99,7 @@ def accuracy(conn, days: int = 90, now: float | None = None) -> dict:
     leads = []
     for lead in LEADS:
         g = [p for p in pairs if p["lead_h"] == lead]
-        tb, tm, tn = _err(g, "f_temp", "t_temp")
+        tb, tm, _ = _err(g, "f_temp", "t_temp")
         gb, gm, _ = _err(g, "f_gust", "t_gust")
         hits = miss = false = 0
         for p in g:

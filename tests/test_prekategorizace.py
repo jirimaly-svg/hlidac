@@ -87,7 +87,7 @@ def test_manual_category_set_during_recompute_is_kept(svc):
 
 
 def _client(svc):
-    from hlidac.web import app as webapp, settings_routes
+    from hlidac.web import app as webapp
     c = TestClient(webapp.create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     with svc.db.session() as conn:

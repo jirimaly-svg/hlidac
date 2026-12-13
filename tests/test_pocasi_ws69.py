@@ -1,6 +1,4 @@
 """Pole, která posílá brána GW2000 s venkovní jednotkou WS69 (7v1) a teploměry WH31 (kanály 1–8)."""
-import pytest
-
 from hlidac import ecowitt
 
 # Typické odeslání protokolem Ecowitt (imperiální jednotky). Názvy polí ověřit na skutečné bráně.

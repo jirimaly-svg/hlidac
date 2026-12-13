@@ -59,7 +59,7 @@ jobs:
       - name: Balíky pro aarch64 (Python ${{ matrix.python }})
         run: |
           set -eu
-          sed 's/ *#.*//' requirements.lock | grep -v '^$' | grep -v '^pyobjc' > "$RUNNER_TEMP/req.txt"
+          sed 's/ *#.*//' requirements.lock | grep -v '^$' > "$RUNNER_TEMP/req.txt"
           pip download -q -r "$RUNNER_TEMP/req.txt" -d "$RUNNER_TEMP/whl" --only-binary=:all: --implementation cp \
             --python-version ${{ matrix.python }} --platform manylinux2014_aarch64 \
             --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64

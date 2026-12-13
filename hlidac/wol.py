@@ -1,7 +1,7 @@
 """Wake-on-LAN: probuzení počítače v síti „magickým paketem“ (6× 0xFF + 16× MAC, UDP port 9).
 
 Paket jde na všesměrovou adresu sítě – uspané PC ho dostane přes síťovou kartu, i když systém spí.
-Funguje jen po kabelu a jen když je probouzení zapnuté v BIOSu i v systému (návod v README).
+Funguje jen po kabelu a jen když je probouzení zapnuté v BIOSu i v systému (návod: docs/PRIRUCKA.md, sekce Wake-on-LAN).
 Nic se nepřijímá a nic neopouští domácí síť."""
 from __future__ import annotations
 

@@ -1,6 +1,5 @@
 """Ochrana DNS před zahlcením (posudek V2): jedno zařízení v LAN s mnoha nečinnými TCP
 spojeními dřív vyčerpalo deskriptory a celá domácnost dostávala SERVFAIL."""
-import os
 import socket
 import struct
 import subprocess

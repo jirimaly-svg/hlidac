@@ -1,5 +1,4 @@
 """Vysílač LTE na mapě a srážky na trase k němu (weather_path.tower, fetch_path, podmínka dest_trasa)."""
-import io
 import json
 import urllib.error
 import urllib.parse

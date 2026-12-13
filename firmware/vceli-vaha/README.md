@@ -5,8 +5,7 @@ Dva programy (uzel a přijímač), každý pro dvě desky:
 - **Heltec WiFi LoRa 32 V4.3** (ESP32-S3 + SX1262 + zesilovač KCT8103L, displej) – **hlavní cesta**,
   soubory `vceli-vaha-heltec-*.bin`. Objednané jsou dva kusy: jeden jako uzel u úlů, druhý jako přijímač doma.
   Jen revize **V4.3** (zesilovač s nápisem 8103). Starší V4.2 má jiný zesilovač a s tímhle firmwarem by nevysílala.
-- **Seeed XIAO ESP32S3 & Wio-SX1262 Kit** – původní návrh. Firmware ho dál umí (soubory
-  `vceli-vaha-uzel.bin` a `vceli-vaha-prijimac.bin`), ale nové věci se pro něj nepřidávají.
+- **Seeed XIAO ESP32S3 & Wio-SX1262 Kit** – původní návrh, viz [Varianta XIAO](#varianta-xiao-původní-návrh) na konci.
 
 Co programy dělají:
 
@@ -17,10 +16,10 @@ Co programy dělají:
   sám sebe jako čidlo `vaha-prijimac` – když nehlásí jen úly, je problém u úlů; když nehlásí i přijímač,
   je problém doma.
 
-Návrh, díly a nákupní seznam: [docs/VCELI_VAHA.md](../../docs/VCELI_VAHA.md).
+Přehled a rozhodnutí: [docs/VCELI_VAHA.md](../../docs/VCELI_VAHA.md). Zapojení vodičů, kusovník a montáž:
+[docs/ZAPOJENI.md](../../docs/ZAPOJENI.md).
 
-Stav: dva Heltecy jsou objednané, tenzometry s HX711 ještě ne. Na skutečném hardwaru zatím není ověřeno nic
-(sestavení hlídá CI, rádio ani váhu zatím nikdo nezkoušel).
+Stav: na skutečném hardwaru zatím není ověřeno nic (sestavení hlídá CI, rádio ani váhu zatím nikdo nezkoušel).
 
 ## Stažení
 
@@ -123,9 +122,8 @@ kódu a nový výpočet času ve vzduchu a střídy (vyšší `VYKON_DBM` v `inc
 
 ## Napájení uzlu
 
-Změna (12. 12. 2026, PR #102): **Heltec V4.3 se napájí jedním článkem Li-ion 18650** zapojeným do konektoru
-baterie (SH1.25, 2 piny); deska ho sama nabíjí z USB-C. **3× AA lithium do pinu 5V platí jen pro původní
-návrh s XIAO** (výpočet a výdrž v [docs/VCELI_VAHA.md](../../docs/VCELI_VAHA.md) patří k XIAO).
+**Heltec V4.3 se napájí jedním článkem Li-ion 18650** zapojeným do konektoru baterie (SH1.25, 2 piny);
+deska ho sama nabíjí z USB-C.
 
 - Firmware měří napětí článku děličem na desce (GPIO1) připojeným k tomuto konektoru; v Hlídači je to
   `battery_v` čidla.
@@ -138,7 +136,7 @@ návrh s XIAO** (výpočet a výdrž v [docs/VCELI_VAHA.md](../../docs/VCELI_VAH
 ## Zapojení uzlu – Heltec V4.3
 
 Piny jsou v `include/deska.h` (tam je jediný zdroj pravdy).
-Podrobný návod k zapojení a montáži (polarita baterie, kontrola před zapnutím, krabice, anténa): [docs/ZAPOJENI.md](../../docs/ZAPOJENI.md).
+Vodiče, kusovník a montáž (polarita baterie, kontrola před zapnutím, krabice, anténa): [docs/ZAPOJENI.md](../../docs/ZAPOJENI.md).
 
 | Heltec | Kam | Poznámka |
 |---|---|---|
@@ -152,37 +150,15 @@ Piny 2, 5, 7 (zesilovač), 8–14 (LoRa), 17, 18, 21, 36 (displej), 1, 37 (bater
 deska – nic na ně nepřipojuj. Konektor GNSS se nepoužívá. Tlačítko PRG je GPIO0. Ve spánku uzel vypíná
 zesilovač i displej. Zapojení na skutečné desce zatím není ověřeno (HX711 ještě nejsou).
 
-## Zapojení uzlu – XIAO (původní návrh)
-
-| XIAO | Kam | Poznámka |
-|---|---|---|
-| 5V | + baterie (3× AA lithium v sérii, 4,5–5,4 V) | **ne** na plošky BAT (ty jsou pro Li-ion 4,2 V) |
-| GND | − baterie, GND všech HX711 | |
-| 3V3 | VCC všech HX711 | |
-| D0 (GPIO1) | střed děliče 1 MΩ (z + baterie) / 1 MΩ (na GND) | měření napětí baterie |
-| D1 (GPIO2) | SCK všech HX711 | společné hodiny |
-| D2–D5 (GPIO3–6) | DT (DOUT) HX711 úlů 1–4 | |
-| D6, D7 (GPIO43, 44) | DT HX711 úlů 5–6 přes rezistor 1 kΩ | sdílené s UART, rezistor chrání při startu |
-| D8–D10 a konektor B2B | LoRa modul Wio-SX1262 | nepoužívat |
-
 ## Tenzometry a HX711 (obě desky)
 
 HX711 dej ke každému úlu (krátké vodiče od tenzometru), k uzlu vede 4žilový kabel
 (3V3, GND, SCK, DT). Nezapojený úl uzel pozná a přijímač ho neposílá. Tenzometry zatím nejsou objednané.
 
-**Tenzometr YZC-1B 200 kg** (jeden na úl, plný můstek, 4 vodiče) → HX711:
-
-| Vodič tenzometru | HX711 |
-|---|---|
-| červený | E+ |
-| černý | E− |
-| zelený (u některých kusů modrý) | A+ |
-| bílý | A− |
-
-Barvy se u levných kusů občas liší. Ověř je ohmmetrem: napájecí pár (E+/E−) má o něco vyšší odpor
-(~400 Ω) než signálový (A+/A−, ~350 Ω). Prohozené A+ a A− nevadí, kalibrace v Hlídači si poradí
-i se zápornou změnou. HX711 napájej z 3V3 a propojku/pájecí plošku *RATE* nech na 10 SPS (výchozí).
-Plný rozsah tenzometru dává při 3,3 V asi 6,6 mV, HX711 se zesílením 128 to rozliší na desítky gramů.
+Barvy vodičů tenzometru YZC-1B, ověření ohmmetrem a délky kabelů: [docs/ZAPOJENI.md](../../docs/ZAPOJENI.md#tenzometr-yzc-1b--hx711).
+HX711 napájej z 3V3 a propojku/pájecí plošku *RATE* nech na 10 SPS (výchozí). Plný rozsah tenzometru dává
+při 3,3 V asi 6,6 mV, HX711 se zesílením 128 to rozliší na desítky gramů. Prohozené A+ a A− nevadí,
+kalibrace v Hlídači si poradí i se zápornou změnou.
 
 ## Rádio
 
@@ -228,3 +204,20 @@ Antény na obou deskách nasaď dřív, než zařízení zapneš.
 - `include/lora.h` – nastavení LoRa a zesilovače, `include/displej.h` – OLED, `include/portal.h` – konfigurační hotspot
 - `src/uzel.cpp`, `src/prijimac.cpp`
 - Sestavuje `.github/workflows/firmware.yml` (testy zprávy a podpisu, pak všechna čtyři prostředí).
+
+## Varianta XIAO (původní návrh)
+
+Seeed XIAO ESP32S3 & Wio-SX1262 Kit byl původní návrh. Firmware ho dál umí (prostředí `uzel` a `prijimac`,
+soubory `vceli-vaha-uzel.bin` a `vceli-vaha-prijimac.bin`), ale nové věci se pro něj nepřidávají. Nahrání,
+nastavení a rádio jsou stejné jako výše; liší se napájení (3× AA lithium do pinu 5V, ne na plošky BAT) a piny:
+
+| XIAO | Kam | Poznámka |
+|---|---|---|
+| 5V | + baterie (3× AA lithium v sérii, 4,5–5,4 V) | **ne** na plošky BAT (ty jsou pro Li-ion 4,2 V) |
+| GND | − baterie, GND všech HX711 | |
+| 3V3 | VCC všech HX711 | |
+| D0 (GPIO1) | střed děliče 1 MΩ (z + baterie) / 1 MΩ (na GND) | měření napětí baterie |
+| D1 (GPIO2) | SCK všech HX711 | společné hodiny |
+| D2–D5 (GPIO3–6) | DT (DOUT) HX711 úlů 1–4 | |
+| D6, D7 (GPIO43, 44) | DT HX711 úlů 5–6 přes rezistor 1 kΩ | sdílené s UART, rezistor chrání při startu |
+| D8–D10 a konektor B2B | LoRa modul Wio-SX1262 | nepoužívat |

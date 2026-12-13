@@ -8,10 +8,7 @@ instance/
 *.db-shm
 *.log
 .pytest_cache/
-.venv-zkusebni/
 zkusebni-data/
 /lte_log.csv
-.venv-new/
-.venv-old-*/
 firmware/**/.pio/
 firmware/**/out/

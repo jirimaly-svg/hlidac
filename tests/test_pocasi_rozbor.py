@@ -1,7 +1,6 @@
 """Hlubší rozbor počasí a LTE: zpoždění po dešti, námraza, sezóna, přepínání buněk."""
 from datetime import datetime, timezone
 
-import pytest
 from fastapi.testclient import TestClient
 
 from hlidac import weather, weather_deep

@@ -13,7 +13,6 @@ Proměnné prostředí mají přednost před souborem:
 from __future__ import annotations
 
 import os
-import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -163,7 +162,7 @@ def load_config(home: str | os.PathLike | None = None) -> Config:
     alerts, ret, bak = section("alerts"), section("retention"), section("backup")
 
     cfg = Config(home=home_path)
-    if not data and sys.platform.startswith("linux"):
+    if not data:
         cfg.dns_listen = "auto"   # bez konfigurace: 0.0.0.0 by na Linuxu kolidovalo se systemd-resolved
 
     def val(key: str, raw, conv, default):

@@ -46,11 +46,10 @@ DAY = 86400
 def backup_dir(home: Path) -> Path:
     d = Path(home) / DIR_NAME
     d.mkdir(parents=True, exist_ok=True)
-    if os.name == "posix":
-        try:
-            d.chmod(0o700)   # obsahuje heslo k routeru
-        except OSError:
-            pass
+    try:
+        d.chmod(0o700)   # obsahuje heslo k routeru
+    except OSError:
+        pass
     return d
 
 
@@ -68,8 +67,7 @@ def _gzip_file(src: Path, dest: Path) -> None:
     tmp = dest.with_name(dest.name + ".tmp")
     with open(src, "rb") as f, gzip.open(tmp, "wb", compresslevel=6) as g:
         shutil.copyfileobj(f, g, 1 << 20)
-    if os.name == "posix":
-        tmp.chmod(0o600)
+    tmp.chmod(0o600)
     os.replace(tmp, dest)
 
 
@@ -213,8 +211,7 @@ def stage_restore(fileobj, home: Path, password: str | None = None) -> str | Non
             _fresh_sessions(upload)
         except sqlite3.Error:
             return "zálohu nešlo připravit k obnově (databázi v ní nejde zapsat)"
-        if os.name == "posix":
-            upload.chmod(0o600)
+        upload.chmod(0o600)
         os.replace(upload, pending)
         return None
     finally:

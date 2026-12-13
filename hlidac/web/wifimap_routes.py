@@ -34,7 +34,7 @@ def register(app: FastAPI, ctx) -> None:
         return render(request, "mapa_wifi.html", m=data, msg=msg, probe=probe, geo=g,
                       meter_max_age=wifimap.METER_MAX_AGE, ortho_sizes=wifimap.ORTHO_SIZES,
                       default_coords=default_coords, default_side=(g or {}).get("side_m", 250),
-                      from_weather=bool(loc and not g), attribution=wifimap.ORTHO_ATTRIBUTION)
+                      from_weather=bool(loc and not g))
 
     @app.get("/mapa-wifi/obrazek")
     def wifimap_image():

@@ -60,7 +60,7 @@ def test_direction_ignores_noise_and_resets_on_conflict(svc):
 def test_measure_calibrates_from_own_speedtest(svc, monkeypatch):
     """Celá cesta v měření: test rychlosti stáhne 10 MB, v příštím přírůstku se pozná směr."""
     import time
-    from hlidac import lte, traffic
+    from hlidac import lte
     monkeypatch.setattr(lte, "ping", lambda host, count=10: (40.0, 0, 5.0))
     monkeypatch.setattr(lte, "dns_time", lambda server, timeout=3.0: 30)
     monkeypatch.setattr(lte, "download_mbps", lambda mb: 8.0)

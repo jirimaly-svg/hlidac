@@ -5,7 +5,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from hlidac import lte, notify
+from hlidac import notify
 from hlidac.store import add_alert
 
 

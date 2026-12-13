@@ -1,8 +1,8 @@
 """Spuštění: python -m hlidac [--home ADRESÁŘ]
 
 Další příkazy:
-  python -m hlidac import-lte lte_log.csv [další.csv ...]   import měření ze skriptu lte_monitor.py
-  python -m hlidac demo-data                                ukázková zařízení a DNS dotazy (DEMO)
+  python -m hlidac demo-data   ukázková zařízení a DNS dotazy (DEMO)
+  (import lte_log.csv: příkaz hlidac-import, viz import_lte.py)
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import threading
 import time
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, version_label
+from . import version_label
 from .categorize import CATEGORIZER_VERSION, Categorizer
 from .config import load_config
 from .db import Database
@@ -125,7 +125,7 @@ class Services:
 
     def _thread_crashed(self, args) -> None:
         """Poslední záchrana: vlákno spadlo na nezachycené výjimce. Dřív to šlo jen na stderr
-        (pod pythonw nikam) a uživatel se nedozvěděl, že měření nebo upozornění stojí."""
+        (pod systemd jen do žurnálu) a uživatel se nedozvěděl, že měření nebo upozornění stojí."""
         if issubclass(args.exc_type, SystemExit):
             return
         name = args.thread.name if args.thread else "?"
@@ -270,31 +270,6 @@ def trial_safety(db: Database) -> list[str]:
     return off
 
 
-def read_csv_file(path) -> str:
-    raw = open(path, "rb").read()
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return raw.decode("cp1250", errors="replace")  # starší lte_monitor.py na Windows
-
-
-def import_lte_files(home, paths) -> int:
-    """Import lte_log.csv bez spouštění služeb. Vrací 0 = vše v pořádku, 1 = některý soubor selhal."""
-    from .lte import import_csv
-    cfg = load_config(home)
-    db = Database(cfg.db_path)
-    db.init()
-    rc = 0
-    for p in paths:
-        try:
-            added, skipped = import_csv(db, read_csv_file(p))
-            print(f"{p}: přidáno {added} měření, přeskočeno {skipped} (už byla v databázi nebo vadný řádek)")
-        except (OSError, ValueError) as exc:
-            print(f"{p}: import selhal: {exc}")
-            rc = 1
-    return rc
-
-
 def setup_logging(svc_home) -> None:
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     root = logging.getLogger()
@@ -361,13 +336,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd")
     home_opt = argparse.ArgumentParser(add_help=False)
     home_opt.add_argument("--home", default=argparse.SUPPRESS, help="datový adresář")
-    p_imp = sub.add_parser("import-lte", parents=[home_opt], help="import lte_log.csv ze skriptu lte_monitor.py")
-    p_imp.add_argument("files", nargs="+", help="cesta k lte_log.csv")
     sub.add_parser("demo-data", parents=[home_opt], help="přidat ukázková DEMO zařízení a DNS dotazy")
     args = parser.parse_args(argv)
 
-    if args.cmd == "import-lte":
-        return import_lte_files(args.home, args.files)
     if args.cmd == "demo-data":
         from .demo import add_demo_data
         n = add_demo_data(Services(args.home))

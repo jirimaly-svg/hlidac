@@ -33,6 +33,15 @@ def test_kod_nema_vetve_pro_windows():
             assert bad not in text, f"{p.relative_to(ROOT)}: {bad}"
 
 
+def test_kod_nema_zbytecne_podminky_na_linux():
+    """Běží se jen na Linuxu: podmínka „jsme na Linuxu/POSIXu“ je vždy pravda (úklid 13. 12. 2026)."""
+    for p in sorted((ROOT / "hlidac").rglob("*.py")):
+        text = p.read_text(encoding="utf-8")
+        for bad in ('os.name == "posix"', "os.name == 'posix'",
+                    'sys.platform.startswith("linux")', "sys.platform.startswith('linux')"):
+            assert bad not in text, f"{p.relative_to(ROOT)}: {bad}"
+
+
 def test_zavislosti_bez_pystray():
     assert "pystray" not in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     lock = (ROOT / "requirements.lock").read_text(encoding="utf-8")

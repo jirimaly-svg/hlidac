@@ -409,12 +409,12 @@ def import_csv(db: Database, text: str) -> tuple[int, int]:
                 skipped += 1
             total = (r.get("lte_total") or "").strip()
             if total:
-                from .traffic import IMPORT_SPEEDTEST_MB
+                from .traffic import IMPORT_SPEEDTEST_MB, _int
                 try:
                     conn.execute(
                         "INSERT OR IGNORE INTO lte_traffic(ts, total_bytes, rx_speed, tx_speed, own_bytes) "
                         "VALUES(?,?,?,?,?)",
-                        (ts, int(float(total)), _intornone(r.get("lte_rx_speed")), _intornone(r.get("lte_tx_speed")),
+                        (ts, int(float(total)), _int(r.get("lte_rx_speed")), _int(r.get("lte_tx_speed")),
                          IMPORT_SPEEDTEST_MB * 1_000_000 if vals.get("download_mbps") is not None else 0))
                     has_traffic = True
                 except (ValueError, OverflowError):   # vadné číslo, nan, inf
@@ -423,13 +423,6 @@ def import_csv(db: Database, text: str) -> tuple[int, int]:
             from .traffic import recompute_lte
             recompute_lte(conn)
     return added, skipped
-
-
-def _intornone(x):
-    try:
-        return int(float(x))
-    except (TypeError, ValueError, OverflowError):
-        return None
 
 
 # ---------------------------------------------------------------- vlákno
@@ -483,7 +476,6 @@ class LteMonitor:
         self._outage_start: int | None = None
         self._config_ts = 0.0
         self._config_now = False
-        self.wifi_events: list = []
         self.cell: dict | None = None  # údaje o aktuální buňce LTE, když je router vydá
         self._cell_errors = 0
         self.router_auth_paused = False  # router odmítl heslo – čtení stojí do uložení nastavení
@@ -714,7 +706,7 @@ class LteMonitor:
                 try:
                     if not getattr(self, "_own_mac", None):
                         self._own_mac = netutil.own_mac()
-                    self.wifi_events = wifi.sync(conn, clients, ts, own_mac=self._own_mac)
+                    wifi.sync(conn, clients, ts, own_mac=self._own_mac)
                     self.clients_count = len(clients)
                 except Exception:
                     log.exception("Uložení zařízení z routeru selhalo")

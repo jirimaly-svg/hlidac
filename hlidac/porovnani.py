@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 
 from . import traffic
+from .cause import _median
 
 SET_LTE_PRICE = "compare_lte_price"        # Kč/měsíc, zadá uživatel
 SET_SL_PRICE = "compare_starlink_price"    # Kč/měsíc, výchozí tarif Rezidenční 100 Mb/s
@@ -22,14 +23,6 @@ STARLINK = {
 }
 EVENING = range(18, 24)
 MIN_DAYS = 14               # méně dat = jen orientační výsledek
-
-
-def _median(vals):
-    v = sorted(x for x in vals if x is not None)
-    if not v:
-        return None
-    n = len(v)
-    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
 
 
 def _pct(vals, p):
