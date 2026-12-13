@@ -198,6 +198,8 @@ def collect(svc, now: float | None = None) -> dict:
         with svc.db.session() as conn:
             return dns_latency(conn, int(now) - 86400)
     info["dns_latency"] = _cached("dns_latency", _lat, now)
+    from . import vytizeni
+    info["vytizeni"] = _cached("vytizeni", lambda: vytizeni.summary(svc.db, now), now)
     try:
         from . import weby
         state = weby.load_state(svc.db)

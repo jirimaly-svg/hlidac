@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import sysinfo
+from . import sysinfo, vytizeni
 from .db import Database, now
 from .store import add_alert
 
@@ -96,6 +96,8 @@ class HealthMonitor:
         self._last_ping = 0.0
         self._last_power = 0.0
         self._last_os = 0.0
+        self._last_load = 0.0
+        self.load_sampler = vytizeni.Sampler()
         self.last_ping_ok: int | None = None
         self.last_ping_error: str | None = None
         self._probe_fails = 0
@@ -154,6 +156,12 @@ class HealthMonitor:
                 self.check_power(t)
             except Exception:
                 log.exception("Kontrola napájení selhala")
+        if not self.trial and t - self._last_load >= vytizeni.SAMPLE_EVERY:
+            self._last_load = t
+            try:
+                self.load_sampler.record(self.db, t)      # dlouhodobé vytížení (jen měření, žádné upozornění)
+            except Exception:
+                log.exception("Záznam vytížení selhal")
         if not self.trial and t - self._last_os >= OS_EVERY:
             self._last_os = t
             try:

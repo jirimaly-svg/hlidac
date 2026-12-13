@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -325,6 +325,19 @@ CREATE TABLE IF NOT EXISTS wifi_map_points (  -- mapa pokrytí Wi-Fi na pozemku 
     note          TEXT
 );
 
+CREATE TABLE IF NOT EXISTS system_load (      -- vytížení počítače každých 5 min (vytizeni.py, od 1.15.0), drží se 30 dní
+    ts            INTEGER NOT NULL,
+    mem_total_kb  INTEGER,
+    mem_avail_kb  INTEGER,                    -- MemAvailable z /proc/meminfo
+    swap_total_kb INTEGER,
+    swap_used_kb  INTEGER,
+    load1         REAL,                       -- zátěž za 1 minutu
+    cpu_pct       REAL,                       -- vytížení procesoru od předchozího vzorku (0–100 %)
+    temp_c        REAL,
+    throttled     INTEGER                     -- 1 = procesor zpomalený (napětí/teplota), NULL = nejde zjistit
+);
+CREATE INDEX IF NOT EXISTS ix_system_load_ts ON system_load(ts);
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT
@@ -354,6 +367,7 @@ MIGRATIONS = [
     (10, "ecowitt_raw", "wind_dir", "REAL", None),      # směr větru z WS69 (°)
     (10, "ecowitt_raw", "uv", "REAL", None),            # UV index z WS69
     (10, "ecowitt_raw", "solar_wm2", "REAL", None),     # sluneční záření z WS69 (W/m2)
+    # 11: jen nová tabulka system_load (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
 ]
 
 

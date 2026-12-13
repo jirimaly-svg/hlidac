@@ -34,6 +34,37 @@
   {% if m %}<div class="small muted" style="margin-top:8px">Běží od {{ m.boot|ts }} ({{ m.boot|ago }}).</div>{% endif %}
 </section>
 
+{% set vy = info.vytizeni %}
+<section class="panel" style="margin-top:12px" id="vytizeni">
+  <h2>Vytížení Raspberry Pi (7 dní)</h2>
+  {% if not vy or not vy.samples %}
+  <div class="small muted">Zatím bez měření. Hlídač zapisuje vytížení každých 5 minut (jen na Linuxu).</div>
+  {% else %}
+  {% for v in vy.verdicts %}<div class="kv"><span class="{{ 'ok' if v.ok else 'bad' }}">{{ v.text }}</span></div>{% endfor %}
+  <table style="margin-top:8px">
+    <tr><th></th><th>medián</th><th>horší 5 %</th></tr>
+    <tr><td>Dostupná paměť{% if vy.mem_total_kb %} <span class="small muted">z {{ (vy.mem_total_kb * 1024)|bytes }}</span>{% endif %}</td>
+      <td>{{ (vy.mem_avail.p50 * 1024)|bytes if vy.mem_avail.p50 is not none else '—' }}</td>
+      <td>{{ (vy.mem_avail.p5 * 1024)|bytes if vy.mem_avail.p5 is not none else '—' }}</td></tr>
+    <tr><td>Swap použitý{% if vy.swap_time_pct is not none %} <span class="small muted">({{ vy.swap_time_pct|num(0) }} % času)</span>{% endif %}</td>
+      <td>{{ (vy.swap_used.p50 * 1024)|bytes if vy.swap_used.p50 is not none else '—' }}</td>
+      <td>{{ (vy.swap_used.p95 * 1024)|bytes if vy.swap_used.p95 is not none else '—' }}</td></tr>
+    <tr><td>Procesor</td>
+      <td>{{ (vy.cpu_pct.p50|num(0) ~ ' %') if vy.cpu_pct.p50 is not none else '—' }}</td>
+      <td>{{ (vy.cpu_pct.p95|num(0) ~ ' %') if vy.cpu_pct.p95 is not none else '—' }}</td></tr>
+    <tr><td>Zátěž (1 min)</td>
+      <td>{{ vy.load1.p50|num(2) if vy.load1.p50 is not none else '—' }}</td>
+      <td>{{ vy.load1.p95|num(2) if vy.load1.p95 is not none else '—' }}</td></tr>
+    <tr><td>Teplota</td>
+      <td>{{ (vy.temp_c.p50|num(1) ~ ' °C') if vy.temp_c.p50 is not none else '—' }}</td>
+      <td>{{ (vy.temp_c.p95|num(1) ~ ' °C') if vy.temp_c.p95 is not none else '—' }}</td></tr>
+    <tr><td>Zpomalený procesor</td><td colspan="2">{{ (vy.throttled_hours ~ ' h') if vy.throttled_known else '—' }}</td></tr>
+  </table>
+  <div class="small muted" style="margin-top:8px">{{ vy.samples }} měření od {{ vy.first|ts }}. „Horší 5 %“ = hodnota,
+    kterou překročilo (u paměti podkročilo) jen 5 % měření. Hlídač jen měří, nic neinstaluje ani nemění.</div>
+  {% endif %}
+</section>
+
 <section class="panel" style="margin-top:12px">
   <h2>DNS za posledních 24 hodin</h2>
   <div class="grid g4">

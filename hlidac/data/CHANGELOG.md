@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.15.0 – 13. 12. 2026
+
+- Hlídač každých 5 minut zapíše vytížení počítače: volnou paměť, použitý swap, vytížení procesoru, zátěž,
+  teplotu a jestli se procesor zpomaloval. Měření se drží 30 dní.
+- Na stránce Stav systému je nová sekce „Vytížení Raspberry Pi (7 dní)“ s mediánem a horšími 5 % měření
+  a krátkým vyhodnocením (např. „Paměť stačí“ nebo „Paměti je málo – zvážit zram“). Podle ní jde rozhodnout,
+  jestli Raspberry Pi stačí. Hlídač jen měří – nic neinstaluje, systém nemění a žádná upozornění neposílá.
+
 ## 1.10.0 – 12. 12. 2026
 
 - Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.

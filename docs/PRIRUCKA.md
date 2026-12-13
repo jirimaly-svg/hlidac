@@ -7,7 +7,8 @@ Windows se nepodporuje.
 
 ## Obsah
 
-- [Instalace a provoz](#instalace-a-provoz): [Jak zjistit, že běží](#jak-zjistit-že-běží), [Wake-on-LAN](#wake-on-lan-zapnutí-počítače-na-dálku),
+- [Instalace a provoz](#instalace-a-provoz): [Jak zjistit, že běží](#jak-zjistit-že-běží),
+  [Stav systému a vytížení](#stav-systému-a-vytížení), [Wake-on-LAN](#wake-on-lan-zapnutí-počítače-na-dálku),
   [Aktualizace a odinstalace](#aktualizace-a-odinstalace), [Přenos na jiný počítač](#přenos-na-jiný-počítač),
   [Co instalace na systému změní](#co-instalace-na-systému-změní)
 - [Upozornění](#upozornění)
@@ -36,6 +37,14 @@ Sekce, které zůstaly v README: [Nouzový postup](../README.md#nouzový-postup)
 - **Log:** `journalctl -u hlidac -f` (živě, ukončíš Ctrl+C), případně `journalctl -u hlidac -n 100`.
 - Ruční restart: `sudo systemctl restart hlidac`, zastavení: `sudo systemctl stop hlidac`
   (po zastavení nefunguje DNS v síti, pokud je router nastavený na Hlídač).
+
+### Stav systému a vytížení
+
+Stránka **Stav systému** (v menu) ukazuje napájení, teplotu, místo na kartě, paměť, odezvu DNS, aktualizace
+systému a zálohy. Sekce **Vytížení Raspberry Pi (7 dní)** shrnuje měření, která Hlídač zapisuje každých 5 minut
+(volná paměť, swap, procesor, zátěž, teplota, zpomalování procesoru; drží se 30 dní), a slovně vyhodnotí, jestli
+paměť a procesor stačí. Hlášku „Paměti je málo – zvážit zram“ berte jako podklad k rozhodnutí: Hlídač sám nic
+neinstaluje ani nemění a žádné upozornění kvůli vytížení neposílá. Souhrn se ukáže po první hodině měření.
 
 ### Wake-on-LAN: zapnutí počítače na dálku
 
