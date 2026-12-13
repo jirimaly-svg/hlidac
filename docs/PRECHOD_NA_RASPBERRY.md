@@ -130,7 +130,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
 
 - [ ] **Zařízení:** „Tento počítač (Hlídač)“ je Raspberry Pi (po obnově ze zálohy je dřívější počítač
       s Hlídačem vidět jako „Předchozí počítač s Hlídačem“ s celou svou historií).
-- [ ] **Signál a odezva:** měření je zapnuté a do pár minut přibude nové měření (po obnově ze zálohy je heslo k routeru zpět).
+- [ ] **Připojení** (Internet a router): měření je zapnuté a do pár minut přibude nové měření (po obnově ze zálohy je heslo k routeru zpět).
 - [ ] **Počasí:** obec je nastavená a do hodiny přibudou nová data.
 - [ ] **Blokování → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
 - [ ] **Systém → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.

@@ -156,7 +156,7 @@ def test_radar_map_panel(svc, net):
     page = c.get("/pocasi").text
     assert 'initRadarMap(49.37, 15.37, "Kamenice",' in page and 'id="radar-load"' in page
     assert "/static/leaflet.js" in page and "unpkg" not in page and "cdn" not in page.lower()
-    assert 'href="/pocasi#mapa"' in page
+    assert 'href="#mapa"' in page                           # řádek „Na stránce“ (od 1.25.0 není v menu)
     assert net["urls"] == []                                   # server kvůli mapě nic nestahuje
     js = c.get("/static/app.js").text
     assert "api.rainviewer.com/public/weather-maps.json" in js and "maxNativeZoom: 7" in js

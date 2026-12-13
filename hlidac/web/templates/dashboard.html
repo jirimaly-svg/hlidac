@@ -3,10 +3,11 @@
 {% block title %}Provoz sítě{% endblock %}
 {% block autorefresh %}{{ m.refresh_control(30) }}{% endblock %}
 {% block content %}
-<div class="row" style="justify-content:space-between">
-  <div><h1>Provoz sítě</h1><div class="sub">Posledních {{ hours }} h · DNS dotazy všech zařízení, která používají Hlídač jako DNS</div></div>
-  {{ m.period_tabs('/sit', hours) }}
-</div>
+{% call m.page_head('Provoz sítě',
+     'Posledních ' ~ hours ~ ' h · DNS dotazy všech zařízení, která používají Hlídač jako DNS.',
+     facts=[('Dotazů', "{:,}".format(s.queries).replace(",", " ")), ('Aktivních zařízení', s.online ~ ' / ' ~ s.devices)],
+     toc=[('v-case', 'Dotazy v čase'), ('aktivita', 'Zařízení podle aktivity'), ('top', 'Top domény'),
+          ('sledovani', 'Reklama a sledování'), ('nove', 'Nově objevené domény')]) %}{{ m.period_tabs('/sit', hours) }}{% endcall %}
 
 {% if s.queries == 0 %}
 <div class="info-banner">
@@ -23,13 +24,13 @@
   <div class="panel stat"><div class="v">{{ s.new_domains }}</div><div class="l">nových domén v síti</div></div>
 </div>
 
-<div class="grid g2" style="margin-top:16px">
+<div class="grid g2" style="margin-top:16px" id="v-case">
   <div class="panel"><h2>Dotazy v čase</h2><div class="chart-box"><canvas id="timeline"></canvas></div></div>
   <div class="panel"><h2>Kategorie provozu</h2><div class="chart-box"><canvas id="cats"></canvas></div></div>
 </div>
 
 <div class="grid g2" style="margin-top:16px">
-  <div class="panel">
+  <div class="panel" id="aktivita">
     <h2>Zařízení podle aktivity</h2>
     {% if devices %}
     <table>
@@ -59,7 +60,7 @@
 </div>
 
 <div class="grid g2" style="margin-top:16px">
-  <div class="panel">
+  <div class="panel" id="top">
     <h2>Top domény</h2>
     {% if domains %}
     <table>
@@ -72,7 +73,7 @@
     {% else %}<div class="empty">Žádná data.</div>{% endif %}
   </div>
 
-  <div class="panel">
+  <div class="panel" id="sledovani">
     <h2>Reklama, sledování a telemetrie</h2>
     {% if privacy_domains %}
     <table>
@@ -86,7 +87,7 @@
   </div>
 </div>
 
-<div class="panel" style="margin-top:16px">
+<div class="panel" style="margin-top:16px" id="nove">
   <h2>Nově objevené domény</h2>
   {% if new_domains %}
   <table>

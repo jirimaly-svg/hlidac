@@ -270,7 +270,7 @@ def test_tajemstvi_nejsou_v_zadne_strance(svc, client):
 def test_menu_ochrana(client):
     html = client.get("/mobil").text
     menu = html[html.index('<aside class="side"'):html.index("</aside>")]
-    skupina = menu[menu.index("Ochrana"):menu.index("Internet a router")]
+    skupina = menu[menu.index("Ochrana"):menu.index("Domov")]
     assert skupina.index('href="/alerts"') < skupina.index('href="/mobil"') < skupina.index('href="/blokovani"')
     assert 'href="/mobil" aria-current="page"' in skupina
     assert "#notify" not in menu and "#weby" not in menu

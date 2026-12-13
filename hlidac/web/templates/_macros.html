@@ -41,6 +41,7 @@
       {% if facts %}<div class="small muted">{% for label, value in facts %}{{ label }}: <strong>{{ value }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
     </div>
     {% if actions %}<div class="row" style="gap:8px">{% for href, label in actions %}<a class="btn small" href="{{ href }}">{{ label }}</a>{% endfor %}</div>{% endif %}
+    {% if caller is defined %}<div>{{ caller() }}</div>{% endif %}
   </div>
   {% if toc %}<nav class="small" aria-label="Na stránce" style="margin-top:6px">Na stránce:
     {% for kotva, label in toc %}<a href="#{{ kotva }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</nav>{% endif %}

@@ -163,11 +163,11 @@ def test_menu_skupina_ochrana_a_kazdy_odkaz_funguje(client):
     html = client.get("/").text
     menu = html[html.index('<aside class="side"'):html.index("</aside>")]
     assert "Ochrana" in menu
-    ochrana = menu[menu.index("Ochrana"):menu.index("Internet a router")]     # skupina přejmenována v 1.22.0
+    ochrana = menu[menu.index("Ochrana"):menu.index("Domov")]     # od 1.25.0 za Ochranou skupina Domov
     assert 'href="/alerts"' in ochrana and 'href="/blokovani"' in ochrana
     historie = menu[menu.index("Historie"):menu.index("Systém")]
     assert 'href="/alerts"' not in historie                                     # Upozornění se přesunulo
-    assert 'href="/domains?category=privacy"' in menu                           # úklid menu až v kroku 7
+    assert 'href="/domains?category=privacy"' not in menu                       # od 1.25.0 jen záložka na Doménách
     hrefs = re.findall(r'class="side-item[^"]*" href="([^"]+)"', menu)
     assert len(hrefs) > 10
     for href in hrefs:

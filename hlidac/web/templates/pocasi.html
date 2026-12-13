@@ -1,16 +1,22 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block title %}Počasí{% endblock %}
 {% block content %}
 {% set ws = wx_status %}
-<div class="row" style="justify-content:space-between">
-  <div><h1>Počasí</h1>
-    <div class="sub">{% if ws.location %}{{ ws.location.place }} · {% endif %}Open-Meteo{% if ws.fetched %} · staženo {{ ws.fetched|ago }}{% endif %}</div></div>
-  <span class="tabs">
+{% set toc = [('predpoved', 'Předpověď'), ('mapa', 'Mapa srážek'), ('historie', 'Počasí a LTE v čase'),
+               ('vyhled', 'Výhled internetu'), ('presnost', 'Přesnost předpovědi'), ('stanice', 'Meteostanice'),
+               ('pocasi', 'Vliv počasí na LTE')] %}
+{% if tv %}{% set _ = toc.append(('televize', 'Televizní signál')) %}{% endif %}
+{% if ws.enabled and ws.location %}{% set _ = toc.append(('rozbor', 'Hlubší rozbor')) %}{% endif %}
+{% call m.page_head('Počasí',
+     'Předpověď a mapa srážek pro obec a jak počasí ovlivňuje internet a televizi.',
+     facts=[('Obec', ws.location.place if ws.location else 'nenastavená'), ('Zdroj', 'Open-Meteo')]
+           + ([('Staženo', ws.fetched|ago)] if ws.fetched else []),
+     toc=toc) %}<span class="tabs">
     {% for d, l in [(1,'24 h'), (3,'3 dny'), (7,'7 dní'), (30,'30 dní'), (90,'90 dní')] %}
     <a class="btn small {% if days == d %}on{% endif %}" href="/pocasi?days={{ d }}">{{ l }}</a>
     {% endfor %}
-  </span>
-</div>
+  </span>{% endcall %}
 
 {% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
 {% if not ws.enabled or not ws.location %}

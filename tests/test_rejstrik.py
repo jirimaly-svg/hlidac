@@ -12,7 +12,9 @@ TEMPLATES = Path(__file__).resolve().parents[1] / "hlidac" / "web" / "templates"
 # Oddíly, které stránka vykreslí jen s daty (měření LTE, počítadlo dat routeru). Pro ně se
 # ověří, že kotva je v šabloně stránky; „Pustit mě do routeru“ se ověří i vykreslením se zapnutým měřením.
 JEN_S_DATY = {("/connection", "signal"): "connection.html", ("/connection", "vypadky"): "connection.html",
-              ("/connection", "data"): "connection.html"}       # „do-routeru“ je od 1.22.0 na /router vždy
+              ("/connection", "data"): "connection.html", ("/connection", "priciny"): "connection.html",
+              ("/pocasi", "televize"): "pocasi.html", ("/pocasi", "rozbor"): "pocasi.html"}
+# „do-routeru“ je od 1.22.0 na /router vždy; televize jen s měřením tuneru, rozbor jen se zapnutým počasím (1.25.0)
 
 
 @pytest.fixture()
