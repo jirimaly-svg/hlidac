@@ -20,8 +20,8 @@
     <a class="brand" href="/">Hlí<span>dač</span></a>
     <span class="spacer"></span>
     <form class="search" method="get" action="/domains" role="search">
-      <label for="hledat" class="sr-only">Hledat doménu</label>
-      <input id="hledat" type="search" name="q" placeholder="Hledat doménu" value="{{ request.query_params.get('q', '') if path.startswith('/domains') else '' }}">
+      <label for="hledat" class="sr-only">Hledat doménu nebo funkci</label>
+      <input id="hledat" type="search" name="q" placeholder="Hledat doménu nebo funkci" value="{{ request.query_params.get('q', '') if path.startswith('/domains') else '' }}">
     </form>
     <a class="menu-link btn small" href="#menu">Menu</a>
     <a class="small muted ver" href="/zmeny" title="Verze Hlídače: {{ VERSION }} – co je nového">v{{ VERSION_SHORT }}</a>
@@ -62,6 +62,7 @@
     {{ side('/settings#update', 'Aktualizace', False) }}
     {{ side('/zmeny', 'Co je nového', path.startswith('/zmeny')) }}
     {{ side('/settings#backup', 'Zálohy', False) }}
+    {{ side('/kde', 'Kde co najdu', path.startswith('/kde')) }}
   </nav>
 </aside>
 <main>

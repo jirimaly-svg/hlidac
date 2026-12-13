@@ -4,6 +4,13 @@
 {% block content %}
 <h1>Domény</h1>
 <div class="sub">{{ total }} domén celkem · zobrazeno max. 300. Kategorii lze ručně opravit – ruční volba má přednost před seznamy.</div>
+{% if funkce %}
+<div class="panel" style="margin-bottom:16px" id="funkce">
+  <h2>Funkce Hlídače: {{ funkce|length }}</h2>
+  {% for p in funkce %}<div class="kv"><a href="{{ p.odkaz }}">{{ p.nazev }}</a><span class="small muted">{{ p.skupina }}{% if p.popis %} · {{ p.popis }}{% endif %}</span></div>{% endfor %}
+  <div class="small muted" style="margin-top:6px">Všechny funkce: <a href="/kde">Kde co najdu</a>. Níže jsou domény, které obsahují „{{ q }}“.</div>
+</div>
+{% endif %}
 <form class="row panel" method="get" action="/domains" style="margin-bottom:16px">
   <input name="q" value="{{ q }}" placeholder="Hledat doménu…" style="flex:1">
   <select name="category">

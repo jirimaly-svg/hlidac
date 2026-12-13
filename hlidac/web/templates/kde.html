@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Kde co najdu{% endblock %}
+{% block content %}
+<h1>Kde co najdu</h1>
+<div class="sub">Rejstřík funkcí Hlídače: na jaké stránce a v jakém oddílu co je. Hledání v hlavičce najde funkce i domény.</div>
+
+<form class="row panel" method="get" action="/kde" style="margin:12px 0 16px">
+  <label for="kde-q" class="sr-only">Hledat funkci</label>
+  <input id="kde-q" type="search" name="q" value="{{ q }}" placeholder="Hledat funkci (např. záloha, router, Telegram)" style="flex:1">
+  <button class="btn primary">Hledat</button>
+</form>
+
+{% if q.strip() %}
+<div class="panel" style="margin-bottom:16px" id="nalezeno">
+  <h2>Nalezeno: {{ nalezeno|length }}</h2>
+  {% for p in nalezeno %}<div class="kv"><a href="{{ p.odkaz }}">{{ p.nazev }}</a><span class="small muted">{{ p.skupina }}{% if p.popis %} · {{ p.popis }}{% endif %}</span></div>
+  {% else %}<div class="empty">Nic takového v rejstříku není. Zkus jiné slovo, nebo projdi seznam níže.</div>{% endfor %}
+</div>
+{% endif %}
+
+<div class="grid g2">
+{% for skupina, polozky in skupiny %}
+  <section class="panel">
+    <h2>{{ skupina }}</h2>
+    {% for p in polozky %}
+    <div class="kv"><span><a href="{{ p.odkaz }}">{{ p.nazev }}</a>{% if p.popis %} <span class="small muted">– {{ p.popis }}</span>{% endif %}
+      {% if p.aliasy %}<br><span class="small muted">také: {{ p.aliasy|join(', ') }}</span>{% endif %}</span>
+      <span class="small muted mono">{{ p.odkaz }}</span></div>
+    {% endfor %}
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

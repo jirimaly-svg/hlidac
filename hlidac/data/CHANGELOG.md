@@ -3,6 +3,16 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.19.0 – 13. 12. 2026
+
+- Nová stránka **Kde co najdu** (v menu pod Systém): rejstřík všech funkcí Hlídače seřazený podle témat,
+  u každé odkaz rovnou na správný oddíl stránky. Najdeš tam i staré názvy (např. „Nastavení → Zálohy“).
+- Hledání v hlavičce teď hledá i funkce: napiš třeba „router“, „záloha“ nebo „Telegram“ a nahoře se ukáže
+  **Funkce Hlídače** s odkazy (domény se vypisují pod tím jako dosud).
+- Stav systému: nový oddíl **Databáze** – velikost souboru, počet uložených dotazů a domén a kolik dní se
+  dotazy uchovávají. Počty se přepočítávají nejvýš jednou za 5 minut, aby stránka Raspberry Pi nezatěžovala.
+- Nic se nepřesunulo, všechny stránky a nastavení jsou tam, kde byly.
+
 ## 1.18.0 – 13. 12. 2026
 
 - Blokování reklam: v Nastavení u blokování je nový rozbalovací seznam **Nejčastěji blokované domény za 24 h**

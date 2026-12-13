@@ -16,7 +16,7 @@
 
 {% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
 {% if st.enabled and st.password %}
-<form method="post" action="/connection/router-break" class="row" style="gap:10px;align-items:center;margin-bottom:12px">
+<form method="post" action="/connection/router-break" id="do-routeru" class="row" style="gap:10px;align-items:center;margin-bottom:12px">
   {% if mon.router_break_active %}
   <span class="small">Hlídač se do <strong>{{ mon.router_break_until|ts('%H:%M') }}</strong> k routeru nepřihlásí,
     správa routeru je volná pro tebe.</span>
