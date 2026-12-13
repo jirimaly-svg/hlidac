@@ -131,11 +131,11 @@ def test_web_toggle_and_settings(svc, web):
     _router(svc)
     c = TestClient(webapp.create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    assert "Jednou denně zkontrolovat stránku TP-Link" in c.get("/settings").text
+    assert "Jednou denně zkontrolovat stránku TP-Link" in c.get("/router").text     # od 1.22.0 na stránce Router
     r = c.post("/settings/router-firmware", data={"enabled": "1", "action": "save"})
     assert "zapnuta" in r.text and fwcheck.enabled(svc.db)
     fwcheck.check(svc.db, 10)
-    page = c.get("/settings").text
+    page = c.get("/router").text
     assert "1.9.0" in page and "novější verze" in page
     assert "stránka s firmwarem" in c.get("/alerts").text
     r = c.post("/settings/router-firmware", data={"action": "save"})

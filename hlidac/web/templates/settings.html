@@ -34,7 +34,7 @@
       {% if blk_on %}<li><strong>blokuje</strong> reklamy a sledování (stránka <a href="/blokovani">Blokování</a>) – zablokovaná doména dostane adresu 0.0.0.0.</li>{% endif %}
       <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
       <li>stažením <a href="/blokovani#lists">seznamů domén</a> – <strong>jen když klikneš na tlačítko</strong>.</li>
-      <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/connection">Připojení</a>.</li>
+      <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/router#nastaveni">Router</a>.</li>
       {% if health_url %}<li>voláním hlídací služby <span class="mono">{{ health_url.split('/')[2] if '//' in health_url else health_url }}</span> každých 5 minut (bez jakýchkoli dat).</li>{% endif %}
       {% if web_sites %}<li>hlídáním tvých webů ({{ web_sites|length }}) každých 5 minut – obyčejné otevření stránky.</li>{% endif %}
       {% if upd.has_token %}<li>kontrolou nové verze na GitHubu jednou denně (a stažením, když klikneš na Aktualizovat).</li>{% endif %}
@@ -48,47 +48,6 @@
       <button class="btn">Změnit</button>
     </form>
   </div>
-</div>
-
-<div class="panel" style="margin-top:16px" id="router">
-  <div class="row" style="justify-content:space-between">
-    <h2>Zabezpečení routeru</h2>
-    {% if lte_on %}<form method="post" action="/settings/router-check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
-  </div>
-  {% if findings %}
-  <table>
-    {% for f in findings %}
-    <tr><td style="width:28px"><span class="dot sec-{{ f.level }}"></span></td><td>{{ f.title }}</td></tr>
-    {% endfor %}
-  </table>
-  <p class="small muted">Kontroluje se jednou za hodinu{% if rcfg.firmware and rcfg.firmware.model %} · {{ rcfg.firmware.model }}{% endif %}
-    · naposledy {{ rcfg.ts|ts }}. Při změně (např. vypnuté šifrování, zapnutá vzdálená správa nebo WPS) přijde upozornění.</p>
-  {% elif lte_on %}
-  <div class="empty">Zatím nezkontrolováno – proběhne do minuty po zapnutí měření, nebo klikni na „Zkontrolovat teď“.</div>
-  {% else %}
-  <div class="empty">Kontrola používá přihlášení k routeru z měření připojení – zapni ho na stránce <a href="/connection">Připojení</a>.</div>
-  {% endif %}
-  <h3 style="margin-top:16px">Nový firmware</h3>
-  <form method="post" action="/settings/router-firmware" class="row" style="gap:12px;flex-wrap:wrap">
-    <label><input type="checkbox" name="enabled" value="1" {% if fw_on %}checked{% endif %}>
-      Jednou denně zkontrolovat stránku TP-Link a upozornit na novou verzi</label>
-    <button class="btn small" name="action" value="save">Uložit</button>
-    {% if fw_on %}<button class="btn small" name="action" value="check">Zkontrolovat teď</button>{% endif %}
-  </form>
-  <p class="small muted">Hlídač firmware nikdy sám neinstaluje – jen pošle upozornění s odkazem ke stažení.
-    Zapnutím vznikne jedno odchozí spojení denně na www.tp-link.com.</p>
-  {% if fw_on and fws %}
-  <p class="small">
-    {% if fws.error %}<span style="color:var(--high)">Poslední kontrola ({{ fws.ts|ts }}) selhala: {{ fws.error }}</span>
-    {% else %}
-      Na webu: {{ fws.latest.version }} (Build {{ fws.latest.build }})
-      · v routeru: {% if fws.installed %}{{ fws.installed.version }} (Build {{ fws.installed.build }}){% else %}zatím nezjištěno{% endif %}
-      · {% if fws.newer %}<b>je k dispozici novější verze</b>{% elif fws.newer is sameas false %}aktuální{% else %}nelze porovnat{% endif %}
-      · zkontrolováno {{ fws.ts|ts }}
-    {% endif %}
-    · <a href="{{ fws.url }}" target="_blank" rel="noopener noreferrer">stránka s firmwarem</a>
-  </p>
-  {% endif %}
 </div>
 
 <div class="panel" style="margin-top:16px" id="notify">
@@ -141,7 +100,7 @@
           <tr><td>Denní spotřeba dat nad</td><td><input type="number" name="data_daily_mb" min="0" value="{{ ns.data_daily_mb }}" style="width:90px"> MB <span class="muted small">0 = ne</span></td></tr>
         </table>
         <p class="small muted">Výpadek se ohlásí až po obnovení spojení (během výpadku se zpráva poslat nedá).
-          Výpadky a spotřeba vyžadují zapnuté měření na stránce <a href="/connection">Připojení</a>.
+          Výpadky a spotřeba vyžadují zapnuté měření (stránka <a href="/router#nastaveni">Router</a>).
           Nejvýš {{ 20 }} zpráv za hodinu, víc upozornění najednou přijde jako jedna souhrnná zpráva.</p>
       </div>
     </div>
@@ -331,6 +290,7 @@ https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }
 <div class="panel" style="margin-top:16px" id="presunuto">
   <h2>Přesunuto</h2>
   <p>Blokování reklam a seznamy domén → <a href="/blokovani">Blokování</a> (v menu pod Ochrana).</p>
+  <p>Zabezpečení routeru a kontrola nového firmwaru → <a href="/router">Router</a> (v menu pod Internet a router).</p>
   {{ m.presun_skript(presunuto) }}
 </div>
 <div class="panel" id="oui" style="margin-top:16px">

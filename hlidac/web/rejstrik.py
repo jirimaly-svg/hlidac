@@ -24,7 +24,7 @@ class Polozka:
         return self.url + (f"#{self.kotva}" if self.kotva else "")
 
 
-SKUPINY = ("Síť a zařízení", "Blokování", "Připojení a router", "Upozornění a hlídání",
+SKUPINY = ("Síť a zařízení", "Blokování", "Internet a router", "Upozornění a hlídání",
            "Počasí a čidla", "Systém", "Aktualizace a zálohy")
 
 
@@ -57,19 +57,28 @@ POLOZKY: tuple[Polozka, ...] = (
        "domény, které se nikdy neblokují", aliasy=("výjimka", "povolit doménu", "něco nefunguje")),
     _p(B, "Seznamy reklamních a sledovacích domén", "/blokovani", "lists", "stažení a zapnutí seznamů",
        aliasy=("seznamy domén", "blocklist", "Nastavení → Seznamy")),
-    # Připojení a router
-    _p(R, "Pustit mě do routeru", "/connection", "do-routeru",
-       "Hlídač se na 5 minut přestane přihlašovat do routeru", aliasy=("správa routeru", "router nepustí")),
-    _p(R, "Heslo k routeru", "/connection", "nastaveni", "pro čtení signálu a SMS",
-       aliasy=("nastavení měření", "adresa routeru")),
-    _p(R, "Zabezpečení routeru (WPS, firmware)", "/settings", "router",
+    # Internet a router
+    _p(R, "Pustit mě do routeru", "/router", "do-routeru",
+       "Hlídač se na 5 minut přestane přihlašovat do routeru",
+       aliasy=("správa routeru", "router nepustí", "číst router hned")),
+    _p(R, "Router", "/router", popis="správa routeru, přihlášení Hlídače k routeru, SMS, zabezpečení",
+       aliasy=("stránka router", "Internet a router → Router")),
+    _p(R, "Heslo k routeru", "/router", "nastaveni", "pro čtení signálu a SMS",
+       aliasy=("nastavení měření", "adresa routeru", "přihlášení k routeru", "Připojení → Nastavení měření")),
+    _p(R, "Interval měření a test rychlosti", "/router", "nastaveni", "jak často měřit, jak velký test rychlosti",
+       aliasy=("speedtest", "zapnout měření", "změřit teď")),
+    _p(R, "Zabezpečení routeru (WPS, firmware)", "/router", "router",
        "kontrola nastavení routeru a nového firmwaru",
-       aliasy=("wps", "firmware", "zabezpečení routeru", "Nastavení → Zabezpečení routeru")),
+       aliasy=("wps", "firmware", "zabezpečení routeru", "vzdálená správa", "Nastavení → Zabezpečení routeru")),
+    _p(R, "Buňka LTE", "/router", "bunka", "na které buňce operátora router je a kdy se přepnul",
+       aliasy=("buňka", "přepnutí buňky", "vysílač", "pci", "cell id")),
+    _p(R, "Síla Wi-Fi u zařízení", "/router", "wifi-signal", "co router vydává o síle Wi-Fi jednotlivých zařízení",
+       aliasy=("wifi zařízení", "síla wifi")),
     _p(R, "Signál a odezva LTE", "/connection", "signal", aliasy=("signál", "lte", "ping", "rsrp")),
     _p(R, "Výpadky internetu", "/connection", "vypadky", aliasy=("výpadek", "nejde internet")),
     _p(R, "Spotřeba dat", "/connection", "data", "kolik dat spotřebovala domácnost a zařízení",
        aliasy=("data", "datový limit", "fup")),
-    _p(R, "SMS z routeru", "/connection", "sms", "kopie SMS ze SIM v routeru", aliasy=("sms",)),
+    _p(R, "SMS z routeru", "/router", "sms", "kopie SMS ze SIM v routeru", aliasy=("sms", "Připojení → SMS")),
     _p(R, "LTE, nebo Starlink?", "/porovnani", aliasy=("starlink", "porovnání")),
     # Upozornění a hlídání
     _p(U, "Upozornění do mobilu", "/settings", "notify", "kanál, druhy upozornění, noční klid",

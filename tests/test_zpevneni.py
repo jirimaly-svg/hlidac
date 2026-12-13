@@ -104,7 +104,10 @@ def test_router_password_not_sent_to_new_address(svc):
     assert svc.db.get_setting("lte_router_password") == "tajne-routerove"
     r = c.post("/connection/settings", data=form(router_url="http://utocnik.example"), follow_redirects=False)
     assert svc.db.get_setting("lte_router_password") == ""                       # na cizí adresu nepůjde
-    assert "zadej+znovu+heslo" in r.headers["location"]
+    from urllib.parse import unquote
+    loc = r.headers["location"]
+    assert loc.startswith("/router?msg=") and loc.endswith("#nastaveni")      # od 1.22.0 stránka Router
+    assert "zadej znovu heslo" in unquote(loc) and "utocnik" not in loc
     c.post("/connection/settings", data=form(router_url="http://192.168.0.1", password="nove"))
     assert svc.db.get_setting("lte_router_password") == "nove"                   # nová adresa + nové heslo
 

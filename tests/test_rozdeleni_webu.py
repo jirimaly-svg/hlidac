@@ -17,9 +17,9 @@ def test_vsechny_cesty_jsou_zaregistrovane(svc):
     for expected in [("GET", "/"), ("GET", "/login"), ("POST", "/setup"), ("GET", "/devices"),
                      ("GET", "/settings"), ("POST", "/settings/lists/update"), ("GET", "/connection"),
                      ("GET", "/pocasi"), ("GET", "/cidla"), ("GET", "/api/status"), ("GET", "/api/lte/series"),
-                     ("GET", "/blokovani")]:
+                     ("GET", "/blokovani"), ("GET", "/router")]:
         assert expected in paths, expected
-    assert len(paths) == 101         # 78 před rozdělením + /stav + router-break + /zmeny + wake + weby + 3× blokování + 2× porovnání + 8× mapa Wi-Fi + 2× zálohy (ověření, kopie) + /overit + /kde (1.19.0) + /blokovani (1.21.0)
+    assert len(paths) == 102         # 78 před rozdělením + /stav + router-break + /zmeny + wake + weby + 3× blokování + 2× porovnání + 8× mapa Wi-Fi + 2× zálohy (ověření, kopie) + /overit + /kde (1.19.0) + /blokovani (1.21.0) + /router (1.22.0)
 
 
 def test_zadna_cesta_neni_dvakrat(svc):

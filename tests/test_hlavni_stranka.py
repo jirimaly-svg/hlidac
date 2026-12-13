@@ -119,12 +119,16 @@ def test_sidebar_on_every_page(svc):
     web = client(svc)
     for path, active in [("/", "Přehled"), ("/devices", "Zařízení"), ("/sit", "Provoz sítě"),
                          ("/domains", "Domény"), ("/domains?category=privacy", "Telemetrie a sledování"),
-                         ("/connection", "Signál a odezva"), ("/alerts", "Upozornění"), ("/settings", "Nastavení")]:
+                         ("/connection", "Signál a odezva"), ("/router", "Router"), ("/alerts", "Upozornění"),
+                         ("/settings", "Nastavení")]:
         page = web.get(path).text
         assert 'aria-label="Podrobnosti"' in page, path
         assert f'aria-current="page"><span>{active}</span>' in page, path
     conn_page = web.get("/connection").text
-    for anchor in ('id="signal"', 'id="vypadky"', 'id="nastaveni"', 'id="sms"'):
+    for anchor in ('id="signal"', 'id="vypadky"'):
         assert anchor in conn_page
+    router_page = web.get("/router").text                 # od 1.22.0 nastavení měření a SMS na stránce Router
+    for anchor in ('id="nastaveni"', 'id="sms"'):
+        assert anchor in router_page
     settings = web.get("/settings").text
     assert 'id="update"' in settings and 'id="backup"' in settings

@@ -150,6 +150,6 @@ def test_measure_reads_config_hourly_and_settings_page(svc, monkeypatch):
     from hlidac.web.app import create_app
     client = TestClient(create_app(svc))
     client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    r = client.get("/settings")
+    r = client.get("/router")                         # od 1.22.0 na stránce Router (dřív Nastavení)
     assert "Zabezpečení routeru" in r.text and "Vzdálená správa: vypnutá" in r.text and "WPA2 AES" in r.text
     assert "proběhne" in client.post("/settings/router-check").text

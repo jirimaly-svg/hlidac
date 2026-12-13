@@ -12,7 +12,7 @@ TEMPLATES = Path(__file__).resolve().parents[1] / "hlidac" / "web" / "templates"
 # Oddíly, které stránka vykreslí jen s daty (měření LTE, počítadlo dat routeru). Pro ně se
 # ověří, že kotva je v šabloně stránky; „Pustit mě do routeru“ se ověří i vykreslením se zapnutým měřením.
 JEN_S_DATY = {("/connection", "signal"): "connection.html", ("/connection", "vypadky"): "connection.html",
-              ("/connection", "data"): "connection.html", ("/connection", "do-routeru"): "connection.html"}
+              ("/connection", "data"): "connection.html"}       # „do-routeru“ je od 1.22.0 na /router vždy
 
 
 @pytest.fixture()
@@ -49,7 +49,7 @@ def test_kazda_polozka_vede_na_stranku_a_oddil(client):
 def test_pustit_me_do_routeru_ma_kotvu(svc, client):
     svc.db.set_setting("lte_enabled", "1")
     svc.db.set_setting("lte_router_password", "nejake-heslo")
-    html = client.get("/connection").text
+    html = client.get("/router").text                     # od 1.22.0 na stránce Router
     assert 'id="do-routeru"' in html and "Pustit mě do routeru" in html
     assert "nejake-heslo" not in html
 
@@ -77,7 +77,7 @@ def test_hledani_bez_diakritiky_a_podle_starych_textu():
 
 def test_hledani_v_hlavicce_ukaze_funkce(client):
     html = client.get("/domains?q=router").text
-    assert "Funkce Hlídače" in html and "Pustit mě do routeru" in html and 'href="/connection#do-routeru"' in html
+    assert "Funkce Hlídače" in html and "Pustit mě do routeru" in html and 'href="/router#do-routeru"' in html
     assert "Funkce Hlídače" not in client.get("/domains?q=google.com").text
     assert "Funkce Hlídače" not in client.get("/domains").text
 

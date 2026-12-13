@@ -174,7 +174,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 | „Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží“ | Otevři Hlídač na tom počítači přes `http://localhost:8080` (zkušební verze `:8088`). |
 | „Příliš mnoho chybných pokusů“ | Po 5 špatných heslech se přihlášení na 15 minut zablokuje. Počkej, nebo se přihlas z počítače, kde Hlídač běží. |
 | Po změně hesla mě to odhlásilo na mobilu | Tak to má být: změna hesla i odhlášení zneplatní staré přihlášení. Přihlas se znovu. |
-| Nejde se přihlásit do správy routeru | Router pustí jen jedno přihlášení najednou a Hlídač se k němu přihlašuje při každém měření. Na stránce **Signál a odezva** klikni na *Pustit mě do routeru (5 min)*, pak se přihlas. Z routeru se po práci odhlas. |
+| Nejde se přihlásit do správy routeru | Router pustí jen jedno přihlášení najednou a Hlídač se k němu přihlašuje při každém měření. Na stránce **Router** klikni na *Pustit mě do routeru (5 min)*, pak se přihlas. Z routeru se po práci odhlas. |
 | Telegram hlásí „odmítl chat ID“ | V poli chat ID musí být jen číslo. Prohlížeč (hlavně Edge) tam umí doplnit uložené jméno – přepiš ho a heslo do Hlídače piš ručně. Chat ID zjistíš tlačítkem *Najít chat ID* nebo v Telegramu u `@userinfobot`. Na „Uložit heslo?“ v prohlížeči dej *Teď ne*. |
 | Výrobce „Soukromá (náhodná) MAC“ | Telefon používá pro Wi-Fi náhodnou adresu. Zařízení pojmenuj ručně, adresa je pro jednu síť stálá. |
 

@@ -98,7 +98,7 @@ def test_zjisteni_jednou_denne_a_stranka(svc, monkeypatch):
     c = TestClient(create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     c.post("/connection/settings", data={"enabled": "", "router_url": "http://192.168.1.1", "password": "heslo"})
-    r = c.get("/connection")
+    r = c.get("/router")                                       # od 1.22.0 na stránce Router
     assert r.status_code == 200 and "Síla Wi-Fi u zařízení" in r.text and "X_TP_RSSI" in r.text
     assert "-62" in r.text and "tajny-klic-wifi" not in r.text
 
