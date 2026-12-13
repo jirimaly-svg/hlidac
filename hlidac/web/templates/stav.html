@@ -116,8 +116,13 @@
     {% if z.upstream_ms is not none %}Přímý dotaz na router bez Hlídače: {{ z.upstream_ms }} ms ({{ z.upstream_src }}).{% endif %}</div>
   {% if z.domains %}
   <details style="margin-top:8px"><summary>Nejpomalejší domény (aspoň 5 dotazů)</summary>
-    <table><tr><th>Doména</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th></tr>
-    {% for d in z.domains %}<tr><td>{{ d.name }}</td><td>{{ d.count }}</td><td>{{ d.p50 }} ms</td><td>{{ d.p95 }} ms</td><td>{{ d.fail }}</td></tr>{% endfor %}</table>
+    <table><tr><th>Doména</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th><th>chyby podle typu</th></tr>
+    {% for d in z.domains %}<tr><td>{{ d.name }}</td><td>{{ d.count }}</td><td>{{ d.p50 }} ms</td><td>{{ d.p95 }} ms</td><td>{{ d.fail }}</td><td class="small">{{ d.fail_types or '' }}</td></tr>{% endfor %}</table>
+  </details>{% endif %}
+  {% if z.qtypes %}
+  <details style="margin-top:8px"><summary>Podle typu dotazu (A = adresa IPv4, AAAA = IPv6, HTTPS = záznam pro HTTPS)</summary>
+    <table><tr><th>Typ</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th></tr>
+    {% for x in z.qtypes %}<tr><td>{{ x.qtype }}</td><td>{{ x.count }}</td><td>{{ x.p50 }} ms</td><td>{{ x.p95 }} ms</td><td>{{ x.fail }}</td></tr>{% endfor %}</table>
   </details>{% endif %}
   {% if z.suffixes %}
   <details style="margin-top:8px"><summary>Podle přípony</summary>

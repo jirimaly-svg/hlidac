@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.16.1 – 13. 12. 2026
+
+- Proč je DNS pomalé: nový rozpad **podle typu dotazu** (A = adresa IPv4, AAAA = IPv6, HTTPS) a u nejpomalejších
+  domén sloupec „chyby podle typu“. Když většina výpadků připadá na jeden typ dotazu, rozbor to napíše jako odhad: nejspíš
+  nejde o pomalé LTE obecně, ale o to, že router tenhle druh dotazu nevyřizuje spolehlivě.
+- Oprava: rozbor už mylně nepodezírá Hlídač. Měřená doba je jen čekání na odpověď routeru (práce Hlídače v ní
+  není) a s přímým dotazem na router se teď porovnává typický dotaz (medián), ne ten nejpomalejší.
+
 ## 1.16.0 – 13. 12. 2026
 
 - Kontrola po aktualizaci: v Nastavení → Aktualizace je nový odkaz „Zkontrolovat po aktualizaci“

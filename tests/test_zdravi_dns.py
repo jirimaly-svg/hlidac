@@ -26,11 +26,11 @@ def _dom(conn, name):
                         (name, name, NOW, NOW)).lastrowid
 
 
-def _q(conn, name, lat, rcode="NOERROR", ip="192.168.1.5", ts=NOW - 60, n=1):
+def _q(conn, name, lat, rcode="NOERROR", ip="192.168.1.5", ts=NOW - 60, n=1, qtype="A"):
     d = _dom(conn, name)
     for _ in range(n):
         conn.execute("INSERT INTO dns_queries(ts, client_ip, domain_id, qtype, rcode, latency_ms) "
-                     "VALUES(?,?,?,?,?,?)", (ts, ip, d, "A", rcode, lat))
+                     "VALUES(?,?,?,?,?,?)", (ts, ip, d, qtype, rcode, lat))
 
 
 def _alerts(db):
@@ -76,8 +76,44 @@ def test_verdikt_lte_vs_hlidac_podle_primeho_dotazu_na_router(svc):
         _q(conn, "b.cz", 600, n=10)
         lte = dns_rozbor.analyze(conn, NOW - 86400, upstream_ms=500, upstream_src="měření LTE")
         hl = dns_rozbor.analyze(conn, NOW - 86400, upstream_ms=20, upstream_src="měření LTE")
+    # medián přes Hlídač 10 ms: přímý dotaz 500 ms i 20 ms -> Hlídač nezdržuje (měří se jen čekání na router)
     assert any(v["jiste"] and "Hlídač sám nezdržuje" in v["text"] for v in lte["verdict"])
-    assert any(not v["jiste"] and "Podezření na Hlídač" in v["text"] for v in hl["verdict"])
+    assert any(v["jiste"] and "Hlídač sám nezdržuje" in v["text"] for v in hl["verdict"])
+    assert not any("Podezření na Hlídač" in v["text"] for v in lte["verdict"] + hl["verdict"])
+
+
+def test_verdikt_porovnava_median_s_medianem_pomaly_router(svc):
+    with svc.db.session() as conn:
+        _q(conn, "a.cz", 400, n=50)
+        r = dns_rozbor.analyze(conn, NOW - 86400, upstream_ms=26, upstream_src="měření LTE")
+    texty = [v for v in r["verdict"] if "Typický dotaz" in v["text"]]
+    assert texty and texty[0]["jiste"] and "router nebo LTE, ne Hlídač" in texty[0]["text"]
+    assert not any("Podezření na Hlídač" in v["text"] for v in r["verdict"])
+
+
+def test_rozpad_podle_typu_dotazu_a_verdikt(svc):
+    with svc.db.session() as conn:
+        _q(conn, "google.com", 30, n=280)
+        _q(conn, "google.com", 3000, rcode="SERVFAIL", n=140, qtype="HTTPS")
+        _q(conn, "google.com", 30, n=10, qtype="HTTPS")
+        _q(conn, "google.com", 3000, rcode="SERVFAIL", n=8, qtype="AAAA")
+        _q(conn, "seznam.cz", 3000, rcode="SERVFAIL", n=4)
+        r = dns_rozbor.analyze(conn, NOW - 86400, timeout_s=3.0)
+    assert r["qtypes"][0] == {**r["qtypes"][0], "qtype": "HTTPS", "fail": 140, "count": 150}
+    assert {x["qtype"] for x in r["qtypes"]} == {"A", "AAAA", "HTTPS"}
+    g = next(d for d in r["domains"] if d["name"] == "google.com")
+    assert g["fail"] == 148 and g["fail_types"] == "HTTPS 140, AAAA 8"
+    v = [x for x in r["verdict"] if "typu HTTPS" in x["text"]]
+    assert len(v) == 2 and v[0]["jiste"] and "140 z 152" in v[0]["text"] and not v[1]["jiste"]
+
+
+def test_bez_prevahy_jednoho_typu_neni_verdikt_o_typu(svc):
+    with svc.db.session() as conn:
+        _q(conn, "a.cz", 3000, rcode="SERVFAIL", n=5, qtype="A")
+        _q(conn, "a.cz", 3000, rcode="SERVFAIL", n=5, qtype="AAAA")
+        _q(conn, "b.cz", 3000, rcode="SERVFAIL", n=5, qtype="HTTPS")
+        r = dns_rozbor.analyze(conn, NOW - 86400, timeout_s=3.0)
+    assert not any("dotazů typu" in v["text"] for v in r["verdict"])
 
 
 def test_hourly_ulozi_rozbor_a_neposila_upozorneni(svc, tmp_path):
@@ -158,6 +194,7 @@ def test_stranka_stav_ukaze_rozbor_pamet_a_skryje_sd(svc, monkeypatch):
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     html = c.get("/stav").text
     assert "Proč je DNS pomalé" in html and "nas.loc" in html and ".loc" in html
+    assert "Podle typu dotazu" in html and "chyby podle typu" in html
     assert "Paměť Hlídače" in html and "Špička za 24 h" in html
     assert "Zápisy na SD kartu" not in html
     monkeypatch.setattr(sysinfo, "sd_sectors_written", lambda *a: 2048)

@@ -353,8 +353,10 @@ vlastní paměť odpovědí. Dotaz, na který router neodpoví do 3 s, se počí
 takových dotazů stačí, aby „95 % dotazů“ ukazovalo přes sekundu. Rozbor za 24 hodin (přepočítává se jednou
 za hodinu) proto ukazuje zvlášť odpovědi, neexistující jména, chyby a dotazy bez odpovědi, podíl chyb,
 nejpomalejší domény, přípony (interní jména jako `.loc` nebo `.local`, která router posílá do internetu)
-a zařízení s nejvíc dotazy. Porovná je s přímým dotazem na router bez Hlídače (z měření LTE) a napíše
-vyhodnocení: „změřeno“ je přímo z čísel, „odhad“ je výklad, který je potřeba ověřit.
+a zařízení s nejvíc dotazy a rozpad podle typu dotazu (A, AAAA, HTTPS): když většina výpadků připadá na jeden
+typ, rozbor jako „odhad“ napíše, že router ho nejspíš nevyřizuje spolehlivě a nejde o pomalé LTE obecně. Typický dotaz (medián) porovná s přímým
+dotazem na router bez Hlídače (z měření LTE); práce Hlídače v měřené době není. Vyhodnocení: „změřeno“ je přímo
+z čísel, „odhad“ je výklad, který je potřeba ověřit.
 
 ## Zálohy databáze
 

@@ -85,10 +85,14 @@ def analyze(conn, since: int, timeout_s: float = 3.0, upstream_ms: int | None = 
     suf: dict[str, Hist] = defaultdict(Hist)
     suf_all: dict[str, int] = defaultdict(int)
     suf_fail: dict[str, int] = defaultdict(int)
+    qt: dict[str, Hist] = defaultdict(Hist)                       # podle typu dotazu (A, AAAA, HTTPS…)
+    qt_fail: dict[str, int] = defaultdict(int)
+    dom_fail_qt: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     blocked = 0
-    for name, rcode, lat, c in conn.execute(
-            f"SELECT d.name, q.rcode, {b} AS b, COUNT(*) FROM dns_queries q JOIN domains d ON d.id = q.domain_id "
-            f"WHERE q.ts >= ? GROUP BY q.domain_id, q.rcode, b", (since,)):
+    for name, qtype, rcode, lat, c in conn.execute(
+            f"SELECT d.name, q.qtype, q.rcode, {b} AS b, COUNT(*) FROM dns_queries q JOIN domains d ON d.id = q.domain_id "
+            f"WHERE q.ts >= ? GROUP BY q.domain_id, q.qtype, q.rcode, b", (since,)):
+        qtype = qtype or "?"
         s = suffix(name)
         suf_all[s] += c
         if lat is None:
@@ -99,16 +103,19 @@ def analyze(conn, since: int, timeout_s: float = 3.0, upstream_ms: int | None = 
         groups[g].add(lat, c)
         per_dom[name].add(lat, c)
         suf[s].add(lat, c)
+        qt[qtype].add(lat, c)
         if g in ("SERVFAIL", "timeout"):
             dom_fail[name] += c
             suf_fail[s] += c
+            qt_fail[qtype] += c
+            dom_fail_qt[name][qtype] += c
         else:
             answered.add(lat, c)
     measured = sum(h.n for h in groups.values())
     total = measured + blocked
 
-    doms = [{"name": n, **h.summary(), "fail": dom_fail.get(n, 0)} for n, h in per_dom.items()
-            if h.n >= MIN_DOMAIN_QUERIES]
+    doms = [{"name": n, **h.summary(), "fail": dom_fail.get(n, 0), "fail_types": _types(dom_fail_qt.get(n))}
+            for n, h in per_dom.items() if h.n >= MIN_DOMAIN_QUERIES]
     doms.sort(key=lambda d: (d["p95"] or 0, d["count"]), reverse=True)
     sufs = [{"suffix": s, "count": suf_all[s], **h.summary(), "fail": suf_fail.get(s, 0),
              "local": s in LOCAL_SUFFIXES} for s, h in suf.items()]
@@ -138,10 +145,17 @@ def analyze(conn, since: int, timeout_s: float = 3.0, upstream_ms: int | None = 
         "domains": doms[:TOP_DOMAINS],
         "suffixes": sufs[:TOP_SUFFIXES],
         "clients": cls,
+        "qtypes": sorted(({"qtype": t, **h.summary(), "fail": qt_fail.get(t, 0)} for t, h in qt.items()),
+                         key=lambda x: (x["fail"], x["count"]), reverse=True),
         "upstream_ms": upstream_ms, "upstream_src": upstream_src,
     }
     out["verdict"] = verdict(out)
     return out
+
+
+def _types(d: dict | None) -> str:
+    """„HTTPS 140, AAAA 8“ – u kterých typů dotazu doména selhala."""
+    return ", ".join(f"{t} {n}" for t, n in sorted((d or {}).items(), key=lambda x: -x[1]))
 
 
 def _merge(groups: dict) -> Hist:
@@ -170,6 +184,13 @@ def verdict(r: dict) -> list[dict]:
         tail = " – to samo táhne 95. percentil k sekundám" if share >= 5 else ""
         out.append({"jiste": True, "text": f"{share} % dotazů ({to['count']}) skončilo bez odpovědi routeru "
                                             f"do {r['timeout_ms'] // 1000} s (Hlídač pak vrací SERVFAIL){tail}."})
+    fails = sum(x["fail"] for x in r.get("qtypes") or [])
+    worst = (r.get("qtypes") or [None])[0]
+    if worst and fails >= 5 and worst["fail"] * 2 >= fails:
+        out.append({"jiste": True, "text": f"Většina chyb a výpadků ({worst['fail']} z {fails}) je u dotazů typu "
+                                            f"{worst['qtype']} ({worst['fail']} z {worst['count']} těchto dotazů)."})
+        out.append({"jiste": False, "text": f"Podezření: router dotazy typu {worst['qtype']} nevyřizuje spolehlivě – "
+                                             "nejde o pomalé LTE obecně, ale o tenhle jeden druh dotazu."})
     loc = [s for s in r.get("suffixes") or [] if s["local"] and ((s["p95"] or 0) >= SLOW_MS or s["fail"])]
     for s in loc[:2]:
         out.append({"jiste": True, "text": f"Interní jména .{s['suffix']}: {s['count']} dotazů, 95 % do {s['p95']} ms, "
@@ -186,15 +207,17 @@ def verdict(r: dict) -> list[dict]:
             out.append({"jiste": False, "text": "Podezření: pomalé jsou dotazy, které router nemá v paměti a ptá "
                                                  "se na ně přes LTE."})
         if up is not None:
-            if (ok.get("p95") or 0) <= up + SLOW_MS:
-                out.append({"jiste": True, "text": f"Pomalé jsou odpovědi z internetu přes router a LTE: přímý dotaz "
-                                                    f"na router bez Hlídače trvá {up} ms ({r.get('upstream_src')}), "
-                                                    f"odpovědi přes Hlídač mají 95 % do {ok['p95']} ms. "
-                                                    "Hlídač sám nezdržuje."})
+            # Porovnává se medián s mediánem (přímé měření routeru je typický dotaz, ne pomalý konec).
+            # Měřená doba je jen čekání na odpověď routeru – práce Hlídače v ní není, takže rozdíl
+            # proti přímému dotazu dělá router nebo LTE (dotazy, které router nemá v paměti).
+            typ = (f"Typický dotaz přes Hlídač trvá {ok['p50']} ms, přímý dotaz na router bez Hlídače "
+                   f"{up} ms ({r.get('upstream_src')}).")
+            if (ok.get("p50") or 0) <= up + 50:
+                out.append({"jiste": True, "text": f"{typ} Měřená doba je jen čekání na router, práce Hlídače "
+                                                    "v ní není – Hlídač sám nezdržuje."})
             else:
-                out.append({"jiste": False, "text": f"Podezření na Hlídač: odpovědi přes Hlídač (95 % do {ok['p95']} ms) "
-                                                     f"jsou o víc než {SLOW_MS} ms pomalejší než přímý dotaz na router "
-                                                     f"({up} ms). Zkontroluj paměť, teplotu a zátěž výš."})
+                out.append({"jiste": True, "text": f"{typ} Měřená doba je jen čekání na router, takže rozdíl "
+                                                    "dělá router nebo LTE, ne Hlídač."})
         elif (ok.get("p95") or 0) > SLOW_MS:
             out.append({"jiste": False, "text": "Jestli zdržuje Hlídač, nebo LTE, nejde potvrdit: chybí přímé měření "
                                                  "odezvy routeru (zapni měření LTE)."})
