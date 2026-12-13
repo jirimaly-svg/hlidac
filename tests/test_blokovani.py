@@ -243,3 +243,35 @@ def test_blocker_crash_at_start_keeps_hlidac(tmp_path, monkeypatch):
     from hlidac.__main__ import Services
     s = Services(str(tmp_path))
     assert s.storage_ok and s.blocker is None and s.dns.resolver.blocker is None
+
+
+# ---------------------------------------------------------------- nejčastěji blokované domény (1.18.0)
+
+def _blocked(svc, name, n, ips=("192.168.1.5",)):
+    with svc.db.session() as conn:
+        conn.execute("INSERT OR IGNORE INTO domains(name, etld1, first_seen, last_seen) VALUES(?,?,?,?)",
+                     (name, name, int(time.time()), int(time.time())))
+        d = conn.execute("SELECT id FROM domains WHERE name=?", (name,)).fetchone()[0]
+        for i in range(n):
+            conn.execute("INSERT INTO dns_queries(ts, client_ip, domain_id, qtype, rcode, latency_ms) "
+                         "VALUES(?,?,?,?,?,NULL)", (int(time.time()) - 60, ips[i % len(ips)], d, "A", "BLOCKED"))
+
+
+def test_nejcasteji_blokovane_domeny_a_vyjimka_jednim_tlacitkem(svc):
+    from hlidac.web.app import create_app
+    enable(svc, allow="jiny.cz")
+    _blocked(svc, "ads.example.com", 7, ips=("192.168.1.5", "192.168.1.6"))
+    _blocked(svc, "evil.example.org", 3)
+    c = TestClient(create_app(svc))
+    c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
+    html = c.get("/settings").text
+    assert "Nejčastěji blokované domény za 24 h" in html
+    assert html.index("ads.example.com") < html.index("evil.example.org")      # seřazeno podle počtu
+    r = c.post("/settings/blocking/allow", data={"domain": "ads.example.com"})
+    assert "ads.example.com se už nebude blokovat" in r.text
+    assert blocking.parse_allow(svc.db.get_setting(blocking.SET_ALLOW)) == ["jiny.cz", "ads.example.com"]
+    assert str(ask(svc, "ads.example.com").a.rdata) == "203.0.113.7"             # už se neblokuje
+    c.post("/settings/blocking/allow", data={"domain": "ads.example.com"})       # podruhé se nezdvojí
+    assert blocking.parse_allow(svc.db.get_setting(blocking.SET_ALLOW)) == ["jiny.cz", "ads.example.com"]
+    r = c.post("/settings/blocking/allow", data={"domain": "nesmysl"})
+    assert "Neplatný název domény" in r.text
