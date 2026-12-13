@@ -17,6 +17,7 @@ Windows se nepodporuje.
   [Vlastní meteostanice Ecowitt](#vlastní-meteostanice-ecowitt)
 - [Vlastní čidla](#vlastní-čidla): [Televizní signál (DVB-T2)](#televizní-signál-dvb-t2)
 - [Stav systému](#stav-systému): [Proč je DNS pomalé](#proč-je-dns-pomalé)
+- [Blokování reklam a sledování](#blokování-reklam-a-sledování)
 - [Zálohy databáze](#zálohy-databáze)
 - [Přístup z mobilu mimo domov (Tailscale, volitelné)](#přístup-z-mobilu-mimo-domov-tailscale-volitelné)
 - [Upozornění do mobilu](#upozornění-do-mobilu): [Denní souhrn (volitelný)](#denní-souhrn-volitelný)
@@ -361,6 +362,23 @@ z čísel, „odhad“ je výklad, který je potřeba ověřit.
 Od verze 1.17.0 Hlídač dotaz, na který router do 1 s neodpoví, pošle routeru znovu (po 1 a 2 s). Ztracený
 paket tak nečeká celé 3 s; celkově se nečeká déle než dřív. Rozbor ukazuje, kolikrát se to od startu stalo
 a kolikrát pak odpověď přišla dřív než za 3 s. Vypnout jde v `hlidac.toml`: v sekci `[dns]` řádek `opakovat = false` a restart.
+
+## Blokování reklam a sledování
+
+Volitelné, ve výchozím stavu vypnuté. Zablokovaná doména dostane od Hlídače adresu 0.0.0.0; při jakékoli chybě
+se dotaz přepošle beze změny. Funguje jen pro zařízení, která se ptají Hlídače – proto mít v routeru vypnuté
+IPv6 pro domácí síť (README → Varianta B).
+
+1. **Nastavení → Seznamy reklamních a sledovacích domén → Aktualizovat všechny zapnuté** (stahuje se jen na
+   kliknutí; jednou za měsíc zopakovat).
+2. **Nastavení → Blokování reklam a sledování:** zaškrtnout Reklama, Sledování a Škodlivé → Uložit. Telemetrii
+   až po týdnu bez potíží – umí rozbít aplikace v televizi nebo v mobilu.
+3. Kolik se zablokovalo, ukazuje tamtéž řádek „za 24 h zablokováno“ a stránka Stav systému. Rozbalovací seznam
+   **Nejčastěji blokované domény za 24 h** ukáže domény s počtem dotazů a zařízení; tlačítkem **Nikdy
+   neblokovat** se doména přidá do výjimek.
+
+Když něco přestane fungovat: **Pozastavit na 30 min** – pokud to pak jde, byla příčinou blokovaná doména; najdi
+ji v seznamu nejčastěji blokovaných a pusť ji.
 
 ## Zálohy databáze
 

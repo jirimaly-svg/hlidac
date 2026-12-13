@@ -280,6 +280,24 @@ def register(app: FastAPI, ctx) -> None:
         msg = ("Blokování zapnuto: " + ", ".join(CATEGORIES[c] for c in cats)) if cats else "Blokování vypnuto"
         return RedirectResponse("/settings?msg=" + quote(msg) + "#blokovani", status_code=303)
 
+    @app.post("/settings/blocking/allow")
+    def settings_blocking_allow(domain: str = Form("")):
+        """Jedna doména ze seznamu nejčastěji blokovaných -> do „Nikdy neblokovat“ (zbytek seznamu zůstane)."""
+        from .. import blocking
+        new = blocking.parse_allow(domain)
+        if not new:
+            return RedirectResponse("/settings?msg=" + quote("Neplatný název domény") + "#blokovani", status_code=303)
+        cur = blocking.parse_allow(db.get_setting(blocking.SET_ALLOW) or "")
+        if new[0] not in cur:
+            cur.append(new[0])
+            db.set_setting(blocking.SET_ALLOW, "\n".join(cur))
+            if getattr(svc, "blocker", None):
+                svc.blocker.reload(db)
+            log.info("Doména přidána do výjimek blokování: %s", new[0])
+        _blk_cache["top"] = [t for t in _blk_cache["top"] if t["name"] != new[0]]
+        return RedirectResponse("/settings?msg=" + quote(f"{new[0]} se už nebude blokovat") + "#blokovani",
+                                status_code=303)
+
     @app.post("/settings/blocking/pause")
     def settings_blocking_pause(minutes: int = Form(30)):
         """Když něco nejde (aplikace, web): blokování na chvíli vypnout, pak se samo zapne."""
@@ -305,7 +323,8 @@ def register(app: FastAPI, ctx) -> None:
             msg = "Kontrola nového firmwaru zapnuta" if enabled else "Kontrola nového firmwaru vypnuta"
         return RedirectResponse("/settings?msg=" + quote(msg) + "#router", status_code=303)
 
-    _blk_cache = {"ts": 0.0, "n": 0}
+    _blk_cache = {"ts": 0.0, "n": 0, "top": []}
+    TOP_BLOCKED = 20
 
     def _blocking_ctx() -> dict:
         from .. import blocking
@@ -315,11 +334,17 @@ def register(app: FastAPI, ctx) -> None:
             with db.session() as conn:
                 _blk_cache["n"] = conn.execute("SELECT COUNT(*) FROM dns_queries WHERE rcode='BLOCKED' AND ts>=?",
                                                (int(now) - 86400,)).fetchone()[0]
+                # nejčastěji blokované domény za 24 h (kolik dotazů, z kolika zařízení) - kvůli výjimkám
+                _blk_cache["top"] = [
+                    {"name": n, "count": c, "clients": k} for n, c, k in conn.execute(
+                        "SELECT d.name, COUNT(*) AS c, COUNT(DISTINCT q.client_ip) FROM dns_queries q "
+                        "JOIN domains d ON d.id = q.domain_id WHERE q.rcode='BLOCKED' AND q.ts>=? "
+                        "GROUP BY q.domain_id ORDER BY c DESC, d.name LIMIT ?", (int(now) - 86400, TOP_BLOCKED))]
             _blk_cache["ts"] = now
         blocked = _blk_cache["n"]
         return {"categories": set(b.categories) if b else set(), "paused": bool(b and b.paused),
                 "pause_until": b.pause_until if b else 0, "allow": db.get_setting(blocking.SET_ALLOW) or "",
-                "blocked_24h": blocked, "list_domains": len(getattr(svc.categorizer, "_lists", {}) or {}),
+                "blocked_24h": blocked, "top": _blk_cache["top"], "list_domains": len(getattr(svc.categorizer, "_lists", {}) or {}),
                 "choices": [(c, CATEGORIES[c]) for c in blocking.BLOCKABLE]}
 
     def _back(msg: str):

@@ -344,6 +344,16 @@ https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }
     {% else %}<button class="btn small" name="minutes" value="30">Pozastavit na 30 min</button>
     <button class="btn small" name="minutes" value="240">na 4 h</button>{% endif %}
   </form>
+  {% if blk.top %}
+  <details style="margin-bottom:10px"><summary>Nejčastěji blokované domény za 24 h</summary>
+    <p class="small muted">Když něco nefunguje a příčinou je jedna z těchto domén, tlačítkem ji pustíš (přidá se do
+      „Nikdy neblokovat“ níže). Počty se přepočítávají každých 5 minut.</p>
+    <table><tr><th>Doména</th><th>Dotazů</th><th>Zařízení</th><th></th></tr>
+    {% for t in blk.top %}<tr><td>{{ t.name }}</td><td>{{ t.count }}</td><td>{{ t.clients }}</td>
+      <td><form method="post" action="/settings/blocking/allow" style="margin:0">
+        <input type="hidden" name="domain" value="{{ t.name }}">
+        <button class="btn small">Nikdy neblokovat</button></form></td></tr>{% endfor %}</table>
+  </details>{% endif %}
   {% endif %}
   <form method="post" action="/settings/blocking">
     <div class="row" style="gap:14px;flex-wrap:wrap">

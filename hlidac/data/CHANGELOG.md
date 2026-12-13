@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.18.0 – 13. 12. 2026
+
+- Blokování reklam: v Nastavení u blokování je nový rozbalovací seznam **Nejčastěji blokované domény za 24 h**
+  (kolik dotazů a z kolika zařízení). U každé domény je tlačítko **Nikdy neblokovat** – když něco nefunguje,
+  doménu tím jedním kliknutím pustíš.
+- Příručka: nový oddíl Blokování reklam a sledování (jak zapnout, co dělat, když něco nejde).
+
 ## 1.17.0 – 13. 12. 2026
 
 - DNS: když router na dotaz do 1 s neodpoví, Hlídač mu ho pošle znovu (po 1 a 2 s). Ztracený dotaz tak nečeká
