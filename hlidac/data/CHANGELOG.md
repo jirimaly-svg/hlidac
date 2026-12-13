@@ -3,6 +3,22 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.17.0 – 13. 12. 2026
+
+- DNS: když router na dotaz do 1 s neodpoví, Hlídač mu ho pošle znovu (po 1 a 2 s). Ztracený dotaz tak nečeká
+  celé 3 s a stránky se méně „zaseknou“. Déle než dřív se nečeká nikdy – po 3 s přijde odpověď jako dosud.
+  Na stránce Stav systému (Proč je DNS pomalé) je vidět, kolikrát se dotaz poslal znovu a kolikrát pak přišla
+  odpověď dřív, než by vypršely 3 s.
+  Vypnout jde v `hlidac.toml` (`[dns] opakovat = false`).
+
+## 1.16.1 – 13. 12. 2026
+
+- Proč je DNS pomalé: nový rozpad **podle typu dotazu** (A = adresa IPv4, AAAA = IPv6, HTTPS) a u nejpomalejších
+  domén sloupec „chyby podle typu“. Když většina výpadků připadá na jeden typ dotazu, rozbor to napíše jako odhad: nejspíš
+  nejde o pomalé LTE obecně, ale o to, že router tenhle druh dotazu nevyřizuje spolehlivě.
+- Oprava: rozbor už mylně nepodezírá Hlídač. Měřená doba je jen čekání na odpověď routeru (práce Hlídače v ní
+  není) a s přímým dotazem na router se teď porovnává typický dotaz (medián), ne ten nejpomalejší.
+
 ## 1.16.0 – 13. 12. 2026
 
 - Kontrola po aktualizaci: v Nastavení → Aktualizace je nový odkaz „Zkontrolovat po aktualizaci“

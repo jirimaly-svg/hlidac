@@ -25,9 +25,16 @@ from .store import QueryEvent, Recorder
 log = logging.getLogger(__name__)
 
 UDP_BUFFER = 65535
+# Ztracený UDP paket (LTE, DNS proxy routeru) by jinak čekal celý timeout. Tentýž dotaz (stejné bajty
+# i ID) se pošle znovu po tolika sekundách od začátku - jen UDP a jen uvnitř timeoutu, takže klient
+# dostane odpověď (nebo SERVFAIL) nejpozději stejně jako bez opakování. Přijme se první odpověď se
+# správným ID, i ta na první odeslání (posudek 13. 12. 2026).
+RESEND_AFTER = (1.0, 2.0)
+RESEND_STATS = {"resent": 0, "saved": 0}      # kolik dotazů se opakovalo / kolik pak dostalo odpověď
 
 
-def query_upstream(packet: bytes, host: str, port: int, *, tcp: bool, timeout: float) -> bytes:
+def query_upstream(packet: bytes, host: str, port: int, *, tcp: bool, timeout: float,
+                   resend: tuple[float, ...] = RESEND_AFTER) -> bytes:
     """Pošle dotaz na upstream a vrátí jeho surovou odpověď.
 
     Náhrada za ``DNSRecord.send`` z dnslib, která se při TCP zacyklí, když upstream zavře
@@ -36,7 +43,8 @@ def query_upstream(packet: bytes, host: str, port: int, *, tcp: bool, timeout: f
     UDP soket je připojený (``connect``), takže jádro zahodí odpovědi z jiné adresy, a odpověď
     s jiným ID se ignoruje - podvržený paket z LAN tak klientovi nepodstrčí cizí IP.
     """
-    deadline = time.monotonic() + timeout
+    start = time.monotonic()
+    deadline = start + timeout
 
     def left() -> float:
         rest = deadline - time.monotonic()
@@ -70,18 +78,35 @@ def query_upstream(packet: bytes, host: str, port: int, *, tcp: bool, timeout: f
                     raise ConnectionError(f"upstream {host}:{port} zavřel spojení před koncem odpovědi")
                 data += chunk
         sock.send(packet)
+        again = [start + r for r in sorted(resend or ()) if 0 < r < timeout]
+        resent = False
         while True:
-            sock.settimeout(left())
-            data = sock.recv(UDP_BUFFER)
+            rest = left()
+            if again and again[0] <= time.monotonic():
+                again.pop(0)
+                sock.send(packet)          # tentýž dotaz znovu (stejné ID) - odpověď na kterékoli platí
+                if not resent:
+                    resent = True
+                    RESEND_STATS["resent"] += 1
+                continue
+            sock.settimeout(max(0.001, min(rest, again[0] - time.monotonic())) if again else rest)
+            try:
+                data = sock.recv(UDP_BUFFER)
+            except socket.timeout:
+                left()                     # vypršel celý timeout -> výjimka; jinak je čas poslat znovu
+                continue
             if len(data) >= 12 and data[:2] == packet[:2]:
+                if resent:
+                    RESEND_STATS["saved"] += 1
                 return data
             log.debug("Upstream %s:%s: ignoruji odpověď s jiným ID", host, port)
 
 
 class ForwardingResolver(BaseResolver):
-    def __init__(self, upstreams: list[str], timeout: float, recorder: Recorder):
+    def __init__(self, upstreams: list[str], timeout: float, recorder: Recorder, resend: bool = True):
         self.upstreams = [self._split(u) for u in upstreams]
         self.timeout = timeout
+        self.resend = RESEND_AFTER if resend else ()
         self.recorder = recorder
         self.errors = 0
         self.blocker = None          # blocking.Blocker, nastaví Services (bez něj se nic neblokuje)
@@ -121,7 +146,7 @@ class ForwardingResolver(BaseResolver):
         raw = None
         for host, port in self.upstreams:
             try:
-                raw = query_upstream(packet, host, port, tcp=tcp, timeout=self.timeout)
+                raw = query_upstream(packet, host, port, tcp=tcp, timeout=self.timeout, resend=self.resend)
             except Exception as exc:  # timeout, síť
                 log.debug("Upstream %s:%s selhal: %s", host, port, exc)
                 continue
@@ -324,7 +349,8 @@ class GuardedHandler(DNSHandler):
         tcp = self.protocol == "tcp"
         for host, port in getattr(res, "upstreams", []):
             try:
-                raw = query_upstream(data, host, port, tcp=tcp, timeout=res.timeout)
+                raw = query_upstream(data, host, port, tcp=tcp, timeout=res.timeout,
+                                     resend=getattr(res, "resend", RESEND_AFTER))
             except Exception as exc:
                 log.debug("Upstream %s:%s selhal (surový dotaz): %s", host, port, exc)
                 continue
@@ -405,7 +431,8 @@ class DNSSensor:
 
     def __init__(self, cfg: Config, recorder: Recorder):
         self.cfg = cfg
-        self.resolver = ForwardingResolver(cfg.dns_upstream, cfg.dns_timeout, recorder)
+        self.resolver = ForwardingResolver(cfg.dns_upstream, cfg.dns_timeout, recorder,
+                                           resend=getattr(cfg, "dns_resend", True))
         self.limits = _Limits()
         self._vpn_logged: str | None = None
         self.servers: list[DNSServer] = []
