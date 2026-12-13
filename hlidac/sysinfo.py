@@ -302,6 +302,8 @@ def collect(svc, now: float | None = None) -> dict:
     info["proces"] = {"rss": rss, "peak24": rss_peak(load_json(db, RSS_KEY, {}), now, rss)}
     cur = sd_sectors_written()
     info["sd"] = None if cur is None else sd_written(load_json(db, SD_SAMPLES_KEY, []), now, cur)
+    from . import vytizeni
+    info["vytizeni"] = _cached("vytizeni", lambda: vytizeni.summary(svc.db, now), now)
     try:
         from . import weby
         state = weby.load_state(svc.db)
