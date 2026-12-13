@@ -2,6 +2,7 @@
 
 Další příkazy:
   python -m hlidac demo-data   ukázková zařízení a DNS dotazy (DEMO)
+  python -m hlidac overit      kontrola po aktualizaci (jen čte; návratový kód 0 = bez CHYBA)
   (import lte_log.csv: příkaz hlidac-import, viz import_lte.py)
 """
 from __future__ import annotations
@@ -373,8 +374,13 @@ def main(argv: list[str] | None = None) -> int:
     home_opt = argparse.ArgumentParser(add_help=False)
     home_opt.add_argument("--home", default=argparse.SUPPRESS, help="datový adresář")
     sub.add_parser("demo-data", parents=[home_opt], help="přidat ukázková DEMO zařízení a DNS dotazy")
+    sub.add_parser("overit", parents=[home_opt],
+                   help="kontrola po aktualizaci (jen čte): web, DNS, databáze, záloha, disk, služba")
     args = parser.parse_args(argv)
 
+    if args.cmd == "overit":
+        from .overeni import main as overit
+        return overit(args.home)
     if args.cmd == "demo-data":
         from .demo import add_demo_data
         n = add_demo_data(Services(args.home))

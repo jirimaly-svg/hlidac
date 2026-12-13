@@ -103,6 +103,23 @@ class Watchdog:
 watchdog = Watchdog()
 
 
+def service_state(unit: str = "hlidac.service", run=None) -> str | None:
+    """Stav služby podle `systemctl is-active` (active, inactive, failed …). Jen čte, nic
+    nespouští. Bez systemd (zkušební verze, kontejner, chybí systemctl) None."""
+    import shutil
+    import subprocess
+    if run is None:
+        if not shutil.which("systemctl") or not os.path.isdir("/run/systemd/system"):
+            return None
+        run = subprocess.run
+    try:
+        out = run(["systemctl", "is-active", unit], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    state = (out.stdout or "").strip().splitlines()
+    return state[0] if state else None
+
+
 def forget_env() -> None:
     """Podprocesy (ping, ip …) proměnné systemd dědit nemají; Watchdog si drží kopii."""
     for k in ENV_KEYS:

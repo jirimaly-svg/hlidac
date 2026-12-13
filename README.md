@@ -153,6 +153,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 | Dokument | Co v něm je |
 |---|---|
 | [docs/PRIRUCKA.md](docs/PRIRUCKA.md) | uživatelská příručka: upozornění, LTE a počasí, meteostanice, čidla, TV, zálohy, aktualizace, Tailscale, API, vývoj |
+| [docs/VYDANI.md](docs/VYDANI.md) | vydání ověřené verze, aktualizace a kontrola po ní (`overit`), návrat při chybě |
 | [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md) | reinstalace Raspberry Pi od nuly, náhradní karta, obnova ze zálohy |
 | [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) | architektura, tabulka modulů, plán fází |
 | [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md) | včelí váha: co dělá, schéma, rozhodnutí |

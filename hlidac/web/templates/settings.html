@@ -204,7 +204,7 @@ https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }
     {% if upd.has_token %}<form method="post" action="/settings/update/check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
   </div>
   <table>
-    <tr><td>Běží verze</td><td>{{ VERSION }} · <a href="/zmeny">co je nového</a></td></tr>
+    <tr><td>Běží verze</td><td>{{ VERSION }} · <a href="/zmeny">co je nového</a> · <a href="/overit">Zkontrolovat po aktualizaci</a></td></tr>
     {% if upd.latest %}<tr><td>Na GitHubu{% if upd.branch == 'stabilni' %} <span class="muted small">(ověřená)</span>{% endif %}</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
       {% if upd.newer %} <strong>– nová verze</strong>{% elif upd.newer == false %} <span class="muted">– máš ji</span>{% endif %}</td></tr>{% endif %}
     {% if upd.checked %}<tr><td>Zkontrolováno</td><td>{{ upd.checked|ts }}{% if upd.error %} · <span style="color:var(--high)">{{ upd.error }}</span>{% endif %}</td></tr>{% endif %}

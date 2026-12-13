@@ -67,6 +67,8 @@ paket“ a uspaný nebo vypnutý počítač se zapne. Z mobilu mimo domov to jde
   přímo tam). Hlídač pak jednou denně zkontroluje novou verzi, pošle upozornění a tlačítkem *Aktualizovat teď*
   ji stáhne a nainstaluje (dělá to systémová služba `hlidac-update` s právy správce; Hlídač sám je nemá).
   Log poslední aktualizace: `/var/lib/hlidac-update/posledni.log`.
+  Před aktualizací stáhni zálohu mimo kartu a po ní spusť **Zkontrolovat po aktualizaci** (nebo `python -m hlidac overit`):
+  postup v [VYDANI.md](VYDANI.md).
 - **Aktualizace ručně:** nový ZIP a znovu `sudo bash scripts/linux/install.sh`. Data, heslo i nastavení zůstávají.
   Starou rozbalenou složku z verzí před 1.0.0 smaž přes `sudo rm -rf hlidac-main` (zůstaly v ní soubory roota).
 - **Verze:** číslo verze (např. `1.0.1`) je nahoře u stavu DNS a v Nastavení → Aktualizace; klik na něj otevře

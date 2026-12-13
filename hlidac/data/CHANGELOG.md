@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.16.0 – 13. 12. 2026
+
+- Kontrola po aktualizaci: v Nastavení → Aktualizace je nový odkaz „Zkontrolovat po aktualizaci“
+  (z terminálu `python -m hlidac overit`). Jen čte a během chvilky ukáže, jestli běží web a DNS,
+  jestli je databáze v pořádku a ve správné verzi, jak čerstvá je záloha, kolik je místa na kartě
+  a jestli běží služba. Každý řádek je OK, POZOR nebo CHYBA; při CHYBA poradí návrat na předchozí verzi.
+- Nový návod docs/VYDANI.md: co udělat před aktualizací, jak ji zkontrolovat a co dělat, když něco nejde.
+
 ## 1.15.0 – 13. 12. 2026
 
 - Hlídač každých 5 minut zapíše vytížení počítače: volnou paměť, použitý swap, vytížení procesoru, zátěž,

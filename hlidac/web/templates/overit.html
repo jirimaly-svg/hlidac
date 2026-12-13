@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Kontrola po aktualizaci{% endblock %}
+{% block content %}
+<h1>Kontrola po aktualizaci</h1>
+<div class="sub">Stejné kontroly jako příkaz <span class="mono">python -m hlidac overit</span>. Jen čte – nic nerestartuje
+  ani nemění. Kontrola databáze může na Raspberry Pi trvat i desítky sekund.</div>
+
+<div class="{{ 'alert-banner' if failed else 'info-banner' }}" style="margin-top:12px">{{ summary }}</div>
+
+<section class="panel" style="margin-top:12px">
+  <table>
+    <tr><th>Výsledek</th><th>Kontrola</th><th>Podrobnosti</th></tr>
+    {% for r in results %}
+    <tr><td><strong style="color:{{ 'var(--ok)' if r.level == 'OK' else ('#b45309' if r.level == 'POZOR' else 'var(--high)') }}">{{ r.level }}</strong></td>
+      <td>{{ r.name }}</td><td class="small">{{ r.detail }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted" style="margin-top:8px">Ručně ještě zkontroluj: internet doma funguje (otevři pár webů na mobilu),
+    stránku <a href="/stav">Stav systému</a> a <a href="/connection">Připojení</a>.
+    {% if failed %}Při řádku CHYBA zvaž <a href="/settings#update">návrat na předchozí verzi</a>.{% endif %}</p>
+  <p><a class="btn small" href="/overit">Zkontrolovat znovu</a></p>
+</section>
+{% endblock %}

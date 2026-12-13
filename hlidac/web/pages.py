@@ -218,6 +218,14 @@ def register(app: FastAPI, ctx) -> None:
     def system_status(request: Request):
         return render(request, "stav.html", info=sysinfo.collect(svc))
 
+    @app.get("/overit", response_class=HTMLResponse)
+    def verify_page(request: Request):
+        # Kontrola po aktualizaci (stejné kontroly jako `python -m hlidac overit`); jen čte
+        from .. import overeni
+        results = overeni.run_checks(svc.cfg, svc)
+        return render(request, "overit.html", results=results, summary=overeni.summary(results),
+                      failed=overeni.exit_code(results) != 0)
+
     @app.get("/alerts", response_class=HTMLResponse)
     def alerts_page(request: Request, all: int = 0):
         with db.session() as conn:
