@@ -1,4 +1,4 @@
-"""Nastavení: aktualizace, zálohy, router, upozornění, seznamy, heslo."""
+"""Nastavení: aktualizace, zálohy, router, upozornění, seznamy, heslo; stránka Upozornění do mobilu (/mobil)."""
 from __future__ import annotations
 
 import json
@@ -47,6 +47,19 @@ def register(app: FastAPI, ctx) -> None:
                       **k.zalohy(),
                       restored=getattr(svc, "restored", False),
                       under_systemd=running_as_service(), oui=_oui_info())
+
+    @app.get("/mobil", response_class=HTMLResponse)
+    def mobile_page(request: Request, msg: str | None = None, at: str | None = None):
+        """Upozornění do mobilu, hlídání Hlídače zvenku a hlídání webů (do 1.22.0 v Nastavení, stejná
+        id oddílů). Formuláře posílají dál na /settings/notify… a /settings/weby (adresy se nemění).
+        Tokeny se do šablony nedostanou jinak než dosud: ns.tg_token jen jako „uložen“, ntfy téma
+        jen zkrácené v placeholderu, celé až přes /settings/notify/show-topic s heslem."""
+        resp = render(request, "mobil.html", msg=msg, msg_at=at if at in ("notify", "weby") else None,
+                      ns=notify.load_settings(db), notifier=svc.notifier,
+                      health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
+                      web_sites=weby.load_sites(db), web_state=weby.load_state(db))
+        resp.headers["Cache-Control"] = "no-store"     # stránka nese ping URL hlídání zvenku a chat ID
+        return resp
 
     @app.get("/blokovani", response_class=HTMLResponse)
     def blocking_page(request: Request, msg: str | None = None):
@@ -248,7 +261,7 @@ def register(app: FastAPI, ctx) -> None:
         msg = f"Hlídané weby uloženy ({len(parsed)})" + (f" – přeskočeno: {', '.join(errors)}" if errors else "")
         if parsed:
             msg += ". První kontrola proběhne do 5 minut."
-        return zpet("/settings", "weby", msg)
+        return zpet("/settings", "weby", msg, at="weby")      # hláška u panelu webů
 
     @app.post("/settings/blocking")
     def settings_blocking(categories: list[str] = Form([]), allow: str = Form("")):
@@ -455,7 +468,7 @@ def register(app: FastAPI, ctx) -> None:
                             "<h1>Téma ntfy</h1><p>V aplikaci ntfy se přihlas k odběru tohoto tématu:</p>"
                             f"<p class='mono' style='font-size:16px;word-break:break-all'>{escape(url) or '–'}</p>"
                             "<p class='small muted'>Kdo téma zná, dostává všechna upozornění Hlídače. Nikomu ho neposílej."
-                            "</p><p><a class='btn' href='/settings#notify'>Zpět do nastavení</a></p></main>",
+                            "</p><p><a class='btn' href='/mobil#notify'>Zpět na Upozornění do mobilu</a></p></main>",
                             headers={"Cache-Control": "no-store"})
 
     @app.post("/settings/notify/new-topic")

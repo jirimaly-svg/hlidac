@@ -94,9 +94,9 @@ když Raspberry Pi selže: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md). P
    `sudo hlidac-import /media/$USER/FLASHKA/lte_log.csv` (cestu doplníš tak, že soubor přetáhneš do okna terminálu).
    Opakovaný import nevadí, duplicity se přeskočí.
 2. **Router:** na stránce **Router → Nastavení měření** zadej znovu heslo k routeru a měření zapni.
-3. **Upozornění do mobilu:** v **Nastavení → Upozornění do mobilu** vyber Telegram a zadej token bota
+3. **Upozornění do mobilu:** na stránce **Upozornění do mobilu** (menu Ochrana) vyber Telegram a zadej token bota
    a chat ID. Hlídač uložený token nezobrazuje, proto ho vezmi u @BotFather (`/mybots` → bot → *API Token*).
-   Chat ID je vidět v nastavení Hlídače na původním počítači, případně pošli botovi zprávu a klikni na *Najít chat ID*.
+   Chat ID je vidět na stránce Upozornění do mobilu na původním počítači, případně pošli botovi zprávu a klikni na *Najít chat ID*.
    U ntfy se v aplikaci přihlas k novému tématu.
 4. **Na původním počítači vypni `lte_monitor.py`** (a také Hlídač nebo aspoň měření připojení v něm),
    jinak by SMS z routeru a upozornění chodily do mobilu dvakrát a router by měl dvojnásobek přihlášení.
@@ -137,10 +137,10 @@ Když Hlídač neběží, zařízení samo použije router (záložní DNS). Vr�
   Hlídač to pozná podle globální IPv6 adresy na svém síťovém rozhraní (Tailscale a kontejnery se nepočítají).
 - **Signál LTE horší než obvykle**: jednou za hodinu se medián RSRP a SNR za poslední hodinu porovná
   s obvyklou hodnotou stejné hodiny dne za posledních 14 dní. Když je dvě hodiny po sobě horší o víc než
-  6 dB RSRP nebo 4 dB SNR (hranice jdou změnit v Nastavení), přijde upozornění s možnou příčinou: počasí teď
+  6 dB RSRP nebo 4 dB SNR (hranice jdou změnit na stránce Upozornění do mobilu), přijde upozornění s možnou příčinou: počasí teď
   (jen se zapnutým počasím) a přepnutí buňky za posledních 24 h. Nejvýš jednou za 24 h; bez aspoň 7 dní
   měření a v hodině s výpadkem internetu se nehlásí nic.
-- **Noční klid** (Nastavení → Upozornění do mobilu, výchozí vypnutý; při zapnutí 22:00–7:00): v klidu chodí
+- **Noční klid** (stránka Upozornění do mobilu, výchozí vypnutý; při zapnutí 22:00–7:00): v klidu chodí
   do mobilu jen výpadek internetu, nové zařízení, neobvyklé odesílání dat, SMS z routeru (ověřovací kódy)
   a vážná upozornění (škodlivá doména, nefunkční DNS, část Hlídače neběží, podpětí). Ostatní zůstanou
   v Hlídači a po skončení klidu přijde jedna zpráva „Během noci: …“ s počty podle druhu – i když se Hlídač
@@ -490,7 +490,7 @@ První heslo do Hlídače jde nastavit jen na počítači, kde Hlídač běží 
 
 ## Upozornění do mobilu
 
-V **Nastavení → Upozornění do mobilu** se vybere kanál:
+Na stránce **Upozornění do mobilu** (v menu ve skupině Ochrana; do verze 1.22.0 v Nastavení) se vybere kanál:
 
 - **ntfy** – aplikace ntfy (Android/iOS, zdarma, bez účtu). Hlídač vytvoří náhodné téma
   (`https://ntfy.sh/hlidac-…`), v aplikaci se k němu přihlásíš tlačítkem „+“.
@@ -503,7 +503,7 @@ neposílá jména zařízení ani domény. Bez nastaveného kanálu Hlídač nic
 
 ### Denní souhrn (volitelný)
 
-V **Nastavení → Upozornění do mobilu** jde zapnout **denní souhrn** (výchozí je vypnutý) a zvolit hodinu
+Na stránce **Upozornění do mobilu** jde zapnout **denní souhrn** (výchozí je vypnutý) a zvolit hodinu
 (výchozí 20:00 místního času). Jednou denně přijde krátká zpráva za dnešek: kolik dat šlo přes LTE (a kolik
 se odeslalo, když Hlídač ověřil směr provozu), tři zařízení s nejvíc daty a jejich hlavní domény („kdo co
 stahuje“), nová zařízení (a kolik je neschválených), výpadky internetu a počet nepřečtených důležitých
@@ -514,6 +514,20 @@ Stručný režim vynechá jména zařízení a domény.
 K tomu volba **méně důležitá upozornění jen v denním souhrnu**: upozornění úrovně „informace“ (například
 zařízení přestalo komunikovat, nová doména) se pak neposílají jednotlivě, ale jen vypsaná v denním souhrnu.
 Důležitá upozornění (a SMS z routeru) chodí dál hned. Volba platí jen se zapnutým denním souhrnem.
+
+### Hlídání Hlídače zvenku
+
+Když stojí celé Raspberry Pi, Hlídač nemůže poslat nic. Proto je na stránce **Upozornění do mobilu** oddíl
+**Hlídání Hlídače zvenku**: vlož Ping URL bezplatné služby [healthchecks.io](https://healthchecks.io)
+(kontrola: Period 5 minut, Grace 10 minut, v Integrations připojit Telegram nebo ntfy). Hlídač ji volá každých
+5 minut, jen když je v pořádku; když volání přestanou chodit, služba napíše sama. Posílá se jen prázdný
+požadavek, žádná data. Změna adresy chce heslo do Hlídače.
+
+### Hlídání webů
+
+Oddíl **Hlídání webů** na stejné stránce (do verze 1.22.0 v Nastavení): Hlídač každých 5 minut otevře zadané
+adresy (jako návštěvník, bez přihlášení a bez dat). Když web dvakrát po sobě neodpoví, přijde upozornění do mobilu,
+po obnovení zpráva s délkou výpadku. Když doma nejde internet, nehlásí nic.
 
 ## SMS z routeru
 

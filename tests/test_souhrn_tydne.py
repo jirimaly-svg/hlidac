@@ -102,7 +102,7 @@ def test_pages_render(svc):
     tr = c.get("/trendy?days=30")
     assert tr.status_code == 200 and "trend-data" in tr.text and "telemetry" in tr.text
     assert 'aria-current="page"><span>Trendy</span>' in tr.text
-    settings = c.get("/settings").text
+    settings = c.get("/mobil").text                     # do 1.22.0 v Nastavení
     assert 'name="weekly"' in settings
     c.post("/settings/notify", data={"channel": "", "detail": "full"})
     assert svc.db.get_setting("notify_weekly") == "0"

@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Upozornění do mobilu{% endblock %}
+{# POZOR: tokeny (Telegram, ntfy) se sem nikdy nevypisují – formuláře jsou 1:1 jako v Nastavení do 1.22.0:
+   token bota je pole type=password bez hodnoty, ntfy téma jen zkrácené v placeholderu (celé až po zadání
+   hesla přes /settings/notify/show-topic). Formulář /settings/notify je vcelku – handler bere chybějící
+   zaškrtávací pole jako vypnutí, žádné pole se z něj nesmí vyndat ani rozdělit do jiného formuláře.
+   Bez automatické obnovy (formulář s heslem). #}
+{% block content %}
+{% set kam = 'Telegram' if ns.channel == 'telegram' else 'ntfy' if ns.channel == 'ntfy' else 'nikam (vypnuto)' %}
+{% set fakta = [('Posílá se', kam),
+                ('Noční klid', (ns.quiet_from ~ '–' ~ ns.quiet_to) if ns.quiet else 'vypnutý'),
+                ('Naposledy odesláno', (notifier.last_sent|ts) if notifier.last_sent else 'od spuštění nic'),
+                ('Hlídání zvenku', 'zapnuté' if health_url else 'vypnuté')] %}
+{% if not trial %}{% set fakta = fakta + [('Hlídané weby', web_sites|length)] %}{% endif %}
+{% set obsah = [('notify', 'Upozornění do mobilu'), ('zvenku', 'Hlídání zvenku')] %}
+{% if not trial %}{% set obsah = obsah + [('weby', 'Hlídání webů')] %}{% endif %}
+{{ m.page_head('Upozornění do mobilu',
+     'Kam a o čem ti Hlídač píše do mobilu, kdo ho hlídá zvenku a které tvoje weby hlídá.',
+     facts=fakta, toc=obsah) }}
+{% if msg and not msg_at %}<div class="info-banner">{{ msg }}</div>{% endif %}
+
+<div class="panel" style="margin-top:16px" id="notify">
+  <h2>Upozornění do mobilu</h2>
+  {% if msg and msg_at == 'notify' %}<div class="info-banner">{{ msg }}</div>{% endif %}
+  {% if trial %}<div class="alert-banner small"><strong>Zkušební verze:</strong> upozornění jsou vypnutá a po každém spuštění
+    se vypnou znovu, aby do mobilu nechodily zprávy dvakrát (SMS už přeposílá <span class="mono">lte_monitor.py</span>).</div>{% endif %}
+  <form method="post" action="/settings/notify">
+    <div class="grid g2">
+      <div>
+        <table>
+          <tr><td>Kanál</td><td>
+            <label><input type="radio" name="channel" value="" {% if not ns.channel %}checked{% endif %}> vypnuto</label>&nbsp;
+            <label><input type="radio" name="channel" value="ntfy" {% if ns.channel == 'ntfy' %}checked{% endif %}> ntfy</label>&nbsp;
+            <label><input type="radio" name="channel" value="telegram" {% if ns.channel == 'telegram' %}checked{% endif %}> Telegram</label></td></tr>
+          <tr><td>ntfy téma</td><td>
+            <input name="ntfy_url" value="" placeholder="{{ ('téma uloženo: ' ~ ns.ntfy_url[:24] ~ '…') if ns.ntfy_url else 'vytvoří se samo po uložení' }}" style="width:100%">
+            {% if ns.ntfy_url %}<span class="small muted">Celé téma se zobrazí po zadání hesla tlačítkem „Ukázat téma ntfy“ (kdo ho zná, dostává upozornění).</span>{% endif %}
+            <div class="small muted">V aplikaci <strong>ntfy</strong> (Android/iOS, zdarma, bez účtu) dej „+“ a zadej tuhle adresu.
+              Název tématu je náhodný – kdo ho nezná, zprávy neuvidí.</div></td></tr>
+          <tr><td>Telegram</td><td>
+            <input type="password" name="tg_token" placeholder="{{ 'token bota uložen' if ns.tg_token else 'token bota od @BotFather' }}" autocomplete="new-password" style="width:100%">
+            <input name="tg_chat" value="{{ ns.tg_chat }}" placeholder="chat ID (číslo)" style="width:100%;margin-top:4px"
+                   autocomplete="off" inputmode="numeric" spellcheck="false" data-lpignore="true" data-1p-ignore>
+            <div class="small muted">Bota vytvoříš v Telegramu u @BotFather, pošli mu libovolnou zprávu
+              a klikni na „Najít chat ID“.</div></td></tr>
+          <tr><td>Obsah zpráv</td><td>
+            <label><input type="radio" name="detail" value="full" {% if ns.detail != 'short' %}checked{% endif %}> podrobný (zařízení, doména)</label><br>
+            <label><input type="radio" name="detail" value="short" {% if ns.detail == 'short' %}checked{% endif %}> stručný (jen „nové zařízení v síti“, podrobnosti v Hlídači)</label></td></tr>
+        </table>
+      </div>
+      <div>
+        <table>
+          <tr><td colspan="2"><strong>Co posílat</strong></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="new_device" value="1" {% if ns.new_device %}checked{% endif %}> nové zařízení v síti</label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="malware" value="1" {% if ns.malware %}checked{% endif %}> škodlivá doména</label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="domains" value="1" {% if ns.domains %}checked{% endif %}> ostatní nové domény <span class="muted small">(bývá jich hodně)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="router" value="1" {% if ns.router %}checked{% endif %}> změny nastavení routeru <span class="muted small">(vážné chodí vždy)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="sms_fwd" value="1" {% if ns.sms %}checked{% endif %}> SMS z routeru <span class="muted small">(celý text; ve stručném režimu jen „nová SMS“)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="health" value="1" {% if ns.health %}checked{% endif %}> Hlídač neběžel (pád, vypnutý počítač) <span class="muted small">(nefunkční DNS chodí vždy)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="upload" value="1" {% if ns.upload %}checked{% endif %}> neobvykle mnoho odeslaných dat <span class="muted small">(zařízení posílá ven mnohem víc než za poslední 4 týdny; neznámé zařízení hlásím vždy)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="activity" value="1" {% if ns.activity %}checked{% endif %}> neobvyklá aktivita zařízení <span class="muted small">(známé zařízení je v noci 0–5 h mnohem aktivnější než za poslední 4 týdny; zařízení, které pravidelně komunikovalo, je den potichu)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="sensors" value="1" {% if ns.sensors %}checked{% endif %}> vlastní čidla <span class="muted small">(čidlo nehlásí, slabá baterie, hodnota mimo nastavený rozsah, náhlá změna; nastavení na stránce <a href="/cidla">Čidla</a>)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="lte_degraded" value="1" {% if ns.lte_degraded %}checked{% endif %}> signál LTE horší než obvykle</label> – o víc než <input type="number" name="lte_rsrp_db" min="1" max="40" value="{{ ns.lte_rsrp_db }}" style="width:55px"> dB RSRP nebo <input type="number" name="lte_snr_db" min="1" max="40" value="{{ ns.lte_snr_db }}" style="width:55px"> dB SNR <span class="muted small">(dvě hodiny po sobě proti stejné hodině za posledních 14 dní, nejvýš jednou denně; s možnou příčinou – počasí, přepnutí buňky)</span></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="quiet" value="1" {% if ns.quiet %}checked{% endif %}> noční klid</label> od <input type="time" name="quiet_from" value="{{ ns.quiet_from }}"> do <input type="time" name="quiet_to" value="{{ ns.quiet_to }}"> <span class="muted small">(upozornění zůstanou v Hlídači a ráno přijde jedna zpráva „Během noci: …“; i v noci chodí výpadek internetu, nové zařízení, neobvyklé odesílání dat, SMS a vážná upozornění – škodlivá doména, nefunkční DNS)</span></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="weekly" value="1" {% if ns.weekly %}checked{% endif %}> týdenní souhrn <span class="muted small">(pondělí ráno: výpadky, data, kdo nejvíc stahoval, telemetrie)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="daily" value="1" {% if ns.daily %}checked{% endif %}> denní souhrn v <input type="number" name="daily_hour" min="0" max="23" value="{{ ns.daily_hour }}" style="width:55px"> h <span class="muted small">(data z LTE, kdo co stahoval, nová zařízení, výpadky, nepřečtená upozornění; jednou denně, za zmeškané dny nic)</span></label></td></tr>
+          <tr><td colspan="2"><label><input type="checkbox" name="info_digest" value="1" {% if ns.info_digest %}checked{% endif %}> méně důležitá upozornění jen v denním souhrnu <span class="muted small">(úroveň „informace“ se neposílají jednotlivě; platí jen se zapnutým denním souhrnem, SMS chodí dál)</span></label></td></tr>
+          <tr><td>Výpadek internetu delší než</td><td><input type="number" name="outage_min" min="0" max="1440" value="{{ ns.outage_min }}" style="width:70px"> min <span class="muted small">0 = ne</span></td></tr>
+          <tr><td>Denní spotřeba dat nad</td><td><input type="number" name="data_daily_mb" min="0" value="{{ ns.data_daily_mb }}" style="width:90px"> MB <span class="muted small">0 = ne</span></td></tr>
+        </table>
+        <p class="small muted">Výpadek se ohlásí až po obnovení spojení (během výpadku se zpráva poslat nedá).
+          Výpadky a spotřeba vyžadují zapnuté měření (stránka <a href="/router#nastaveni">Router</a>).
+          Nejvýš {{ 20 }} zpráv za hodinu, víc upozornění najednou přijde jako jedna souhrnná zpráva.</p>
+      </div>
+    </div>
+    <h2 style="margin-top:14px" id="zvenku">Hlídání Hlídače zvenku <span class="muted small">(volitelné)</span></h2>
+    <details class="small"><summary>Jak to funguje</summary><p class="small muted">Když Hlídač nebo celý počítač, na kterém běží, úplně stojí, nemůže nic poslat sám. Pomůže bezplatná služba
+      <strong>healthchecks.io</strong>: založ si účet, přidej kontrolu (Period 5 minut, Grace 10 minut), v Integrations
+      připoj Telegram nebo ntfy a sem vlož její Ping URL. Hlídač ji volá každých 5 minut; když volání přestanou chodit
+      (nebo neběží DNS senzor), služba ti napíše sama.</p></details>
+    <input name="health_url" value="{{ health_url }}" placeholder="https://hc-ping.com/…" style="width:100%" autocomplete="off">
+    {% if health and health_url %}<p class="small muted">
+      {% if health.last_ping_ok %}Naposledy ozváno {{ health.last_ping_ok|ts }}. {% endif %}
+      {% if health.last_ping_error %}<span style="color:var(--high)">Chyba: {{ health.last_ping_error }}</span>{% endif %}
+      {% if not health.last_ping_ok and not health.last_ping_error %}První volání proběhne do minuty.{% endif %}</p>{% endif %}
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary">Uložit</button>
+      <label class="small" style="display:flex;align-items:center;gap:6px">Heslo do Hlídače
+        {# skryté „jméno“ pro správce hesel: jinak si za jméno vezmou chat ID nebo jiné pole a vyplňují ho #}
+        <input type="text" autocomplete="username" value="hlidac" tabindex="-1" aria-hidden="true"
+               style="position:absolute;left:-9999px;width:1px;height:1px" readonly>
+        <input type="password" name="gui_password" autocomplete="current-password" style="width:150px"></label>
+      <span class="small muted">potřeba jen při změně kanálu nebo adresy, zapnutí SMS, hledání chatu a novém tématu</span>
+      {% if ns.ready %}<button class="btn" formaction="/settings/notify/test">Poslat zkušební upozornění</button>{% endif %}
+      <button class="btn" formaction="/settings/notify/telegram-chat">Najít chat ID (Telegram)</button>
+      {% if ns.ntfy_url %}<button class="btn small" formaction="/settings/notify/show-topic" formnovalidate>Ukázat téma ntfy</button>
+      <button class="btn small" formaction="/settings/notify/new-topic" formnovalidate>Nové téma ntfy</button>{% endif %}
+    </div>
+  </form>
+  <p class="small muted">
+    {% if notifier.last_sent %}Naposledy odesláno {{ notifier.last_sent|ts }}. {% endif %}
+    {% if notifier.last_error %}<span style="color:var(--high)">Chyba: {{ notifier.last_error }} (zkusí se znovu za 5 minut)</span>{% endif %}
+    Zprávy jdou přes server ntfy.sh nebo Telegram; ve stručném režimu neobsahují jména zařízení ani domény.</p>
+</div>
+
+{% if not trial %}
+<div class="panel" style="margin-top:16px" id="weby">
+  <h2>Hlídání webů</h2>
+  {% if msg and msg_at == 'weby' %}<div class="info-banner">{{ msg }}</div>{% endif %}
+  <details class="small"><summary>Jak to funguje</summary><p class="small muted">Hlídač každých 5 minut otevře zadané adresy (jako návštěvník, bez přihlášení a bez dat).
+    Když web dvakrát po sobě neodpoví, přijde upozornění do mobilu, po obnovení zpráva s délkou výpadku.
+    Když doma nejde internet, nehlásí nic.</p></details>
+  {% if web_sites %}
+  <table>
+    {% for w in web_sites %}{% set st = web_state.get(w.url) or {} %}
+    <tr><td>{{ w.name }}<div class="small muted mono">{{ w.url }}</div></td>
+      <td>{% if not st.checked %}<span class="muted">zatím nezkontrolováno</span>
+        {% elif st.ok %}<span class="dot on"></span>běží · {{ st.ms }} ms
+        {% else %}<span class="dot off"></span><strong>neběží</strong> ({{ st.result }}) od {{ st.down_since|ts }}{% endif %}
+        {% if st.checked %}<span class="small muted"> · {{ st.checked|ago }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form method="post" action="/settings/weby" style="margin-top:8px">
+    <textarea name="sites" rows="3" style="width:100%" placeholder="https://moje-aplikace.vercel.app Správa SSZ
+https://stockwatcher.example.cz StockWatcher">{% for w in web_sites %}{{ w.url }} {{ w.name }}
+{% endfor %}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn primary">Uložit</button>
+      <span class="small muted">řádek = adresa a za mezerou jméno; prázdné = hlídání vypnuté; nejvýš 10</span></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

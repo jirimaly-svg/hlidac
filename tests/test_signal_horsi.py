@@ -210,7 +210,7 @@ def test_settings_default_on_and_form(svc):
     from hlidac.web.app import create_app
     cl = TestClient(create_app(svc))
     cl.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    page = cl.get("/settings").text
+    page = cl.get("/mobil").text                        # do 1.22.0 v Nastavení
     assert 'name="lte_degraded"' in page and 'name="lte_rsrp_db"' in page
     cl.post("/settings/notify", data={"channel": "", "detail": "full", "outage_min": "3"})
     assert svc.db.get_setting("notify_lte_degraded") == "0"

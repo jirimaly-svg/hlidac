@@ -54,7 +54,7 @@ def test_other_options_without_password(svc, client):
     configure(svc)
     svc.db.set_setting("notify_sms", "1")
     svc.db.set_setting("health_ping_url", "https://hc-ping.com/moje")
-    page = client.get("/settings").text
+    page = client.get("/mobil").text                    # do 1.22.0 v Nastavení
     assert 'value="42"' in page
     r = client.post("/settings/notify", data={"channel": "telegram", "detail": "short", "outage_min": "10",
                                               "tg_chat": "42", "ntfy_url": "", "tg_token": "", "sms_fwd": "1",
@@ -117,8 +117,9 @@ def test_bad_or_gui_password_token_rejected(svc, client, token):
 def test_ntfy_topic_hidden_until_password(svc, client):
     svc.db.set_setting("notify_channel", "ntfy")
     svc.db.set_setting("notify_ntfy_url", "https://ntfy.sh/hlidac-tajne-tema-12345")
-    page = client.get("/settings").text
+    page = client.get("/mobil").text                    # do 1.22.0 v Nastavení
     assert "tajne-tema-12345" not in page and "Ukázat téma ntfy" in page
+    assert "tajne-tema-12345" not in client.get("/settings").text
     r = client.post("/settings/notify/show-topic", data={"gui_password": "spatne"})
     assert "tajne-tema-12345" not in r.text
     r = client.post("/settings/notify/show-topic", data={"gui_password": PW["password"]})
@@ -129,7 +130,8 @@ def test_ntfy_topic_hidden_until_password(svc, client):
 
 
 def test_settings_form_has_password_field(client):
-    assert 'name="gui_password"' in client.get("/settings").text
+    assert 'name="gui_password"' in client.get("/settings").text      # zálohy
+    assert 'name="gui_password"' in client.get("/mobil").text         # upozornění do mobilu (1.23.0)
 
 
 # ------------------------------------------------------------------ instalace při VPN

@@ -19,6 +19,8 @@ PRESUNUTO: dict[tuple[str, str], str] = {
     ("/connection", "sms"): "/router",             # 1.22.0: SMS z routeru
     ("/connection", "wifi-signal"): "/router",     # 1.22.0: Síla Wi-Fi u zařízení
     ("/settings", "router"): "/router",            # 1.22.0: Zabezpečení routeru a nový firmware
+    ("/settings", "notify"): "/mobil",             # 1.23.0: Upozornění do mobilu vč. hlídání zvenku – vcelku
+    ("/settings", "weby"): "/mobil",               # 1.23.0: Hlídání webů
 }
 
 

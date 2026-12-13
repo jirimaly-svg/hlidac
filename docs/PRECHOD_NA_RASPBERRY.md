@@ -138,7 +138,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
       Když token chybí: https://github.com/settings/personal-access-tokens/new → název
       `Hlídač Raspberry`, Expiration co nejdelší, *Only select repositories* → `hlidac`, *Add permissions* →
       **Contents: Read-only** → *Generate token*, zkopírovat a vložit do Hlídače (nikam jinam ho neposílejte).
-- [ ] **Nastavení → Upozornění do mobilu:** kanál **Telegram**, token bota (zapomenutý najdete u @BotFather:
+- [ ] **Upozornění do mobilu** (menu Ochrana): kanál **Telegram**, token bota (zapomenutý najdete u @BotFather:
       `/mybots` → bot → *API Token*), dole ručně heslo do Hlídače a **Najít chat ID** (Telegram se tím zapne).
       Když chat nenajde, napište botovi `ahoj`, nebo zjistěte chat ID u `@userinfobot` a vepište ho (jen číslice)
       a dejte **Uložit**. Pak *Poslat zkušební upozornění* – zpráva musí přijít.
@@ -176,7 +176,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
 
 ### 10. Hlídání zvenku a přístup z mobilu mimo domov
 
-- [ ] **healthchecks.io – povinné** (Nastavení → Upozornění do mobilu → Hlídání Hlídače zvenku): napíše vám
+- [ ] **healthchecks.io – povinné** (Upozornění do mobilu → Hlídání Hlídače zvenku): napíše vám
       e-mailem nebo do mobilu, když Raspberry Pi přestane hlásit. Na healthchecks.io nastavte **Period 5 minut,
       Grace 10–15 minut**. Volbu **Hlídač neběžel** nechte zapnutou. Upozornění přijde i při výpadku LTE
       celého domu – to je v pořádku.

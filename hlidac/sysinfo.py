@@ -340,7 +340,7 @@ def issues(info: dict, now: float) -> list[str]:
     if r.get("dropped") or r.get("failed"):
         out.append("Některé DNS dotazy se nezapsaly do databáze (internet fungoval, chybí jen v historii).")
     for w in info.get("webs_down") or []:
-        out.append(f"Web {w} neběží (Nastavení → Hlídání webů).")
+        out.append(f"Web {w} neběží (Upozornění do mobilu → Hlídání webů).")
     if (info.get("ipv6") or {}).get("ipv6_v_siti"):
         out.append("V domácí síti je zapnuté IPv6: router rozdává IPv6 DNS operátora (Vodafone), zařízení se můžou ptát jeho místo Hlídače "
                    "(README → Varianta B, Vypnout IPv6 pro domácí síť).")

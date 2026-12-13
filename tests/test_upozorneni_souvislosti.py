@@ -207,7 +207,7 @@ def test_daily_settings_form_and_no_backfill_on_enable(svc):
     from hlidac.web.app import create_app
     cl = TestClient(create_app(svc))
     cl.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    s = cl.get("/settings").text
+    s = cl.get("/mobil").text                           # do 1.22.0 v Nastavení
     assert 'name="daily"' in s and 'name="daily_hour"' in s and 'name="info_digest"' in s
     cl.post("/settings/notify", data={"channel": "", "detail": "full", "daily": "1", "daily_hour": "0",
                                       "info_digest": "1"})

@@ -77,7 +77,8 @@ def test_bad_number_in_form_shows_message(svc):
     r = c.post("/settings/notify", data={"channel": "ntfy", "outage_min": "abc"},
                headers={"Referer": "http://testserver/settings#notify"}, follow_redirects=False)
     assert r.status_code == 303
-    assert r.headers["location"].startswith("/settings?msg=") and r.headers["location"].endswith("#notify")
+    # oddíl se v 1.23.0 přestěhoval na /mobil – stará záložka vede tam, kotva zůstává
+    assert r.headers["location"].startswith("/mobil?msg=") and r.headers["location"].endswith("#notify")
     # cizí Referer nesmí přesměrovat ven
     r = c.post("/settings/notify", data={"outage_min": "abc"}, follow_redirects=False,
                headers={"Referer": "http://testserver//evil.example/x"})
