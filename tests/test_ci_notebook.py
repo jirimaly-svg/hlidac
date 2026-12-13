@@ -62,7 +62,7 @@ def test_cisty_python_na_vlastnim_runneru():
         venv = wf.index('python -m venv "$RUNNER_TEMP/venv"')
         assert venv < wf.index("pip install"), name
     tests = (WF / "tests.yml").read_text(encoding="utf-8")
-    raspberry = tests[tests.index("  raspberry:"):]
+    raspberry = (WF / "aarch64.yml").read_text(encoding="utf-8")
     assert "/tmp/" not in raspberry
 
 

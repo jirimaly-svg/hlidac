@@ -1,0 +1,42 @@
+name: aarch64
+# Kontrola, že všechny balíky ze zámku mají hotové sestavení pro Raspberry Pi (aarch64).
+# Výsledek závisí jen na zámku a pyproject.toml, proto běží jen při jejich změně (úspora minut,
+# návrh A5 z 13. 12. 2026), ručně a jednou týdně. Posun větve stabilni ji nevyžaduje.
+on:
+  push:
+    branches: [main]
+    paths: ["requirements.lock", "pyproject.toml", ".github/workflows/aarch64.yml"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["requirements.lock", "pyproject.toml", ".github/workflows/aarch64.yml"]
+  schedule:
+    - cron: "17 4 * * 1"   # pondělí ráno: nová verze balíku mohla přestat vydávat sestavení pro aarch64
+  workflow_dispatch:
+concurrency:
+  group: aarch64-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  raspberry:
+    # Hlídač běží na Raspberry Pi 3B+ (64bitový Raspberry Pi OS): všechny balíky musí mít hotové
+    # sestavení pro aarch64, jinak by se na Raspberry Pi kompilovaly (chybí překladače, 1 GB RAM).
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ${{ vars.VLASTNI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]     # Raspberry Pi OS bookworm / trixie
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Balíky pro aarch64 (Python ${{ matrix.python }})
+        run: |
+          set -eu
+          sed 's/ *#.*//' requirements.lock | grep -v '^$' > "$RUNNER_TEMP/req.txt"
+          pip download -q -r "$RUNNER_TEMP/req.txt" -d "$RUNNER_TEMP/whl" --only-binary=:all: --implementation cp \
+            --python-version ${{ matrix.python }} --platform manylinux2014_aarch64 \
+            --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64
+          ls "$RUNNER_TEMP/whl" | wc -l

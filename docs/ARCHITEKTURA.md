@@ -109,7 +109,7 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
      prázdné. Původní plán s herním PC (záložní DNS = router) je překonaný: herní PC Hlídač neprovozuje, později
      jen lokální AI (fáze 4) přes API a AI-Agent-Hub (později `hlidac/hub/`); Hlídač na něm nikdy nezávisí, data
      tečou jen PC → RPi. Postup instalace a obnovy: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
-     CI kontroluje, že všechny balíky z `requirements.lock` mají sestavení pro aarch64 (job `raspberry`).
+     CI kontroluje, že všechny balíky z `requirements.lock` mají sestavení pro aarch64 (workflow `aarch64`, job `raspberry`, jen při změně knihoven a jednou týdně).
      Na 3B+ nepatří lokální AI a režim brány. Slabé místo je SD karta → týdenní stažení zálohy a náhradní karta;
      po dostavbě PC automatické kopírování záloh na PC.
    - **5a – příjem čidel (hotovo):** `hlidac/sensors.py`, JSON `{sensor, metrics, battery_v, rssi}`, jen z LAN,

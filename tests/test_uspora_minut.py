@@ -14,7 +14,8 @@ def test_draft_pr_se_netestuje():
     for name in ("tests.yml", "linux-instalace.yml", "firmware.yml"):
         t = (WF / name).read_text(encoding="utf-8")
         assert "ready_for_review" in t and DRAFT in t, name
-    assert (WF / "tests.yml").read_text(encoding="utf-8").count(DRAFT) == 2      # test i raspberry
+    assert (WF / "tests.yml").read_text(encoding="utf-8").count(DRAFT) == 1
+    assert (WF / "aarch64.yml").read_text(encoding="utf-8").count(DRAFT) == 1
 
 
 def test_instalace_po_slouceni_vzdy():
@@ -28,3 +29,11 @@ def test_instalace_po_slouceni_vzdy():
 def test_firmware_neběží_dvakrát():
     t = (WF / "firmware.yml").read_text(encoding="utf-8")
     assert "branches: [main]" in t[t.index("  push:"):t.index("  pull_request:")]
+
+
+def test_kontrola_aarch64_jen_pri_zmene_knihoven():
+    t = (WF / "aarch64.yml").read_text(encoding="utf-8")
+    assert "  raspberry:" in t and "  raspberry:" not in (WF / "tests.yml").read_text(encoding="utf-8")
+    for trig in ("  push:", "  pull_request:"):
+        part = t[t.index(trig):]
+        assert '"requirements.lock"' in part.split("\n  ", 1)[0] + part[:400]
