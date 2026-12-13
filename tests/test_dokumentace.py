@@ -16,7 +16,7 @@ def test_readme_has_emergency_procedure():
 
 def test_architecture_lists_every_module():
     doc = (ROOT / "docs" / "ARCHITEKTURA.md").read_text(encoding="utf-8")
-    listed = set(re.findall(r"`([a-z_]+)\.py`", doc))
+    listed = set(re.findall(r"`([a-z0-9_]+)\.py`", doc))
     modules = {p.stem for p in (ROOT / "hlidac").glob("*.py")} - {"__init__", "__main__", "_build"}
     assert not modules - listed, f"chybí v tabulce modulů: {sorted(modules - listed)}"
 

@@ -43,6 +43,14 @@
     <div class="check"><div class="l">Dotazů</div><div class="v">{{ lat.count if lat else '—' }}</div>
       {% if r.dropped or r.failed %}<div class="small muted">nezapsáno {{ r.dropped + r.failed }}</div>{% endif %}</div>
   </div>
+  {% set v6 = info.ipv6 %}
+  <div class="kv" style="margin-top:8px"><span>IPv6 v domácí síti</span>
+    {% if not v6 or v6.chyba %}<strong class="muted">nezjištěno</strong>
+    {% elif v6.ipv6_v_siti %}<strong class="bad">ZAPNUTO – zařízení můžou obcházet Hlídač</strong>
+    {% else %}<strong class="ok">vypnuto ✓</strong>{% endif %}</div>
+  {% if v6 and v6.ipv6_v_siti %}<div class="small muted">Router v síti ohlašuje IPv6 (adresa {{ v6.adresy[0] }} na {{ v6.rozhrani|join(', ') }})
+    a rozdává IPv6 DNS operátora (Vodafone) – Windows se pak ptá jeho, ne Hlídače.
+    Postup: <a href="{{ info.ipv6_postup }}" target="_blank" rel="noopener">README → Varianta B → Vypnout IPv6 pro domácí síť</a>.</div>{% endif %}
   <div class="small muted" style="margin-top:8px">Odezva = jak dlouho trvá odpověď na dotaz (včetně dotazu na internet). Přepočítává se nejvýš jednou za 5 minut.</div>
 </section>
 

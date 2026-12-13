@@ -123,6 +123,16 @@ Když Hlídač přestane běžet, internet přestane fungovat jen tomuto zaříz
    **Secondary DNS** nech prázdné: Raspberry Pi je stále zapnuté a monitoring pak nemá mezery. (Záložní DNS by
    znamenal, že se zařízení občas zeptají i jinam a ty dotazy Hlídač neuvidí.)
 3. Zařízení si nový DNS vezmou po obnovení DHCP: odpoj je a znovu připoj k Wi-Fi, nebo je restartuj.
+4. **Vypnout IPv6 pro domácí síť.** MR600 rozdává v síti i IPv6 a jako IPv6 DNS ohlašuje DNS operátora (Vodafone);
+   vlastní IPv6 DNS v LAN nastavit neumí. Windows dává IPv6 DNS přednost, takže by se ptal Vodafonu a Hlídače obcházel (Hlídač to pozná
+   a ukáže na stránce **Stav systému**, pošle i upozornění). Postup: http://tplinkmodem.net → Advanced → Network →
+   Internet → profily APN: vytvoř **nový profil se stejným APN** jako stávající, **PDP Type `IPv4`**, ulož ho
+   a nastav jako výchozí. Názvy se podle firmwaru mohou lišit. LTE se na chvíli odpojí.
+   **Ověření na Windows:** `ipconfig /all` – u *DNS Servers* je jen `192.168.1.101`; `nslookup seznam.cz` uvádí
+   server `192.168.1.101`. Když po změně nejde internet, nastav zpátky jako výchozí původní profil.
+   Hlídač zatím na IPv6 neposlouchá záměrně: MR600 neumí v LAN ohlásit vlastní IPv6 DNS a globální adresa
+   Raspberry Pi se mění, takže by to nepomohlo. Firemní notebook (VPN, Zscaler) může mít vlastní DNS i po vypnutí
+   IPv6 – to je v pořádku a do jeho nastavení se nezasahuje.
 
 ⚠️ **Bez záložního DNS: dokud Hlídač neběží, nefunguje internet v celé síti** (postup při výpadku: [Nouzový postup](#nouzový-postup)).
 **Jak to vrátit:** v routeru nastav Primary DNS zpět na `0.0.0.0` (původní hodnota = DNS dělá router sám).

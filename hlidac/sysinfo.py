@@ -1,5 +1,5 @@
 """Stav počítače s Hlídačem (stránka /stav): napájení, teplota, místo, paměť, odezva DNS, zálohy,
-čekající aktualizace systému (``oscheck.py``).
+čekající aktualizace systému (``oscheck.py``), IPv6 v domácí síti (``ipv6.py``).
 
 Hlavně pro Raspberry Pi 3B+, kde je Hlídač jediný DNS domácnosti (audit 7. 12. 2026, posudek poradce):
   - podpětí ze slabého zdroje je nejčastější příčina poškozené SD karty,
@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import backup, oscheck
+from . import backup, ipv6, oscheck
 
 log = logging.getLogger(__name__)
 
@@ -202,6 +202,8 @@ def collect(svc, now: float | None = None) -> dict:
         "dns_running": bool(svc.dns.running),
         "backups": backups(cfg.home, svc.db),
         "os": oscheck.read_state(now=now),
+        "ipv6": ipv6.stav(),
+        "ipv6_postup": ipv6.postup_url(),
     }
 
     def _lat():
@@ -240,6 +242,9 @@ def issues(info: dict, now: float) -> list[str]:
         out.append("Některé DNS dotazy se nezapsaly do databáze (internet fungoval, chybí jen v historii).")
     for w in info.get("webs_down") or []:
         out.append(f"Web {w} neběží (Nastavení → Hlídání webů).")
+    if (info.get("ipv6") or {}).get("ipv6_v_siti"):
+        out.append("V domácí síti je zapnuté IPv6: router rozdává IPv6 DNS operátora (Vodafone), zařízení se můžou ptát jeho místo Hlídače "
+                   "(README → Varianta B, Vypnout IPv6 pro domácí síť).")
     out.extend(oscheck.issues(info.get("os")))
     b = info.get("backups") or {}
     off = b.get("offcard") or b.get("downloaded")
