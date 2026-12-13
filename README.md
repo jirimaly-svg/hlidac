@@ -142,6 +142,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 
 - **Mezera v běhu:** po spuštění Hlídač pozná, že neběžel déle než 10 minut, a pošle upozornění s časem a pravděpodobnou příčinou.
 - **DNS senzor neběží** déle než 5 minut: upozornění vždy.
+- **Paměť a DNS:** Hlídač upozorní, když sám zabírá víc než 300 MB paměti; na stránce Stav systému je rozbor, proč je DNS pomalé (LTE, interní jména, nebo Hlídač) – viz [příručka](docs/PRIRUCKA.md#stav-systému).
 - **Zvenku (volitelně):** když stojí celé Raspberry Pi, nemůže Hlídač poslat nic. V **Nastavení → Upozornění do mobilu**
   jde vložit Ping URL bezplatné služby [healthchecks.io](https://healthchecks.io) (kontrola: Period 5 min, Grace 10 min,
   v Integrations připojit Telegram nebo ntfy). Hlídač ji volá každých 5 minut jen tehdy, když je v pořádku;

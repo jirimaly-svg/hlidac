@@ -24,6 +24,17 @@ Nejnovější verze je nahoře.
 - Řešení je v README → Varianta B, krok 4: v routeru nový profil APN s typem IPv4. Tailscale ani kontejnery
   falešný poplach nevyvolají.
 
+## 1.12.0 – 13. 12. 2026
+
+- Stránka Stav systému má novou část **Proč je DNS pomalé**: rozbor za 24 hodin zvlášť pro běžné odpovědi,
+  neexistující jména, chyby a dotazy, na které router neodpověděl do 3 s (ty samy umí vytáhnout
+  „95 % dotazů“ přes sekundu). Ukáže nejpomalejší domény, přípony (např. interní `.loc`), zařízení s nejvíc
+  dotazy, porovnání s přímým dotazem na router a krátké vyhodnocení – co je změřené a co jen odhad.
+- Na stránce Stav je paměť samotného Hlídače (teď a špička za 24 h) a swap. Když Hlídač zabírá víc než
+  300 MB, přijde upozornění „Stav Hlídače“, nejvýš jednou za 6 hodin.
+- Na Raspberry Pi stránka ukazuje, kolik MB se za posledních 24 h zapsalo na SD kartu.
+- Odezva DNS se počítá jednou za hodinu v údržbě, ne při každém otevření stránky (méně zátěže pro Raspberry Pi).
+
 ## 1.10.0 – 12. 12. 2026
 
 - Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.

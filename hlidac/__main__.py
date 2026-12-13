@@ -214,6 +214,11 @@ class Services:
                     remind_offcard(self.db, self.cfg.home)
                 except Exception:
                     log.exception("Připomínka zálohy mimo kartu selhala")
+            try:
+                from .health import hourly as health_hourly
+                health_hourly(self.db, list(self.cfg.dns_upstream), float(self.cfg.dns_timeout))
+            except Exception:
+                log.exception("Hodinová kontrola zdraví Hlídače selhala")
             if not self.cfg.trial:
                 try:
                     from .update import daily_check
