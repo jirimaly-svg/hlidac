@@ -125,6 +125,10 @@ Když Hlídač neběží, zařízení samo použije router (záložní DNS). Vr�
   říká i to, na které domény (a jakého druhu) se zařízení v té hodině ptalo nejvíc, v mobilu i na stránce
   Upozornění a v detailu zařízení. Když z té hodiny žádné dotazy nejsou, zařízení asi nepoužívá Hlídač
   jako DNS, a upozornění to řekne. Stručný režim domény neposílá.
+- **IPv6 v domácí síti** (upozornění „Stav Hlídače“, nejvýš jednou za 24 h, a řádek na stránce Stav systému):
+  router rozdává IPv6 a jako IPv6 DNS ohlašuje DNS operátora (Vodafone), takže zařízení (hlavně Windows) se můžou
+  ptát jeho místo Hlídače. Firemní notebook s VPN (Zscaler) může mít vlastní DNS i po vypnutí IPv6 – to je v pořádku. Řešení: vypnout IPv6 pro domácí síť v routeru, [README → Varianta B, krok 4](../README.md#varianta-b-celá-síť-router-archer-mr600).
+  Hlídač to pozná podle globální IPv6 adresy na svém síťovém rozhraní (Tailscale a kontejnery se nepočítají).
 - Upozornění se zobrazují v GUI. Tlačítkem *Zapnout notifikace* povolíš i systémové notifikace
   prohlížeče (fungují na `http://localhost`).
 

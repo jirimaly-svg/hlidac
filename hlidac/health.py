@@ -37,6 +37,7 @@ POWER_EVERY = 5 * 60         # napájení a teplotu Raspberry Pi kontrolovat ka�
 TEMP_ALERT_EVERY = 6 * 3600  # upozornění na přehřátí nejvýš jednou za 6 hodin (i přes restarty)
 OS_EVERY = 3600              # výsledek noční kontroly aktualizací systému číst jednou za hodinu
 OS_ALERT_EVERY = 7 * 86400   # bezpečnostní aktualizace připomenout nejvýš jednou týdně
+IPV6_EVERY = 3600            # IPv6 v domácí síti kontrolovat jednou za hodinu (upozornění nejvýš 1× za 24 h)
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 
 
@@ -96,6 +97,7 @@ class HealthMonitor:
         self._last_ping = 0.0
         self._last_power = 0.0
         self._last_os = 0.0
+        self._last_ipv6 = 0.0
         self.last_ping_ok: int | None = None
         self.last_ping_error: str | None = None
         self._probe_fails = 0
@@ -160,6 +162,13 @@ class HealthMonitor:
                 self.check_os(t)
             except Exception:
                 log.exception("Kontrola aktualizací systému selhala")
+        if not self.trial and t - self._last_ipv6 >= IPV6_EVERY:
+            self._last_ipv6 = t
+            try:
+                from . import ipv6
+                ipv6.check(self.db, t)     # IPv6 v domácí síti = zařízení můžou obcházet Hlídač
+            except Exception:
+                log.exception("Kontrola IPv6 v síti selhala")
 
     def check_os(self, t: float, state: dict | None = None) -> None:
         """Čekající aktualizace systému do mobilu (os.json zapisuje noční hlidac-os-check, jen čteme).

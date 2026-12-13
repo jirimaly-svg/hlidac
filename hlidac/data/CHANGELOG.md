@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.13.0 – 13. 12. 2026
+
+- Hlídač pozná, když je v domácí síti zapnuté IPv6. Router MR600 pak rozdává IPv6 DNS operátora (Vodafone) a zařízení
+  (hlavně Windows) se ptají jeho místo Hlídače – Hlídač jejich provoz nevidí a neblokuje.
+  Na stránce Stav systému je nový řádek „IPv6 v domácí síti“ a do mobilu přijde upozornění (nejvýš jednou za den).
+- Řešení je v README → Varianta B, krok 4: v routeru nový profil APN s typem IPv4. Tailscale ani kontejnery
+  falešný poplach nevyvolají.
+
 ## 1.10.0 – 12. 12. 2026
 
 - Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.
