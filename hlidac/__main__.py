@@ -207,6 +207,11 @@ class Services:
                 self.backup_if_due()
             except Exception:
                 log.exception("Kontrola zálohy selhala")
+            try:
+                from .health import hourly as health_hourly
+                health_hourly(self.db, list(self.cfg.dns_upstream), float(self.cfg.dns_timeout))
+            except Exception:
+                log.exception("Hodinová kontrola zdraví Hlídače selhala")
             if not self.cfg.trial:
                 try:
                     from .update import daily_check

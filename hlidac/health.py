@@ -8,9 +8,13 @@
    funguje, i když Hlídač nebo celé PC úplně stojí.
    Volá se jen tehdy, když je Hlídač v pořádku (DNS senzor běží), takže výpadek DNS se
    ohlásí také. Na healthchecks.io se navíc při problému volá adresa s /fail (okamžité upozornění).
+3. Zdraví samotného Hlídače (A6): paměť procesu (RSS, každých 5 minut, upozornění nad prahem) a v hodinové
+   údržbě (``hourly``) rozbor, proč je DNS pomalé (``dns_rozbor``), a vzorek zápisů na SD kartu - obojí
+   jen pro stránku Stav.
 """
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -38,6 +42,9 @@ TEMP_ALERT_EVERY = 6 * 3600  # upozornění na přehřátí nejvýš jednou za 6
 OS_EVERY = 3600              # výsledek noční kontroly aktualizací systému číst jednou za hodinu
 OS_ALERT_EVERY = 7 * 86400   # bezpečnostní aktualizace připomenout nejvýš jednou týdně
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+MEM_EVERY = 5 * 60           # paměť procesu Hlídače kontrolovat každých 5 minut
+ZDRAVI_ALERT_EVERY = 6 * 3600  # upozornění na velkou paměť nejvýš jednou za 6 hodin (i přes restarty)
+PROBE_COUNT = 3              # kolikrát se v údržbě zeptat přímo routeru, když měření LTE neběží
 
 
 def boot_id(path: Path = BOOT_ID) -> str:
@@ -96,6 +103,9 @@ class HealthMonitor:
         self._last_ping = 0.0
         self._last_power = 0.0
         self._last_os = 0.0
+        self._last_mem = 0.0
+        self._rss_saved_hour = 0
+        self._rss_saved_peak = 0
         self.last_ping_ok: int | None = None
         self.last_ping_error: str | None = None
         self._probe_fails = 0
@@ -154,12 +164,49 @@ class HealthMonitor:
                 self.check_power(t)
             except Exception:
                 log.exception("Kontrola napájení selhala")
+        if t - self._last_mem >= MEM_EVERY:
+            self._last_mem = t
+            try:
+                self.check_memory(t)
+            except Exception:
+                log.exception("Kontrola paměti Hlídače selhala")
         if not self.trial and t - self._last_os >= OS_EVERY:
             self._last_os = t
             try:
                 self.check_os(t)
             except Exception:
                 log.exception("Kontrola aktualizací systému selhala")
+
+    def check_memory(self, t: float, rss: int | None = None) -> None:
+        """RSS Hlídače: hodinové špičky za 24 h do settings (stránka Stav) a upozornění nad prahem."""
+        rss = sysinfo.process_rss() if rss is None else rss
+        if not rss:
+            return
+        buckets = sysinfo.rss_record(sysinfo.load_json(self.db, sysinfo.RSS_KEY, {}), rss, t)
+        hour = int(t) // 3600
+        # zapisovat jen při nové hodině nebo nové špičce (o 5 MB) - zbytečně nešetřit SD kartu
+        if hour != self._rss_saved_hour:
+            self._rss_saved_hour, self._rss_saved_peak = hour, 0
+            self.db.set_setting(sysinfo.RSS_KEY, json.dumps(buckets))
+        elif rss > self._rss_saved_peak + 5_000_000:
+            self.db.set_setting(sysinfo.RSS_KEY, json.dumps(buckets))
+        self._rss_saved_peak = max(self._rss_saved_peak, rss)
+        limit = sysinfo.setting_int(self.db, sysinfo.RSS_WARN_MB_KEY, sysinfo.RSS_WARN_MB_DEFAULT)
+        if self.trial or rss <= limit * 1_000_000:
+            return
+        last = int(self.db.get_setting("rss_alert_ts") or 0)
+        if last and t - last < ZDRAVI_ALERT_EVERY:
+            return
+        self.db.set_setting("rss_alert_ts", str(int(t)))
+        mem = sysinfo.memory() or {}
+        detail = {"práh": f"{limit} MB",
+                  "špička za 24 h": f"{(sysinfo.rss_peak(buckets, t) or rss) // 1_000_000} MB",
+                  "co dělat": "když paměť dál roste, restartuj Hlídač (sudo systemctl restart hlidac) a pošli log"}
+        if mem.get("available") is not None:
+            detail["volná paměť systému"] = f"{mem['available'] // 1_000_000} MB"
+        with self.db.session() as conn:
+            add_alert(conn, "health", "warn", f"Hlídač zabírá hodně paměti ({rss // 1_000_000} MB)",
+                      detail=detail, ts=int(t))
 
     def check_os(self, t: float, state: dict | None = None) -> None:
         """Čekající aktualizace systému do mobilu (os.json zapisuje noční hlidac-os-check, jen čteme).
@@ -286,3 +333,63 @@ class HealthMonitor:
             from .notify import describe_error
             self.last_ping_error = f"{datetime.now():%d.%m. %H:%M}: {describe_error(exc, '')}"
             log.warning("Volání hlídací služby selhalo: %s", exc)
+
+
+# ------------------------------------------------------------------ hodinová údržba (A6)
+
+def _median(vals: list) -> int | None:
+    vals = sorted(v for v in vals if v is not None)
+    return int(round(vals[len(vals) // 2])) if vals else None
+
+
+def probe_upstream(upstreams: list[str], count: int = PROBE_COUNT) -> tuple[int | None, bool]:
+    """Odezva samotného routeru (prvního upstreamu): pár přímých dotazů mimo DNS senzor.
+    Vrací (medián ms, zkoušelo se). Upstream na jiném portu než 53 neumíme - (None, False)."""
+    from .lte import dns_time
+    from .config import split_upstream
+    if not upstreams:
+        return None, False
+    try:
+        host, port = split_upstream(upstreams[0])
+    except Exception:          # noqa: BLE001
+        return None, False
+    if port != 53:
+        return None, False
+    return _median([dns_time(host, timeout=2.0) for _ in range(count)]), True
+
+
+def upstream_reference(conn, since: int, upstreams: list[str], probe=None) -> dict:
+    """Jak rychle odpovídá router/LTE sám, bez Hlídače: medián ``lte_measurements.dns_ms`` za období
+    (dotaz s náhodným jménem přímo routeru, tedy vždy přes LTE); když měření LTE neběží, pár vlastních dotazů."""
+    rows = conn.execute("SELECT dns_ms FROM lte_measurements WHERE ts >= ?", (since,)).fetchall()
+    if rows:
+        return {"ms": _median([r[0] for r in rows]), "src": "měření LTE"}
+    ms, tried = (probe or probe_upstream)(upstreams)
+    return {"ms": ms, "src": "přímý dotaz na router" if tried else None}
+
+
+def hourly(db: Database, upstreams: list[str], timeout_s: float = 3.0, t: float | None = None,
+           probe=None, sd_path: Path | None = None) -> dict:
+    """Volá hodinová údržba: rozbor odezvy DNS za 24 h (``dns_rozbor``, uloží do settings) a vzorek zápisů
+    na SD kartu. Nic neposílá - upozornění na pomalé DNS ukazuje stránka Stav (sysinfo.issues)."""
+    from . import dns_rozbor
+    t = time.time() if t is None else t
+    ts = int(t)
+    with db.session() as conn:
+        ref = upstream_reference(conn, ts - 86400, upstreams, probe)
+        r = dns_rozbor.analyze(conn, ts - 86400, timeout_s, ref["ms"], ref["src"])
+    r["ts"] = ts
+    db.set_setting(sysinfo.DNS_KEY, json.dumps(r))
+    sd_sample(db, ts, sd_path)
+    return r
+
+
+def sd_sample(db: Database, ts: int, path: Path | None = None) -> None:
+    """Hodinový vzorek zapsaných sektorů SD karty (jen Raspberry Pi; jinde nic). Drží se ~26 h."""
+    cur = sysinfo.sd_sectors_written(path or sysinfo.SD_STAT)
+    if cur is None:
+        return
+    samples = [s for s in sysinfo.load_json(db, sysinfo.SD_SAMPLES_KEY, [])
+               if isinstance(s, list) and len(s) == 2 and s[0] >= ts - 26 * 3600]
+    samples.append([ts, cur])
+    db.set_setting(sysinfo.SD_SAMPLES_KEY, json.dumps(samples))

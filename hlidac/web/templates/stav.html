@@ -31,20 +31,68 @@
       <div class="v">{{ (m.used_pct|num(0) ~ ' %') if m else '—' }}</div>
       {% if m %}<div class="small muted">volno {{ m.available|bytes }} z {{ m.total|bytes }}{% if info.load is not none %}, zátěž {{ info.load|num(2) }}{% endif %}</div>{% endif %}</div>
   </div>
+  {% set pr = info.proces %}{% set lim = info.prahy.rss_mb %}
+  <div class="grid g4" style="margin-top:8px">
+    <div class="check"><div class="l">Paměť Hlídače</div>
+      <div class="v {{ 'bad' if pr and pr.rss and pr.rss > lim * 1000000 else '' }}">{{ pr.rss|bytes if pr and pr.rss else '—' }}</div>
+      <div class="small muted">upozornění nad {{ lim }} MB</div></div>
+    <div class="check"><div class="l">Špička za 24 h</div>
+      <div class="v">{{ pr.peak24|bytes if pr and pr.peak24 else '—' }}</div></div>
+    {% if m and m.swap_total %}<div class="check"><div class="l">Swap</div>
+      <div class="v">{{ m.swap_used|bytes }}</div><div class="small muted">z {{ m.swap_total|bytes }}</div></div>{% endif %}
+    {% if info.sd %}<div class="check"><div class="l">Zápisy na SD kartu</div>
+      <div class="v">{{ info.sd.mb|num(0) }} MB</div>
+      <div class="small muted">{% if info.sd.hours >= 23 %}za posledních 24 h{% elif info.sd.hours > 0 %}za posledních {{ info.sd.hours|num(1) }} h (údaje se teprve sbírají){% else %}údaje se sbírají – první číslo do hodiny{% endif %}</div></div>{% endif %}
+  </div>
   {% if m %}<div class="small muted" style="margin-top:8px">Běží od {{ m.boot|ts }} ({{ m.boot|ago }}).</div>{% endif %}
 </section>
 
+{% set z = info.dns_rozbor %}
 <section class="panel" style="margin-top:12px">
   <h2>DNS za posledních 24 hodin</h2>
   <div class="grid g4">
     <div class="check"><div class="l">DNS</div><div class="v {{ 'ok' if info.dns_running else 'bad' }}">{{ 'běží' if info.dns_running else 'neběží' }}</div></div>
     <div class="check"><div class="l">Odezva (medián)</div><div class="v">{{ (lat.p50 ~ ' ms') if lat and lat.p50 is not none else '—' }}</div></div>
-    <div class="check"><div class="l">95 % dotazů do</div><div class="v {{ 'bad' if lat and lat.p95 is not none and lat.p95 > 300 else '' }}">{{ (lat.p95 ~ ' ms') if lat and lat.p95 is not none else '—' }}</div></div>
-    <div class="check"><div class="l">Dotazů</div><div class="v">{{ lat.count if lat else '—' }}</div>
+    <div class="check"><div class="l">95 % dotazů do</div><div class="v {{ 'bad' if lat and lat.p95 is not none and lat.p95 > info.prahy.dns_ms else '' }}">{{ (lat.p95 ~ ' ms') if lat and lat.p95 is not none else '—' }}</div></div>
+    <div class="check"><div class="l">Dotazů</div><div class="v">{{ z.total if z else '—' }}</div>
+      {% if z and z.blocked %}<div class="small muted">z toho zablokováno {{ z.blocked }}</div>{% endif %}
       {% if r.dropped or r.failed %}<div class="small muted">nezapsáno {{ r.dropped + r.failed }}</div>{% endif %}</div>
   </div>
-  <div class="small muted" style="margin-top:8px">Odezva = jak dlouho trvá odpověď na dotaz (včetně dotazu na internet). Přepočítává se nejvýš jednou za 5 minut.</div>
+  <div class="small muted" style="margin-top:8px">Odezva = doba od přeposlání dotazu routeru po jeho odpověď (včetně cesty
+    přes LTE; Hlídač nemá vlastní paměť odpovědí). Dotaz bez odpovědi se počítá celou dobou čekání.
+    Přepočítává se jednou za hodinu{% if z %} (naposledy {{ z.ts|ts }}){% else %} – první výsledek asi 2 minuty po startu{% endif %}.</div>
 </section>
+
+{% if z %}
+<section class="panel" style="margin-top:12px" id="dns-rozbor">
+  <h2>Proč je DNS pomalé</h2>
+  {% for v in z.verdict %}<div class="kv"><span class="{{ '' if v.jiste else 'muted' }}">{{ v.text }}</span><span class="small muted">{{ 'změřeno' if v.jiste else 'odhad' }}</span></div>{% endfor %}
+  <table style="margin-top:10px">
+    <tr><th>Výsledek dotazu</th><th>Počet</th><th>medián</th><th>95 %</th><th>99 %</th></tr>
+    {% for g, lbl in [('NOERROR','odpověď (NOERROR)'),('NXDOMAIN','neexistuje (NXDOMAIN)'),('SERVFAIL','chyba (SERVFAIL)'),('timeout','bez odpovědi do ' ~ (z.timeout_ms // 1000) ~ ' s'),('jiné','jiné kódy')] %}{% set x = z.groups.get(g) %}{% if x %}
+    <tr><td>{{ lbl }}</td><td>{{ x.count }}</td><td>{{ x.p50 }} ms</td><td>{{ x.p95 }} ms</td><td>{{ x.p99 }} ms</td></tr>{% endif %}{% endfor %}
+    {% if z.blocked %}<tr><td>zablokované (vyřizuje Hlídač sám)</td><td>{{ z.blocked }}</td><td colspan="3" class="muted">doba se neměří</td></tr>{% endif %}
+  </table>
+  <div class="small muted" style="margin-top:4px">Bez odpovědi {{ z.timeout_pct|num(1) }} %, chyby celkem {{ z.error_pct|num(1) }} % přeposlaných dotazů.
+    {% if z.upstream_ms is not none %}Přímý dotaz na router bez Hlídače: {{ z.upstream_ms }} ms ({{ z.upstream_src }}).{% endif %}</div>
+  {% if z.domains %}
+  <details style="margin-top:8px"><summary>Nejpomalejší domény (aspoň 5 dotazů)</summary>
+    <table><tr><th>Doména</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th></tr>
+    {% for d in z.domains %}<tr><td>{{ d.name }}</td><td>{{ d.count }}</td><td>{{ d.p50 }} ms</td><td>{{ d.p95 }} ms</td><td>{{ d.fail }}</td></tr>{% endfor %}</table>
+  </details>{% endif %}
+  {% if z.suffixes %}
+  <details style="margin-top:8px"><summary>Podle přípony</summary>
+    <table><tr><th>Přípona</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th></tr>
+    {% for x in z.suffixes %}<tr><td>.{{ x.suffix }}{% if x.local %} <span class="muted">interní</span>{% endif %}</td><td>{{ x.count }}</td><td>{{ x.p50 if x.p50 is not none else '—' }} ms</td><td>{{ x.p95 if x.p95 is not none else '—' }} ms</td><td>{{ x.fail }}</td></tr>{% endfor %}</table>
+  </details>{% endif %}
+  {% if z.clients %}
+  <details style="margin-top:8px"><summary>Podle zařízení (nejvíc dotazů)</summary>
+    <table><tr><th>IP adresa</th><th>Dotazů</th><th>medián</th><th>95 %</th><th>chyby</th></tr>
+    {% for c in z.clients %}<tr><td>{{ c.ip }}</td><td>{{ c.count }}</td><td>{{ c.p50 }} ms</td><td>{{ c.p95 }} ms</td><td>{{ c.fail }}</td></tr>{% endfor %}</table>
+  </details>{% endif %}
+  <div class="small muted" style="margin-top:6px">Časy jsou zaokrouhlené na 10 ms. „změřeno“ = přímo z čísel, „odhad“ = výklad, který je potřeba ověřit.</div>
+</section>
+{% endif %}
 
 {% set o = info.os %}
 <section class="panel" style="margin-top:12px" id="os">

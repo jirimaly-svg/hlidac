@@ -15,6 +15,7 @@ Windows se nepodporuje.
   [Učení z předpovědi a výhled internetu](#učení-z-předpovědi-a-výhled-internetu),
   [Vlastní meteostanice Ecowitt](#vlastní-meteostanice-ecowitt)
 - [Vlastní čidla](#vlastní-čidla): [Televizní signál (DVB-T2)](#televizní-signál-dvb-t2)
+- [Stav systému](#stav-systému): [Proč je DNS pomalé](#proč-je-dns-pomalé)
 - [Zálohy databáze](#zálohy-databáze)
 - [Přístup z mobilu mimo domov (Tailscale, volitelné)](#přístup-z-mobilu-mimo-domov-tailscale-volitelné)
 - [Upozornění do mobilu](#upozornění-do-mobilu): [Denní souhrn (volitelný)](#denní-souhrn-volitelný)
@@ -308,6 +309,23 @@ samostatnou službu `hlidac-tv` (měření každých 15 minut, služba Hlídače
 Každý multiplex pak přichází jako čidlo `tv-k<kanál>` (naladěno, síla signálu, odstup C/N, neopravitelné chyby)
 – stačí ho na stránce **Čidla** přijmout a nastavit upozornění, např. `lock 1` a `cn_db 15`. Na stránce
 **Počasí** se ukáže, jestli signál zhoršuje sníh, námraza, déšť nebo vítr. Postup: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md#d-televizní-signál-až-budete-mít-tuner).
+
+## Stav systému
+
+Stránka **Stav systému** (`/stav`) ukazuje počítač s Hlídačem: napájení, teplotu, místo na kartě, paměť
+systému i samotného Hlídače (teď a špička za 24 h), swap a na Raspberry Pi kolik MB se za 24 h zapsalo
+na SD kartu (opotřebení karty; na PC se sekce neukáže). Když Hlídač zabírá víc než 300 MB paměti, přijde
+upozornění „Stav Hlídače“ (nejvýš jednou za 6 hodin); práh jde změnit v nastavení `health_rss_mb`.
+
+### Proč je DNS pomalé
+
+Odezva DNS = doba od přeposlání dotazu routeru po jeho odpověď – zahrnuje cestu přes LTE a Hlídač nemá
+vlastní paměť odpovědí. Dotaz, na který router neodpoví do 3 s, se počítá celou dobou čekání, takže pár
+takových dotazů stačí, aby „95 % dotazů“ ukazovalo přes sekundu. Rozbor za 24 hodin (přepočítává se jednou
+za hodinu) proto ukazuje zvlášť odpovědi, neexistující jména, chyby a dotazy bez odpovědi, podíl chyb,
+nejpomalejší domény, přípony (interní jména jako `.loc` nebo `.local`, která router posílá do internetu)
+a zařízení s nejvíc dotazy. Porovná je s přímým dotazem na router bez Hlídače (z měření LTE) a napíše
+vyhodnocení: „změřeno“ je přímo z čísel, „odhad“ je výklad, který je potřeba ověřit.
 
 ## Zálohy databáze
 
