@@ -80,7 +80,9 @@
 <section class="panel" style="margin-top:12px">
   <h2>Zálohy</h2>
   <div class="kv"><span>Poslední automatická záloha</span><strong>{{ (b.last|ts ~ ' (' ~ (b.last|ago) ~ ')') if b.last else '—' }}</strong></div>
-  <div class="kv"><span>Naposledy stažena mimo tento počítač</span><strong class="{{ '' if b.downloaded else 'bad' }}">{{ (b.downloaded|ts ~ ' (' ~ (b.downloaded|ago) ~ ')') if b.downloaded else 'nikdy' }}</strong></div>
-  <div class="small muted" style="margin-top:8px">Zálohy leží na stejné kartě jako databáze. Jednou týdně si nejnovější stáhněte: <a href="/settings#backup">Nastavení → Zálohy</a>.</div>
+  <div class="kv"><span>Naposledy mimo kartu</span><strong class="{{ '' if b.offcard else 'bad' }}">{{ (b.offcard|ts ~ ' (' ~ (b.offcard|ago) ~ ')') if b.offcard else 'nikdy' }}</strong></div>
+  <div class="kv"><span>Naposledy stažena přes web</span><strong>{{ (b.downloaded|ts ~ ' (' ~ (b.downloaded|ago) ~ ')') if b.downloaded else 'nikdy' }}</strong></div>
+  {% if b.copy_dir %}<div class="kv"><span>Kopie do <span class="mono">{{ b.copy_dir }}</span></span><strong class="{{ 'bad' if b.copy_error else '' }}">{% if b.copy_error %}neproběhla: {{ b.copy_error }}{% elif b.copy_last %}{{ b.copy_last|ts }} ({{ b.copy_last|ago }}){% else %}zatím žádná{% endif %}</strong></div>{% endif %}
+  <div class="small muted" style="margin-top:8px">Zálohy leží na stejné kartě jako databáze. Jednou týdně si nejnovější stáhněte, nebo nastavte kopii na flashku: <a href="/settings#backup">Nastavení → Zálohy</a>.</div>
 </section>
 {% endblock %}

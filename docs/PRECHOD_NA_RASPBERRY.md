@@ -265,7 +265,37 @@ Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když
       heslo do Hlídače, bez něj zálohu neobnovíte. Podrobně a bezpečnostní pravidla:
       [Zálohy databáze](PRIRUCKA.md#zálohy-databáze). Aktualizace Hlídače tlačítkem i ručně ZIPem:
       [Aktualizace a odinstalace](PRIRUCKA.md#aktualizace-a-odinstalace).
-- Až bude herní PC sestavené, doplní se automatické kopírování záloh na něj (zatím neexistuje).
+- [ ] Nebo (i navíc) nastavte **kopii na flashku** – postup níže. Ukládá se jen šifrovaná kopie, chybějící flashka
+      nic nerozbije. Stránka Stav ukazuje, kdy byla záloha naposledy mimo kartu, a po 7 dnech bez ní přijde upozornění.
+- [ ] Občas klikněte na **Ověřit poslední zálohu** – zkontroluje, že záloha jde otevřít.
+- Celé Raspberry Pi se obnoví **čistou instalací (oddíl B) a obnovou zálohy** – systém není potřeba zálohovat
+  jako obraz karty. Obnovu si jednou za čas vyzkoušejte na náhradní kartě, ať víte, že záloha i heslo fungují.
+
+### Flashka pro kopie záloh
+
+> **Neověřeno na hardwaru.** Hlavně není vyzkoušené, jestli je flashka připojená až po startu služby Hlídače
+> pro službu zapisovatelná. Po nastavení se podívejte na stránku Stav – řádek „Kopie do …“ musí ukázat čas, ne chybu.
+
+Instalace Hlídače připraví prázdný adresář `/media/hlidac-zaloha` a dovolí službě zapisovat jen tam.
+Flashku tam připojte natrvalo přes `/etc/fstab` (v SSH na Raspberry Pi):
+
+1. Zasuňte flashku a zjistěte její UUID a souborový systém: `lsblk -f` (řádek flashky, např. `sda1`, sloupce
+   `FSTYPE` a `UUID`).
+2. `sudo nano /etc/fstab` a na konec přidejte **jeden** řádek (UUID a typ podle `lsblk`):
+   - flashka FAT/exFAT (běžná z obchodu):
+     `UUID=1234-ABCD  /media/hlidac-zaloha  exfat  nofail,x-systemd.device-timeout=10s,uid=hlidac,gid=hlidac,umask=077  0  0`
+     (u FAT32 místo `exfat` napište `vfat`)
+   - flashka ext4: `UUID=…  /media/hlidac-zaloha  ext4  nofail,x-systemd.device-timeout=10s  0  2`
+     a po připojení jednou `sudo chown hlidac:hlidac /media/hlidac-zaloha && sudo chmod 700 /media/hlidac-zaloha`
+3. `sudo systemctl daemon-reload && sudo mount /media/hlidac-zaloha`, pak `sudo systemctl restart hlidac`.
+4. V Hlídači: Nastavení → Zálohy databáze → „Kopírovat zálohy také do adresáře“ = `/media/hlidac-zaloha`,
+   heslo do Hlídače → Uložit → Zálohovat teď. Na stránce Stav zkontrolujte řádek „Kopie do …“.
+
+> **Pozor: `nofail` je povinné.** Bez něj Raspberry Pi při vytažené nebo vadné flashce **nenaběhne**
+> (zůstane v nouzovém režimu) a doma **nepůjde internet**, protože Hlídač je DNS celé sítě.
+> Po úpravě fstab vždy restartujte jednou s flashkou a jednou bez ní, dokud jste u Raspberry Pi.
+
+Bez připojené flashky Hlídač do adresáře nic nezapíše (adresář je pak na SD kartě a to Hlídač pozná) a Stav ukáže chybu.
 
 ---
 

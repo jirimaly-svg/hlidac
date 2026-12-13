@@ -318,9 +318,26 @@ Před obnovou se současný stav uloží jako záloha „před obnovou“, takž
 Záloha obsahuje i heslo k routeru a token Telegramu – nešifrovaná (`.db.gz`) patří jen na tvůj disk nebo flashku.
 Od verze 1.9.0 je **stažená záloha zašifrovaná heslem do Hlídače** zadaným při stažení (`.db.gz.sifr`,
 scrypt + ChaCha20-Poly1305). Při obnově šifrované zálohy se vyplní i „heslo zálohy“ = heslo do Hlídače
-platné v době stažení (prázdné = stejné jako současné); po obnově se přihlásíš znovu. Zálohy stažené dřív
+platné v době vzniku zálohy (prázdné = stejné jako současné); po obnově se přihlásíš znovu. Zálohy stažené dřív
 (`.db.gz`) šifrované nejsou – smaž je. Starší verze Hlídače (třeba na záložní SD kartě) šifrovanou zálohu
 neobnoví: nejdřív ji aktualizuj, nebo zálohu stáhni se zaškrtnutým „bez šifrování“.
+
+**Záloha mimo kartu.** Zálohy ve `zalohy` leží na stejné SD kartě jako databáze. Stránka **Stav** proto ukazuje,
+kdy byla záloha naposledy mimo kartu, a když je to víc než 7 dní (nebo nikdy), pošle Hlídač upozornění
+„Stav Hlídače“ – nejvýš jednou za týden. Mimo kartu se záloha dostane dvěma způsoby:
+
+- **stažením** (Nastavení → Zálohy databáze → Stáhnout),
+- **kopií na flashku**: v poli „Kopírovat zálohy také do adresáře“ zadej `/media/hlidac-zaloha` a heslo do Hlídače.
+  Po každé denní záloze se tam uloží jen šifrovaná kopie `.db.gz.sifr` (nikdy nešifrovaná databáze) a drží se
+  posledních 7. Šifruje se heslem do Hlídače platným v době vzniku kopie – při obnově ho vyplň jako „heslo zálohy“.
+  Po změně hesla jdou starší kopie otevřít jen starým heslem. Kopii z flashky obnoví jen Hlídač 1.14.0 a novější.
+  Služba Hlídače smí kromě svých dat zapisovat jen do `/media/hlidac-zaloha`; jak tam flashku připojit, popisuje
+  [Přechod na Raspberry Pi, oddíl F](PRECHOD_NA_RASPBERRY.md#f-zálohy). Když flashka není připojená, nezapíše se
+  nic – ani na SD kartu (Hlídač pozná, že adresář leží na stejné kartě jako databáze) – a Stav ukáže chybu.
+  Po novém nastavení hesla (reset) je potřeba kopii nastavit znovu s heslem.
+
+**Ověřit poslední zálohu** (tlačítko v Nastavení → Zálohy databáze) rozbalí nejnovější zálohu do dočasného souboru,
+zkontroluje, že je to neporušená databáze Hlídače, a soubor smaže. Nic neobnovuje.
 
 ```toml
 [backup]

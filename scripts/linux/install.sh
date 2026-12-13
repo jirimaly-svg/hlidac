@@ -27,6 +27,7 @@ umask 022
 APP_DIR=/opt/hlidac
 VENV=$APP_DIR/venv
 DATA_DIR=/var/lib/hlidac
+BACKUP_USB_DIR=/media/hlidac-zaloha     # přípojný bod flashky pro kopie záloh (docs/PRECHOD_NA_RASPBERRY.md, F)
 SVC_USER=hlidac
 UNIT_FILE=/etc/systemd/system/hlidac.service
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/hlidac.conf
@@ -259,6 +260,14 @@ step "Data v $DATA_DIR"
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR"
 chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"     # -P (výchozí): symlinky nenásleduje
 chmod 0700 "$DATA_DIR"
+# Přípojný bod pro flashku se zálohami - mimo $DATA_DIR (chown -R výše by sahal na flashku).
+# Bez připojené flashky do něj služba nezapíše (adresář patří rootovi, Hlídač pozná i stejnou kartu).
+# Připojená flashka (mountpoint) se nechá, jak je: install -d by na FAT/exFAT chown neprovedl a skončil chybou.
+if [ -L "$BACKUP_USB_DIR" ]; then
+    warn "$BACKUP_USB_DIR je symbolický odkaz – nechávám ho být (kopie záloh na flashku nemusí fungovat)."
+elif ! mountpoint -q "$BACKUP_USB_DIR" 2>/dev/null; then
+    install -d -o root -g root -m 0755 "$BACKUP_USB_DIR"
+fi
 # Vše uvnitř datového adresáře (patří službě) dělá uživatel služby, ne root: root by mohl přes
 # symlink, který kompromitovaná služba podstrčí mezi kontrolou a zápisem, přepsat cizí soubor
 # (posudek S1). Python s -I a z / (ne z rozbaleného ZIPu v aktuální složce).
@@ -394,6 +403,8 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=$DATA_DIR
+# volitelná šifrovaná kopie záloh na flashku (Nastavení → Zálohy); "-" = nevadí, když adresář chybí
+ReadWritePaths=-$BACKUP_USB_DIR
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

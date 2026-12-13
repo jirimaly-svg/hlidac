@@ -175,7 +175,17 @@ def backups(home: Path, db) -> dict:
         downloaded = int(db.get_setting("backup_downloaded") or 0) or None
     except (TypeError, ValueError):
         downloaded = None
-    return {"last": regular[0]["ts"] if regular else None, "count": len(items), "downloaded": downloaded}
+    out = {"last": regular[0]["ts"] if regular else None, "count": len(items), "downloaded": downloaded,
+           "offcard": None, "copy_dir": "", "copy_last": None, "copy_error": ""}
+    try:
+        out["offcard"] = backup.offcard_last(db)
+        out["copy_dir"] = (db.get_setting(backup.S_COPY_DIR) or "").strip()
+        if out["copy_dir"]:
+            out["copy_last"] = int(db.get_setting(backup.S_COPY_LAST) or 0) or None
+            out["copy_error"] = db.get_setting(backup.S_COPY_ERROR) or ""
+    except (TypeError, ValueError):
+        pass
+    return out
 
 
 def collect(svc, now: float | None = None) -> dict:
@@ -232,6 +242,11 @@ def issues(info: dict, now: float) -> list[str]:
         out.append(f"Web {w} neběží (Nastavení → Hlídání webů).")
     out.extend(oscheck.issues(info.get("os")))
     b = info.get("backups") or {}
-    if not b.get("downloaded") or now - b["downloaded"] > BACKUP_WARN_DAYS * 86400:
-        out.append("Záloha nebyla stažena mimo tento počítač déle než 7 dní (Nastavení → Zálohy).")
+    off = b.get("offcard") or b.get("downloaded")
+    if not off or now - off > BACKUP_WARN_DAYS * 86400:
+        out.append("Záloha nebyla mimo kartu (stažená nebo zkopírovaná na flashku) déle než 7 dní "
+                   "(Nastavení → Zálohy).")
+    if b.get("copy_dir"):
+        if b.get("copy_error"):
+            out.append(f"Kopie záloh do {b['copy_dir']} neproběhla: {b['copy_error']}.")
     return out

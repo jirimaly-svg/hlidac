@@ -50,6 +50,7 @@ class Services:
         self.blocker = None
         self._stop = threading.Event()
         self._backup_lock = threading.Lock()
+        self._copy_lock = threading.Lock()      # kopie na flashku: nejvýš jedna naráz
         self._prev_excepthook = None
         for msg in self.cfg.errors:
             log.error("Konfigurace: %s", msg)
@@ -204,9 +205,15 @@ class Services:
             except Exception:
                 log.exception("Údržba selhala")
             try:
-                self.backup_if_due()
+                self.backup_if_due(copy_wait=False)    # zaseknutá flashka nesmí zastavit údržbu
             except Exception:
                 log.exception("Kontrola zálohy selhala")
+            if not self.cfg.trial:      # zkušební verze běží jen občas a upozornění má vypnutá
+                try:
+                    from .backup import remind_offcard
+                    remind_offcard(self.db, self.cfg.home)
+                except Exception:
+                    log.exception("Připomínka zálohy mimo kartu selhala")
             if not self.cfg.trial:
                 try:
                     from .update import daily_check
@@ -237,8 +244,9 @@ class Services:
                 except Exception:
                     log.exception("Úklid dat z čidel selhal")
 
-    def backup_if_due(self, force: bool = False):
-        """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None."""
+    def backup_if_due(self, force: bool = False, copy_wait: bool = True):
+        """Denní záloha databáze (při údržbě), nebo hned (force). Vrací cestu, nebo None.
+        Po záloze volitelná kopie na flashku; copy_wait=False ji pustí ve vlastním vlákně."""
         from . import backup
         if not force and not (self.cfg.backup_enabled
                               and backup.due(int(self.db.get_setting("backup_last") or 0))):
@@ -252,7 +260,30 @@ class Services:
                 return None
             self.db.set_setting("backup_last", str(int(time.time())))
             self.db.set_setting("backup_error", "")
-            return path
+        self._copy_backup(path, copy_wait)
+        return path
+
+    def _copy_backup(self, path, wait: bool) -> None:
+        """Volitelná šifrovaná kopie na flashku. Chyba jen do Stavu, záloha na kartě platí. Zaseknuté USB
+        (zápis visí) drží jen vlákno kopie; další kopie se do té doby nespustí."""
+        from . import backup
+        if not (self.db.get_setting(backup.S_COPY_DIR) or "").strip():
+            return
+        if not self._copy_lock.acquire(blocking=False):
+            self.db.set_setting(backup.S_COPY_ERROR, "předchozí kopie ještě běží (zaseknutá flashka?)")
+            return
+
+        def run():
+            try:
+                backup.copy_after_backup(self.db, path, self.cfg.db_path, self.cfg.backup_keep)
+            except Exception:
+                log.exception("Kopie zálohy do adresáře selhala")
+            finally:
+                self._copy_lock.release()
+        if wait:
+            run()
+        else:
+            threading.Thread(target=run, name="kopie-zalohy", daemon=True).start()
 
 
 def trial_safety(db: Database) -> list[str]:
