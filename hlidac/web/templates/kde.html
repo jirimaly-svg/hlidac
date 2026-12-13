@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Kde co najdu{% endblock %}
+{% import "_macros.html" as m with context %}
 {% block content %}
-<h1>Kde co najdu</h1>
-<div class="sub">Rejstřík funkcí Hlídače: na jaké stránce a v jakém oddílu co je. Hledání v hlavičce najde funkce i domény.</div>
+{{ m.page_head('Kde co najdu',
+     'Rejstřík funkcí Hlídače: na jaké stránce a v jakém oddílu co je. Hledání v hlavičce najde funkce i domény.',
+     toc=skupiny_toc) }}
 
 <form class="row panel" method="get" action="/kde" style="margin:12px 0 16px">
   <label for="kde-q" class="sr-only">Hledat funkci</label>
@@ -20,7 +22,7 @@
 
 <div class="grid g2">
 {% for skupina, polozky in skupiny %}
-  <section class="panel">
+  <section class="panel" id="{{ kotvy[skupina] }}">
     <h2>{{ skupina }}</h2>
     {% for p in polozky %}
     <div class="kv"><span><a href="{{ p.odkaz }}">{{ p.nazev }}</a>{% if p.popis %} <span class="small muted">– {{ p.popis }}</span>{% endif %}

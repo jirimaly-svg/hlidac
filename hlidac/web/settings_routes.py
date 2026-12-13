@@ -7,7 +7,6 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
@@ -15,6 +14,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Stre
 from .. import backup, fwcheck, lte, notify, routercheck, sifra, weby
 from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
+from . import kontext
+from .presun import zpet
 from .app import TG_CHAT_RE, TG_TOKEN_RE, hash_password, log, running_as_service, verify_password
 
 
@@ -27,16 +28,14 @@ def register(app: FastAPI, ctx) -> None:
     list_job = {"running": False, "message": None}   # stav aktualizace seznamů na pozadí
     sessions = ctx.sessions
     trial = ctx.trial
+    k = kontext.pro(svc)            # sdílené počty s mezipamětí (Stav, Nastavení, Přehled)
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, msg: str | None = None, at: str | None = None):
         with db.session() as conn:
             sources = [dict(r) for r in conn.execute("SELECT * FROM list_sources ORDER BY id")]
-            db_stats = {
-                "queries": conn.execute("SELECT COUNT(*) FROM dns_queries").fetchone()[0],
-                "domains": conn.execute("SELECT COUNT(*) FROM domains").fetchone()[0],
-            }
-        size_mb = round(Path(db.path).stat().st_size / 1e6, 1) if Path(db.path).exists() else 0
+        db_stats = k.db_stats()
+        size_mb = db_stats["size_mb"]
         return render(request, "settings.html", sources=sources, cfg=svc.cfg, msg=msg,
                       msg_at=at if at == "notify" else None,
                       job=list_job, disc=svc.discovery, rec=svc.recorder, db_stats=db_stats,
@@ -47,13 +46,7 @@ def register(app: FastAPI, ctx) -> None:
                       fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db), blk=_blocking_ctx(),
                       web_sites=weby.load_sites(db), web_state=weby.load_state(db),
                       lte_on=lte.load_settings(db).enabled,
-                      backups=backup.list_backups(svc.cfg.home),
-                      bak_last=int(db.get_setting("backup_last") or 0),
-                      bak_error=db.get_setting("backup_error") or "",
-                      restore_pending=backup.has_pending(svc.cfg.home),
-                      bak_copy={"dir": db.get_setting(backup.S_COPY_DIR) or "",
-                                "last": int(db.get_setting(backup.S_COPY_LAST) or 0),
-                                "error": db.get_setting(backup.S_COPY_ERROR) or ""},
+                      **k.zalohy(),
                       restored=getattr(svc, "restored", False),
                       under_systemd=running_as_service(), oui=_oui_info())
 
@@ -63,25 +56,10 @@ def register(app: FastAPI, ctx) -> None:
 
     # ------------------------------------------------------------ aktualizace
     def _update_ctx() -> dict:
-        from .. import update
-        try:
-            latest = json.loads(db.get_setting("update_latest") or "null")
-        except ValueError:
-            latest = None
-        return {
-            "has_token": bool(db.get_setting("update_github_token")),
-            "latest": latest, "latest_date": update.fmt_date(latest["date"]) if latest else "",
-            "newer": update.is_newer(latest) if latest else None,
-            "error": db.get_setting("update_error") or "",
-            "checked": int(float(db.get_setting("update_checked") or 0)),
-            "can_update": update.can_update(svc.cfg.home), "pending": update.pending(svc.cfg.home),
-            "state": update.last_state(), "commit": update.current_commit(),
-            "previous": (prev := update.previous_release()), "previous_version": update.release_version(prev),
-            "branch": (latest or {}).get("branch", update.BRANCH),
-        }
+        return k.aktualizace()
 
     def _upd(msg: str):
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#update", status_code=303)
+        return zpet("/settings", "update", msg)
 
     def _check_now() -> str:
         from .. import update
@@ -142,7 +120,7 @@ def register(app: FastAPI, ctx) -> None:
 
     # ------------------------------------------------------------ zálohy
     def _bak(msg: str):
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#backup", status_code=303)
+        return zpet("/settings", "backup", msg)
 
     @app.post("/settings/backup/now")
     def backup_now():
@@ -265,7 +243,7 @@ def register(app: FastAPI, ctx) -> None:
         msg = f"Hlídané weby uloženy ({len(parsed)})" + (f" – přeskočeno: {', '.join(errors)}" if errors else "")
         if parsed:
             msg += ". První kontrola proběhne do 5 minut."
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#weby", status_code=303)
+        return zpet("/settings", "weby", msg)
 
     @app.post("/settings/blocking")
     def settings_blocking(categories: list[str] = Form([]), allow: str = Form("")):
@@ -278,7 +256,7 @@ def register(app: FastAPI, ctx) -> None:
             svc.blocker.reload(db)
         log.info("Nastavení blokování změněno: %s", ",".join(cats) or "vypnuto")
         msg = ("Blokování zapnuto: " + ", ".join(CATEGORIES[c] for c in cats)) if cats else "Blokování vypnuto"
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#blokovani", status_code=303)
+        return zpet("/settings", "blokovani", msg)
 
     @app.post("/settings/blocking/allow")
     def settings_blocking_allow(domain: str = Form("")):
@@ -286,7 +264,7 @@ def register(app: FastAPI, ctx) -> None:
         from .. import blocking
         new = blocking.parse_allow(domain)
         if not new:
-            return RedirectResponse("/settings?msg=" + quote("Neplatný název domény") + "#blokovani", status_code=303)
+            return zpet("/settings", "blokovani", "Neplatný název domény")
         cur = blocking.parse_allow(db.get_setting(blocking.SET_ALLOW) or "")
         if new[0] not in cur:
             cur.append(new[0])
@@ -294,9 +272,8 @@ def register(app: FastAPI, ctx) -> None:
             if getattr(svc, "blocker", None):
                 svc.blocker.reload(db)
             log.info("Doména přidána do výjimek blokování: %s", new[0])
-        _blk_cache["top"] = [t for t in _blk_cache["top"] if t["name"] != new[0]]
-        return RedirectResponse("/settings?msg=" + quote(f"{new[0]} se už nebude blokovat") + "#blokovani",
-                                status_code=303)
+        k.bez_blokovane(new[0])
+        return zpet("/settings", "blokovani", f"{new[0]} se už nebude blokovat")
 
     @app.post("/settings/blocking/pause")
     def settings_blocking_pause(minutes: int = Form(30)):
@@ -309,7 +286,7 @@ def register(app: FastAPI, ctx) -> None:
         log.info("Blokování %s", f"pozastaveno na {minutes} min" if minutes else "obnoveno")
         msg = (f"Blokování pozastaveno na {minutes} min – pak se samo zapne" if minutes
                else "Blokování znovu běží")
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#blokovani", status_code=303)
+        return zpet("/settings", "blokovani", msg)
 
     @app.post("/settings/router-firmware")
     def router_firmware(enabled: str = Form(""), action: str = Form("save")):
@@ -321,36 +298,14 @@ def register(app: FastAPI, ctx) -> None:
             if enabled:
                 db.set_setting("fwcheck_checked", "0")   # první kontrola při nejbližší údržbě
             msg = "Kontrola nového firmwaru zapnuta" if enabled else "Kontrola nového firmwaru vypnuta"
-        return RedirectResponse("/settings?msg=" + quote(msg) + "#router", status_code=303)
-
-    _blk_cache = {"ts": 0.0, "n": 0, "top": []}
-    TOP_BLOCKED = 20
+        return zpet("/settings", "router", msg)
 
     def _blocking_ctx() -> dict:
-        from .. import blocking
-        b = getattr(svc, "blocker", None)
-        now = time.time()
-        if now - _blk_cache["ts"] > 300:            # COUNT přes den dotazů je na RPi drahý: mezipaměť 5 min
-            with db.session() as conn:
-                _blk_cache["n"] = conn.execute("SELECT COUNT(*) FROM dns_queries WHERE rcode='BLOCKED' AND ts>=?",
-                                               (int(now) - 86400,)).fetchone()[0]
-                # nejčastěji blokované domény za 24 h (kolik dotazů, z kolika zařízení) - kvůli výjimkám
-                _blk_cache["top"] = [
-                    {"name": n, "count": c, "clients": k} for n, c, k in conn.execute(
-                        "SELECT d.name, COUNT(*) AS c, COUNT(DISTINCT q.client_ip) FROM dns_queries q "
-                        "JOIN domains d ON d.id = q.domain_id WHERE q.rcode='BLOCKED' AND q.ts>=? "
-                        "GROUP BY q.domain_id ORDER BY c DESC, d.name LIMIT ?", (int(now) - 86400, TOP_BLOCKED))]
-            _blk_cache["ts"] = now
-        blocked = _blk_cache["n"]
-        return {"categories": set(b.categories) if b else set(), "paused": bool(b and b.paused),
-                "pause_until": b.pause_until if b else 0, "allow": db.get_setting(blocking.SET_ALLOW) or "",
-                "blocked_24h": blocked, "top": _blk_cache["top"], "list_domains": len(getattr(svc.categorizer, "_lists", {}) or {}),
-                "choices": [(c, CATEGORIES[c]) for c in blocking.BLOCKABLE]}
+        return k.blokovani()
 
     def _back(msg: str):
-        from urllib.parse import quote
         # zpráva se ukáže přímo u upozornění, ne nahoře na stránce, kam není vidět
-        return RedirectResponse("/settings?msg=" + quote(msg) + "&at=notify#notify", status_code=303)
+        return zpet("/settings", "notify", msg, at="notify")
 
     @app.post("/settings/notify")
     def notify_settings(request: Request, channel: str = Form(""), ntfy_url: str = Form(""), ntfy_token: str = Form(""),
@@ -559,9 +514,7 @@ def register(app: FastAPI, ctx) -> None:
         return True
 
     def _lists_busy():
-        from urllib.parse import quote
-        return RedirectResponse("/settings?msg=" + quote("Právě běží aktualizace nebo přepočet seznamů, "
-                                                         "zkus to za chvíli.") + "#lists", status_code=303)
+        return zpet("/settings", "lists", "Právě běží aktualizace nebo přepočet seznamů, zkus to za chvíli.")
 
     @app.post("/settings/lists/update")
     def lists_update(source_id: int = Form(0)):

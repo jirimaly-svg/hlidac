@@ -61,6 +61,83 @@ class Kontext:
         cfg = getattr(self.svc, "cfg", None)
         return dict(counts, size_mb=size_mb, retention_days=getattr(cfg, "retention_days", None))
 
+    # ------------------------------------------------------------ blokování
+    TOP_BLOCKED = 20
+
+    def blokovani_pocty(self) -> dict:
+        """Zablokované dotazy za 24 h a nejčastěji blokované domény (mezipaměť 5 min).
+        Jediný zdroj čísla „zablokováno za 24 h“ pro Stav, Nastavení i Přehled."""
+        def count() -> dict:
+            now = int(time.time())
+            with self.db.session() as conn:
+                n = conn.execute("SELECT COUNT(*) FROM dns_queries WHERE rcode='BLOCKED' AND ts>=?",
+                                 (now - 86400,)).fetchone()[0]
+                # nejčastěji blokované domény za 24 h (kolik dotazů, z kolika zařízení) - kvůli výjimkám
+                top = [{"name": name, "count": c, "clients": k} for name, c, k in conn.execute(
+                    "SELECT d.name, COUNT(*) AS c, COUNT(DISTINCT q.client_ip) FROM dns_queries q "
+                    "JOIN domains d ON d.id = q.domain_id WHERE q.rcode='BLOCKED' AND q.ts>=? "
+                    "GROUP BY q.domain_id ORDER BY c DESC, d.name LIMIT ?", (now - 86400, self.TOP_BLOCKED))]
+            return {"n": n, "top": top, "ts": now}
+        return self.cached("blokovani", count)
+
+    def blokovano_24h(self) -> int:
+        return self.blokovani_pocty()["n"]
+
+    def bez_blokovane(self, name: str) -> None:
+        """Doména právě přidaná do výjimek zmizí ze seznamu nejčastěji blokovaných hned,
+        ne až po přepočtu."""
+        with self._lock("blokovani"):
+            hit = self._cache.get("blokovani")
+            if hit:
+                val = dict(hit[1], top=[t for t in hit[1]["top"] if t["name"] != name])
+                self._cache["blokovani"] = (hit[0], val)
+
+    def blokovani(self) -> dict:
+        """Údaje pro oddíl Blokování (dřív ``_blocking_ctx`` v settings_routes)."""
+        from .. import blocking
+        from ..categorize import CATEGORIES
+        b = getattr(self.svc, "blocker", None)
+        pocty = self.blokovani_pocty()
+        return {"categories": set(b.categories) if b else set(), "paused": bool(b and b.paused),
+                "pause_until": b.pause_until if b else 0, "allow": self.db.get_setting(blocking.SET_ALLOW) or "",
+                "blocked_24h": pocty["n"], "top": pocty["top"],
+                "list_domains": len(getattr(self.svc.categorizer, "_lists", {}) or {}),
+                "choices": [(c, CATEGORIES[c]) for c in blocking.BLOCKABLE]}
+
+    # ------------------------------------------------------------ aktualizace a zálohy (bez mezipaměti, jen čtou)
+    def aktualizace(self) -> dict:
+        """Údaje pro oddíl Aktualizace (dřív ``_update_ctx`` v settings_routes)."""
+        import json
+        from .. import update
+        db, home = self.db, self.svc.cfg.home
+        try:
+            latest = json.loads(db.get_setting("update_latest") or "null")
+        except ValueError:
+            latest = None
+        return {
+            "has_token": bool(db.get_setting("update_github_token")),
+            "latest": latest, "latest_date": update.fmt_date(latest["date"]) if latest else "",
+            "newer": update.is_newer(latest) if latest else None,
+            "error": db.get_setting("update_error") or "",
+            "checked": int(float(db.get_setting("update_checked") or 0)),
+            "can_update": update.can_update(home), "pending": update.pending(home),
+            "state": update.last_state(), "commit": update.current_commit(),
+            "previous": (prev := update.previous_release()), "previous_version": update.release_version(prev),
+            "branch": (latest or {}).get("branch", update.BRANCH),
+        }
+
+    def zalohy(self) -> dict:
+        """Údaje pro oddíl Zálohy v Nastavení (seznam, poslední záloha, kopie do adresáře)."""
+        from .. import backup
+        db, home = self.db, self.svc.cfg.home
+        return {"backups": backup.list_backups(home),
+                "bak_last": int(db.get_setting("backup_last") or 0),
+                "bak_error": db.get_setting("backup_error") or "",
+                "restore_pending": backup.has_pending(home),
+                "bak_copy": {"dir": db.get_setting(backup.S_COPY_DIR) or "",
+                             "last": int(db.get_setting(backup.S_COPY_LAST) or 0),
+                             "error": db.get_setting(backup.S_COPY_ERROR) or ""}}
+
 
 def pro(svc) -> Kontext:
     """Kontext dané instance Hlídače (vytvoří se při prvním použití)."""

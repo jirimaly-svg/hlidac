@@ -100,7 +100,7 @@
     <div class="check"><div class="l">Odezva (medián)</div><div class="v">{{ (lat.p50 ~ ' ms') if lat and lat.p50 is not none else '—' }}</div></div>
     <div class="check"><div class="l">95 % dotazů do</div><div class="v {{ 'bad' if lat and lat.p95 is not none and lat.p95 > info.prahy.dns_ms else '' }}">{{ (lat.p95 ~ ' ms') if lat and lat.p95 is not none else '—' }}</div></div>
     <div class="check"><div class="l">Dotazů</div><div class="v">{{ z.total if z else '—' }}</div>
-      {% if z and z.blocked %}<div class="small muted">z toho zablokováno {{ z.blocked }}</div>{% endif %}
+      {% if blocked_24h %}<div class="small muted">zablokováno za 24 h: {{ blocked_24h }}</div>{% endif %}
       {% if r.dropped or r.failed %}<div class="small muted">nezapsáno {{ r.dropped + r.failed }}</div>{% endif %}</div>
   </div>
   {% set v6 = info.ipv6 %}
