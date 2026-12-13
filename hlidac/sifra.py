@@ -7,6 +7,10 @@ Formát souboru (všechna čísla big-endian):
     hlavička:  MAGIC (14 B) | verze (1 B = 1) | scrypt n (4 B) | r (2 B) | p (2 B)
                | sůl (16 B) | prefix nonce (4 B)
     bloky:     délka šifrového textu (4 B) | šifrový text | tag (16 B)
+Verze 2 (jen automatická kopie záloh do adresáře, Hlídač 1.14.0+) má v hlavičce navíc za solí
+file_salt (32 B, náhodná pro každý soubor) a prefix nonce samé nuly; klíč souboru =
+HKDF-SHA256(scrypt(heslo, sůl), salt=file_salt, info=MAGIC + b"v2"). Každá kopie tak má vlastní klíč,
+i když se scrypt počítal jen jednou (heslo služba nezná, ukládá se jen výsledek scryptu).
 Nonce bloku = prefix (4 B) + pořadí bloku (8 B). AAD = celá hlavička + pořadí bloku (8 B)
 + příznak posledního bloku (1 B) -> zkrácení, prohození i změna bloku se pozná jako chyba.
 Poslední blok existuje vždy (u prázdného souboru prázdný), po něm už nesmí nic být.
@@ -38,6 +42,10 @@ SUFFIX = ".sifr"
 
 _PARAMS = struct.Struct(">BIHH16s4s")          # verze, n, r, p, sůl, prefix nonce
 HEADER_LEN = len(MAGIC) + _PARAMS.size
+VERSION_KEY = 2                                # kopie s klíčem odvozeným pro každý soubor
+_PARAMS2 = struct.Struct(">BIHH16s32s4s")      # verze, n, r, p, sůl, file_salt, prefix nonce (nuly)
+HEADER_LEN2 = len(MAGIC) + _PARAMS2.size
+_ZERO_PREFIX = b"\x00" * 4
 _LEN = struct.Struct(">I")
 _AAD = struct.Struct(">QB")
 
@@ -70,9 +78,51 @@ def encrypt_stream(src_path, password: str) -> Iterator[bytes]:
     if not password:
         raise ValueError("prázdné heslo")
     from Crypto.Cipher import ChaCha20_Poly1305  # noqa: F401  (ověří, že knihovna je k dispozici)
-    salt, prefix = secrets.token_bytes(16), secrets.token_bytes(4)
+    salt = secrets.token_bytes(16)
+    return _encrypt(src_path, salt, _key(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P), secrets.token_bytes(4))
+
+
+# ------------------------------------------------- automatická kopie (bez hesla v paměti služby)
+# Kopie záloh do adresáře (flashka) vzniká bez uživatele, kdy heslo do Hlídače není k dispozici
+# (v DB je jen jeho hash). Při zapnutí kopie se proto z hesla jednou spočítá scrypt (vlastní sůl)
+# a uloží se sůl + výsledek („master“) - ne heslo. Každý soubor pak má vlastní náhodnou file_salt
+# a vlastní klíč z HKDF (formát verze 2), takže opakování nonce nehrozí. decrypt_to soubor otevře heslem.
+
+KEY_BLOB_LEN = 16 + 32
+_HKDF_INFO = MAGIC + b"v2"
+
+
+def derive_key_blob(password: str) -> bytes:
+    """Sůl (16 B) + master klíč (32 B) pro encrypt_stream_key. Heslo se nikam neukládá."""
+    if not password:
+        raise ValueError("prázdné heslo")
+    salt = secrets.token_bytes(16)
+    return salt + _key(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
+
+
+def _file_key(master: bytes, file_salt: bytes) -> bytes:
+    from Crypto.Hash import SHA256
+    from Crypto.Protocol.KDF import HKDF
+    return HKDF(master, 32, file_salt, SHA256, context=_HKDF_INFO)
+
+
+def encrypt_stream_key(src_path, blob: bytes) -> Iterator[bytes]:
+    """Jako encrypt_stream, ale s uloženým master klíčem: formát verze 2, klíč pro každý soubor zvlášť."""
+    if len(blob) != KEY_BLOB_LEN:
+        raise ValueError("neplatný klíč")
+    from Crypto.Cipher import ChaCha20_Poly1305  # noqa: F401
+    salt, master = blob[:16], blob[16:]
+    file_salt = secrets.token_bytes(32)
+    header = MAGIC + _PARAMS2.pack(VERSION_KEY, SCRYPT_N, SCRYPT_R, SCRYPT_P, salt, file_salt, _ZERO_PREFIX)
+    return _encrypt_header(src_path, header, _file_key(master, file_salt), _ZERO_PREFIX)
+
+
+def _encrypt(src_path, salt: bytes, key: bytes, prefix: bytes) -> Iterator[bytes]:
     header = MAGIC + _PARAMS.pack(VERSION, SCRYPT_N, SCRYPT_R, SCRYPT_P, salt, prefix)
-    key = _key(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
+    return _encrypt_header(src_path, header, key, prefix)
+
+
+def _encrypt_header(src_path, header: bytes, key: bytes, prefix: bytes) -> Iterator[bytes]:
     f = open(src_path, "rb")
 
     def gen() -> Iterator[bytes]:
@@ -115,12 +165,24 @@ def decrypt_to(src_fileobj: BinaryIO, dst_path, password: str) -> str | None:
         header = _read_exact(src_fileobj, HEADER_LEN)
         if not is_encrypted(header):
             raise _Bad()
-        ver, n, r, p, salt, prefix = _PARAMS.unpack(header[len(MAGIC):])
-        # verze 1 = přesně tyhle parametry; jiné parametry jen s vyšší VERSION (podvržený soubor
-        # tak nemůže vynutit slabý ani paměťově drahý scrypt)
-        if ver != VERSION or (n, r, p) != (SCRYPT_N, SCRYPT_R, SCRYPT_P):
+        ver = header[len(MAGIC)]
+        if ver == VERSION:
+            ver, n, r, p, salt, prefix = _PARAMS.unpack(header[len(MAGIC):])
+            file_salt = None
+        elif ver == VERSION_KEY:
+            header += _read_exact(src_fileobj, HEADER_LEN2 - HEADER_LEN)
+            ver, n, r, p, salt, file_salt, prefix = _PARAMS2.unpack(header[len(MAGIC):])
+            if prefix != _ZERO_PREFIX:
+                raise _Bad()
+        else:
+            raise _Bad()
+        # parametry scryptu jsou pevné (i ve verzi 2): podvržený soubor tak nemůže vynutit slabý ani
+        # paměťově drahý scrypt
+        if (n, r, p) != (SCRYPT_N, SCRYPT_R, SCRYPT_P):
             raise _Bad()
         key = _key(password, salt, n, r, p)
+        if file_salt is not None:
+            key = _file_key(key, file_salt)
         fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as out:
             index = 0

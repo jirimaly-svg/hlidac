@@ -3,6 +3,19 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.14.0 – 13. 12. 2026
+
+- Stránka Stav ukazuje, kdy byla záloha naposledy mimo SD kartu (stažená nebo zkopírovaná na flashku).
+  Když je to víc než 7 dní, přijde upozornění „Stav Hlídače“ – nejvýš jednou za týden.
+- Nové nastavení „Kopírovat zálohy také do adresáře“ (Nastavení → Zálohy databáze): po každé denní záloze
+  se do zadaného adresáře, třeba na flashku, uloží šifrovaná kopie (`.db.gz.sifr`) a drží se posledních 7.
+  Šifruje se heslem do Hlídače platným v době vzniku kopie; po změně hesla jdou starší kopie otevřít jen starým
+  heslem. Kopii z flashky obnoví jen Hlídač 1.14.0 a novější (stažené zálohy fungují i ve starších).
+  Vytažená flashka nic nerozbije a na SD kartu se místo ní nic nezapíše, jen to ukáže Stav.
+- Instalace připraví adresář `/media/hlidac-zaloha` pro flashku a dovolí službě zapisovat jen tam.
+  Jak flashku připojit, popisuje návod Přechod na Raspberry Pi, oddíl F.
+- Tlačítko „Ověřit poslední zálohu“ zkontroluje, že nejnovější záloha jde otevřít a není poškozená.
+
 ## 1.10.0 – 12. 12. 2026
 
 - Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.
