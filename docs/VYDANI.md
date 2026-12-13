@@ -20,7 +20,12 @@ Víc PR se proto slučuje do jedné verze a nasadí se najednou: jedna aktualiza
   Od verze 1.9.0 je stažená záloha šifrovaná heslem do Hlídače – to si zapamatuj. Ve starší verzi se
   stáhne nešifrovaná `.db.gz` s heslem k routeru a tokeny – patří jen na tvůj disk.
   Podrobnosti: [příručka – Zálohy databáze](PRIRUCKA.md#zálohy-databáze).
+  Pokud už máš nastavenou kopii na flashku, stačí zkontrolovat, že Stav systému ukazuje čerstvou „Kopii do …“.
 - Aktualizace sama uloží na kartu ještě zálohu „před aktualizací“; stažená kopie tě chrání, kdyby selhala karta.
+- **Raspberry Pi s verzí 1.7.3 (nebo jinou starší než 1.16.0):** jde se rovnou na nejnovější verzi, mezilehlé
+  verze (1.8.0 až 1.15.0) se nenainstalují postupně. Databáze se doplní sama, žádný ruční krok nehrozí; vrácením
+  na starší verzi o data nepřijdeš. Aktualizace při tom sama připraví i prázdný adresář `/media/hlidac-zaloha`
+  pro kopie záloh – flashku do něj připojíš až potom ([Přechod na Raspberry Pi, oddíl F](PRECHOD_NA_RASPBERRY.md#f-zálohy)).
 
 ## Aktualizace
 

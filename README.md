@@ -25,7 +25,7 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.md).
 
 - **DNS a zařízení** – inventář zařízení v síti, jejich DNS dotazy a kategorie (reklama, sledování, telemetrie, malware); viz [Jak to funguje](#jak-to-funguje).
-- **Upozornění** – nové zařízení, nová nebo škodlivá doména, neobvyklé odesílání dat: [Upozornění](docs/PRIRUCKA.md#upozornění) a [do mobilu](docs/PRIRUCKA.md#upozornění-do-mobilu) (Telegram, ntfy, [denní souhrn](docs/PRIRUCKA.md#denní-souhrn-volitelný), [SMS z routeru](docs/PRIRUCKA.md#sms-z-routeru)).
+- **Upozornění** – nové zařízení, nová nebo škodlivá doména, neobvyklé odesílání dat, signál LTE horší než obvykle, IPv6 v síti, noční klid: [Upozornění](docs/PRIRUCKA.md#upozornění) a [do mobilu](docs/PRIRUCKA.md#upozornění-do-mobilu) (Telegram, ntfy, [denní souhrn](docs/PRIRUCKA.md#denní-souhrn-volitelný), [SMS z routeru](docs/PRIRUCKA.md#sms-z-routeru)).
 - **LTE a počasí** – signál, odezva, výpadky a vliv počasí na připojení, výhled na 48 h: [Kvalita připojení (LTE)](docs/PRIRUCKA.md#kvalita-připojení-lte), [Počasí a LTE](docs/PRIRUCKA.md#počasí-a-lte).
 - **Meteostanice** – vlastní Ecowitt (WS69, GW2000, WH31) přímo po domácí síti: [Vlastní meteostanice Ecowitt](docs/PRIRUCKA.md#vlastní-meteostanice-ecowitt).
 - **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii: [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
@@ -34,9 +34,9 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), stránka Hlídání webů v menu.
 - **Blokování reklam a sledování** – volitelné, v Nastavení; při chybě se dotaz vždy přepošle beze změny.
 - **Wake-on-LAN** – zapnutí herního PC na dálku: [Wake-on-LAN](docs/PRIRUCKA.md#wake-on-lan-zapnutí-počítače-na-dálku).
-- **Stav systému** – teplota, napájení, karta, paměť a odezva DNS Raspberry Pi (stránka Stav systému v menu).
-- **Zálohy** – denní záloha databáze, stažení šifrované zálohy a obnova: [Zálohy databáze](docs/PRIRUCKA.md#zálohy-databáze).
-- **Aktualizace** – tlačítkem s návratem na předchozí verzi: [Aktualizace a odinstalace](docs/PRIRUCKA.md#aktualizace-a-odinstalace).
+- **Stav systému** – teplota, napájení, karta, paměť, dlouhodobé vytížení, odezva DNS a rozbor „Proč je DNS pomalé“, IPv6 v síti a stáří zálohy mimo kartu: [Stav systému](docs/PRIRUCKA.md#stav-systému).
+- **Zálohy** – denní záloha databáze, stažení šifrované zálohy, šifrovaná kopie na flashku, připomínka zálohy mimo SD kartu, ověření a obnova: [Zálohy databáze](docs/PRIRUCKA.md#zálohy-databáze).
+- **Aktualizace** – tlačítkem s návratem na předchozí verzi a kontrolou po aktualizaci: [Aktualizace a odinstalace](docs/PRIRUCKA.md#aktualizace-a-odinstalace), [docs/VYDANI.md](docs/VYDANI.md).
 - **Vzdálený přístup** – z mobilu mimo domov přes Tailscale: [Přístup z mobilu mimo domov](docs/PRIRUCKA.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné).
 
 ## Jak to funguje
@@ -142,7 +142,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 
 - **Mezera v běhu:** po spuštění Hlídač pozná, že neběžel déle než 10 minut, a pošle upozornění s časem a pravděpodobnou příčinou.
 - **DNS senzor neběží** déle než 5 minut: upozornění vždy.
-- **Paměť a DNS:** Hlídač upozorní, když sám zabírá víc než 300 MB paměti; na stránce Stav systému je rozbor, proč je DNS pomalé (LTE, interní jména, nebo Hlídač) – viz [příručka](docs/PRIRUCKA.md#stav-systému).
+- **Paměť a DNS:** Hlídač upozorní, když sám zabírá víc než 300 MB paměti; na stránce Stav systému je rozbor, proč je DNS pomalé (LTE, interní jména, nebo Hlídač) – viz [příručka](docs/PRIRUCKA.md#proč-je-dns-pomalé).
 - **Zvenku (volitelně):** když stojí celé Raspberry Pi, nemůže Hlídač poslat nic. V **Nastavení → Upozornění do mobilu**
   jde vložit Ping URL bezplatné služby [healthchecks.io](https://healthchecks.io) (kontrola: Period 5 min, Grace 10 min,
   v Integrations připojit Telegram nebo ntfy). Hlídač ji volá každých 5 minut jen tehdy, když je v pořádku;

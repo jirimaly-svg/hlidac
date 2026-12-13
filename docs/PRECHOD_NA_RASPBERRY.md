@@ -144,6 +144,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
       Když chat nenajde, napište botovi `ahoj`, nebo zjistěte chat ID u `@userinfobot` a vepište ho (jen číslice)
       a dejte **Uložit**. Pak *Poslat zkušební upozornění* – zpráva musí přijít.
 
+- [ ] **Kontrola po instalaci:** Nastavení → Aktualizace → *Zkontrolovat po aktualizaci* (nebo `python -m hlidac overit`) – výklad řádků OK / POZOR / CHYBA je ve [VYDANI.md](VYDANI.md#kontrola-po-aktualizaci).
 - [ ] **Zkouška restartu** (ověří, že Hlídač naběhne i po výpadku proudu – před přepnutím routeru nejdůležitější):
   ```
   sudo reboot
@@ -266,7 +267,7 @@ Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když
       [Zálohy databáze](PRIRUCKA.md#zálohy-databáze). Aktualizace Hlídače tlačítkem i ručně ZIPem:
       [Aktualizace a odinstalace](PRIRUCKA.md#aktualizace-a-odinstalace).
 - [ ] Nebo (i navíc) nastavte **kopii na flashku** – postup níže. Ukládá se jen šifrovaná kopie, chybějící flashka
-      nic nerozbije. Stránka Stav ukazuje, kdy byla záloha naposledy mimo kartu, a po 7 dnech bez ní přijde upozornění.
+      nic nerozbije. Stránka Stav systému ukazuje, kdy byla záloha naposledy mimo kartu, a po 7 dnech bez ní přijde upozornění.
 - [ ] Občas klikněte na **Ověřit poslední zálohu** – zkontroluje, že záloha jde otevřít.
 - Celé Raspberry Pi se obnoví **čistou instalací (oddíl B) a obnovou zálohy** – systém není potřeba zálohovat
   jako obraz karty. Obnovu si jednou za čas vyzkoušejte na náhradní kartě, ať víte, že záloha i heslo fungují.
@@ -274,7 +275,7 @@ Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když
 ### Flashka pro kopie záloh
 
 > **Neověřeno na hardwaru.** Hlavně není vyzkoušené, jestli je flashka připojená až po startu služby Hlídače
-> pro službu zapisovatelná. Po nastavení se podívejte na stránku Stav – řádek „Kopie do …“ musí ukázat čas, ne chybu.
+> pro službu zapisovatelná. Po nastavení se podívejte na stránku Stav systému – řádek „Kopie do …“ musí ukázat čas, ne chybu.
 
 Instalace Hlídače připraví prázdný adresář `/media/hlidac-zaloha` a dovolí službě zapisovat jen tam.
 Flashku tam připojte natrvalo přes `/etc/fstab` (v SSH na Raspberry Pi):
@@ -289,13 +290,13 @@ Flashku tam připojte natrvalo přes `/etc/fstab` (v SSH na Raspberry Pi):
      a po připojení jednou `sudo chown hlidac:hlidac /media/hlidac-zaloha && sudo chmod 700 /media/hlidac-zaloha`
 3. `sudo systemctl daemon-reload && sudo mount /media/hlidac-zaloha`, pak `sudo systemctl restart hlidac`.
 4. V Hlídači: Nastavení → Zálohy databáze → „Kopírovat zálohy také do adresáře“ = `/media/hlidac-zaloha`,
-   heslo do Hlídače → Uložit → Zálohovat teď. Na stránce Stav zkontrolujte řádek „Kopie do …“.
+   heslo do Hlídače → Uložit → Zálohovat teď. Na stránce Stav systému zkontrolujte řádek „Kopie do …“.
 
 > **Pozor: `nofail` je povinné.** Bez něj Raspberry Pi při vytažené nebo vadné flashce **nenaběhne**
 > (zůstane v nouzovém režimu) a doma **nepůjde internet**, protože Hlídač je DNS celé sítě.
 > Po úpravě fstab vždy restartujte jednou s flashkou a jednou bez ní, dokud jste u Raspberry Pi.
 
-Bez připojené flashky Hlídač do adresáře nic nezapíše (adresář je pak na SD kartě a to Hlídač pozná) a Stav ukáže chybu.
+Bez připojené flashky Hlídač do adresáře nic nezapíše (adresář je pak na SD kartě a to Hlídač pozná) a Stav systému ukáže chybu.
 
 ---
 

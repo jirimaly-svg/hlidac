@@ -8,7 +8,7 @@ Windows se nepodporuje.
 ## Obsah
 
 - [Instalace a provoz](#instalace-a-provoz): [Jak zjistit, že běží](#jak-zjistit-že-běží),
-  [Stav systému a vytížení](#stav-systému-a-vytížení), [Wake-on-LAN](#wake-on-lan-zapnutí-počítače-na-dálku),
+  [Wake-on-LAN](#wake-on-lan-zapnutí-počítače-na-dálku),
   [Aktualizace a odinstalace](#aktualizace-a-odinstalace), [Přenos na jiný počítač](#přenos-na-jiný-počítač),
   [Co instalace na systému změní](#co-instalace-na-systému-změní)
 - [Upozornění](#upozornění)
@@ -38,14 +38,7 @@ Sekce, které zůstaly v README: [Nouzový postup](../README.md#nouzový-postup)
 - **Log:** `journalctl -u hlidac -f` (živě, ukončíš Ctrl+C), případně `journalctl -u hlidac -n 100`.
 - Ruční restart: `sudo systemctl restart hlidac`, zastavení: `sudo systemctl stop hlidac`
   (po zastavení nefunguje DNS v síti, pokud je router nastavený na Hlídač).
-
-### Stav systému a vytížení
-
-Stránka **Stav systému** (v menu) ukazuje napájení, teplotu, místo na kartě, paměť, odezvu DNS, aktualizace
-systému a zálohy. Sekce **Vytížení Raspberry Pi (7 dní)** shrnuje měření, která Hlídač zapisuje každých 5 minut
-(volná paměť, swap, procesor, zátěž, teplota, zpomalování procesoru; drží se 30 dní), a slovně vyhodnotí, jestli
-paměť a procesor stačí. Hlášku „Paměti je málo – zvážit zram“ berte jako podklad k rozhodnutí: Hlídač sám nic
-neinstaluje ani nemění a žádné upozornění kvůli vytížení neposílá. Souhrn se ukáže po první hodině měření.
+- Teplota, napájení, paměť, zálohy a vytížení Raspberry Pi: stránka **Stav systému**, viz [Stav systému](#stav-systému).
 
 ### Wake-on-LAN: zapnutí počítače na dálku
 
@@ -337,10 +330,21 @@ Každý multiplex pak přichází jako čidlo `tv-k<kanál>` (naladěno, síla s
 
 ## Stav systému
 
-Stránka **Stav systému** (`/stav`) ukazuje počítač s Hlídačem: napájení, teplotu, místo na kartě, paměť
-systému i samotného Hlídače (teď a špička za 24 h), swap a na Raspberry Pi kolik MB se za 24 h zapsalo
-na SD kartu (opotřebení karty; na PC se sekce neukáže). Když Hlídač zabírá víc než 300 MB paměti, přijde
-upozornění „Stav Hlídače“ (nejvýš jednou za 6 hodin); práh jde změnit v nastavení `health_rss_mb`.
+Stránka **Stav systému** (`/stav`, v menu) ukazuje počítač s Hlídačem: napájení, teplotu, místo na kartě,
+paměť systému i samotného Hlídače (teď a špička za 24 h), swap, aktualizace systému, zálohy a na Raspberry Pi
+kolik MB se za 24 h zapsalo na SD kartu (opotřebení karty; na PC se sekce neukáže). Když Hlídač zabírá
+víc než 300 MB paměti, přijde upozornění „Stav Hlídače“ (nejvýš jednou za 6 hodin); práh jde změnit
+v nastavení `health_rss_mb`. Další části:
+
+- **Vytížení Raspberry Pi (7 dní):** Hlídač každých 5 minut zapíše volnou paměť, swap, procesor, zátěž,
+  teplotu a zpomalování procesoru (drží se 30 dní). Stránka ukáže medián a horších 5 % měření a slovně
+  vyhodnotí, jestli paměť a procesor stačí. Hlášku „Paměti je málo – zvážit zram“ berte jako podklad
+  k rozhodnutí: Hlídač sám nic neinstaluje ani nemění a kvůli vytížení neposílá žádné upozornění.
+  Souhrn se ukáže po první hodině měření.
+- **IPv6 v domácí síti:** řádek upozorní, když router rozdává IPv6 DNS operátora a zařízení tak obcházejí
+  Hlídače (podrobně v [Upozornění](#upozornění)).
+- **Záloha mimo kartu:** kdy byla záloha naposledy stažená nebo zkopírovaná na flashku, a řádek „Kopie do …“
+  (podrobně v [Zálohy databáze](#zálohy-databáze)).
 
 ### Proč je DNS pomalé
 
@@ -365,7 +369,7 @@ platné v době vzniku zálohy (prázdné = stejné jako současné); po obnově
 (`.db.gz`) šifrované nejsou – smaž je. Starší verze Hlídače (třeba na záložní SD kartě) šifrovanou zálohu
 neobnoví: nejdřív ji aktualizuj, nebo zálohu stáhni se zaškrtnutým „bez šifrování“.
 
-**Záloha mimo kartu.** Zálohy ve `zalohy` leží na stejné SD kartě jako databáze. Stránka **Stav** proto ukazuje,
+**Záloha mimo kartu.** Zálohy ve `zalohy` leží na stejné SD kartě jako databáze. Stránka **Stav systému** proto ukazuje,
 kdy byla záloha naposledy mimo kartu, a když je to víc než 7 dní (nebo nikdy), pošle Hlídač upozornění
 „Stav Hlídače“ – nejvýš jednou za týden. Mimo kartu se záloha dostane dvěma způsoby:
 
@@ -376,7 +380,7 @@ kdy byla záloha naposledy mimo kartu, a když je to víc než 7 dní (nebo nikd
   Po změně hesla jdou starší kopie otevřít jen starým heslem. Kopii z flashky obnoví jen Hlídač 1.14.0 a novější.
   Služba Hlídače smí kromě svých dat zapisovat jen do `/media/hlidac-zaloha`; jak tam flashku připojit, popisuje
   [Přechod na Raspberry Pi, oddíl F](PRECHOD_NA_RASPBERRY.md#f-zálohy). Když flashka není připojená, nezapíše se
-  nic – ani na SD kartu (Hlídač pozná, že adresář leží na stejné kartě jako databáze) – a Stav ukáže chybu.
+  nic – ani na SD kartu (Hlídač pozná, že adresář leží na stejné kartě jako databáze) – a Stav systému ukáže chybu.
   Po novém nastavení hesla (reset) je potřeba kopii nastavit znovu s heslem.
 
 **Ověřit poslední zálohu** (tlačítko v Nastavení → Zálohy databáze) rozbalí nejnovější zálohu do dočasného souboru,

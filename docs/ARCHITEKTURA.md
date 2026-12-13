@@ -55,9 +55,9 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `health.py`, `systemd.py` | Hlídač hlídá sám sebe: mezera v běhu, kontrola DNS dotazem, zaseknutí, healthchecks.io, watchdog systemd (sd_notify), paměť Hlídače (RSS) nad prahem, hodinová údržba (rozbor DNS, vzorek zápisů na SD kartu) |
 | `ipv6.py` | je v domácí síti zapnuté IPv6 (router pak rozdává IPv6 DNS operátora a zařízení obcházejí Hlídač; na IPv6 Hlídač záměrně neposlouchá – MR600 neohlásí vlastní IPv6 DNS, prefix se mění)? Čte jen `/proc/net/if_inet6` (globální adresa na LAN rozhraní; Tailscale, Docker, veth se nepočítají) a `/proc/net/ipv6_route`; hodinová kontrola v `health.py` → upozornění `health` nejvýš 1× za 24 h, řádek na stránce Stav systému |
 | `dns_rozbor.py` | „Proč je DNS pomalé“ na stránce Stav: rozbor odezvy DNS za 24 h (kódy odpovědí, timeouty, domény, přípony, klienti, porovnání s přímým dotazem na router); počítá hodinová údržba, výsledek v settings `dns_rozbor` |
-| `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení (soubor firmwaru, na novějších jádrech čidlo `rpi_volt` v hwmon, nakonec `vcgencmd`) a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h z uloženého hodinového rozboru), paměť Hlídače (RSS, špička 24 h), swap, zápisy na SD kartu, stáří stažené zálohy; jen čte, chybějící údaj = „—“ |
+| `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení (soubor firmwaru, na novějších jádrech čidlo `rpi_volt` v hwmon, nakonec `vcgencmd`) a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h z uloženého hodinového rozboru), paměť Hlídače (RSS, špička 24 h), swap, zápisy na SD kartu, záloha mimo kartu (stažená nebo zkopírovaná na flashku, `backup.offcard_last`); jen čte, chybějící údaj = „—“ |
 | `vytizeni.py` | dlouhodobé vytížení počítače: každých 5 min (plánuje `health.py`, žádné vlákno navíc) jeden řádek do `system_load` – MemAvailable a swap z `/proc/meminfo`, procesor z rozdílu `/proc/stat`, zátěž, teplota, zpomalení (`sysinfo.throttled`); drží se 30 dní (`store.apply_retention`). Stránka Stav systému: medián a horších 5 % za 7 dní a slovní vyhodnocení podle pojmenovaných prahů (podklad pro zram / odlehčení / upgrade). Jen měří, žádné upozornění, mimo Linux `None` |
-| `backup.py`, `sifra.py`, `update.py` | denní zálohy DB, stažení (šifrované heslem do Hlídače: scrypt + ChaCha20-Poly1305) a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
+| `backup.py`, `sifra.py`, `update.py` | denní zálohy DB, stažení (šifrované heslem do Hlídače: scrypt + ChaCha20-Poly1305), šifrovaná kopie po záloze do adresáře `/media/hlidac-zaloha` (flashka; chybí-li, nezapíše se nic, ani na SD kartu), připomínka zálohy mimo kartu (po 7 dnech, upozornění `health` nejvýš 1× týdně), ověření poslední zálohy a obnova; aktualizace tlačítkem (větev `stabilni`, jen po zeleném CI) a návrat na předchozí verzi (Linux) |
 | `overeni.py` | kontrola po aktualizaci (`python -m hlidac overit` a stránka `/overit`): web, DNS dotazem, integrita a verze DB, verze a commit, čerstvost zálohy, místo na disku, služba systemd; jen čte, řádky OK / POZOR / CHYBA, návratový kód 0/1 ([VYDANI.md](VYDANI.md)) |
 | `wifimap.py` | mapa pokrytí Wi-Fi na pozemku (`/mapa-wifi`, cesty v `web/wifimap_routes.py`): obrázek pozemku v datovém adresáři (Pillow: otočení podle EXIF, zmenšení, JPEG bez metadat), body v tabulce `wifi_map_points` (poloha jako zlomek obrázku, dBm ručně nebo z čidla s metrikou `wifi_dbm` do 90 s), hodnocení pro 2,4 GHz a místa pro opakovač; Leaflet s `CRS.Simple`. Obrázek lze na pokyn uživatele jednou stáhnout z WMS Ortofoto ČÚZK (pevná adresa, EPSG:3857, jen území ČR, poloha v nastavení `wifimap_geo`) |
 | `oscheck.py` | čekající aktualizace systému: `scripts/linux/os-check.sh` (root, `hlidac-os-check.timer` jednou denně v noci) udělá `apt-get update` a jen simulaci `apt-get -s dist-upgrade`, výsledek do `/var/lib/hlidac-update/os.json`; Hlídač ho jen čte (Stav systému, upozornění: bezpečnostní nejvýš 1× týdně, restart po novém jádru 1× na jádro). Nic neinstaluje ani nerestartuje (posudek 12. 12. 2026) |
@@ -82,6 +82,7 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
   `traffic_counters`, `device_traffic`, `sms`,
 - **počasí:** `weather`, `weather_path`, `weather_forecast`, `weather_forecast_archive`, `ecowitt_raw`,
 - **čidla:** `sensors`, `sensor_readings`, `sensor_notes`, mapa Wi-Fi `wifi_map_points`,
+- **vytížení počítače:** `system_load` (od schématu 11, drží se 30 dní),
 - **nastavení:** `settings`.
 
 ## Upozornění
@@ -92,6 +93,8 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
   nejvýš 20 upozornění na zařízení za hodinu
 - **signál LTE horší než obvykle** (`lte_degraded`, `signal_horsi.py`): hodinový medián RSRP/SNR proti
   stejné hodině za 14 dní (min. 7 dní), 2 hodiny po sobě, nejvýš 1× za 24 h, ne při výpadku; s počasím a přepnutím buňky
+- **záloha mimo kartu** (`health`, `backup.remind_offcard`): po 7 dnech bez stažení nebo kopie na flashku, nejvýš 1× týdně
+- **IPv6 v domácí síti** (`health`, `ipv6.py`): router rozdává IPv6 DNS operátora, nejvýš 1× za 24 h
 - **noční klid** (`notify.in_quiet`, výchozí vypnutý): do mobilu jen `QUIET_EXCEPT` (výpadek, nové zařízení,
   odesílání, SMS) a úroveň high; ostatní počty v `settings.notify_quiet_pending` a ráno jedna souhrnná zpráva
 
