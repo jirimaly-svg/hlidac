@@ -51,6 +51,18 @@ Nejnovější verze je nahoře.
 - Na Raspberry Pi stránka ukazuje, kolik MB se za posledních 24 h zapsalo na SD kartu.
 - Odezva DNS se počítá jednou za hodinu v údržbě, ne při každém otevření stránky (méně zátěže pro Raspberry Pi).
 
+## 1.11.0 – 13. 12. 2026
+
+- Nové upozornění **„Signál LTE horší než obvykle“**: když je signál dvě hodiny po sobě slabší než obvykle
+  ve stejnou hodinu dne (RSRP o víc než 6 dB nebo SNR o víc než 4 dB proti posledním 14 dnům), přijde zpráva,
+  o kolik je horší, a možná příčina – déšť, sníh nebo vítr (se zapnutým počasím) nebo nedávné přepnutí buňky.
+  Nejvýš jednou za 24 hodin, při výpadku internetu ne a bez aspoň 7 dní měření taky ne. Zapnuté je hned,
+  vypnout a změnit hranice jde v Nastavení → Upozornění do mobilu.
+- **Noční klid** (Nastavení → Upozornění do mobilu, výchozí vypnutý, při zapnutí 22:00–7:00): v noci se
+  do mobilu posílá jen to důležité – výpadek internetu, nové zařízení, neobvyklé odesílání dat, SMS a vážná
+  upozornění (škodlivá doména, nefunkční DNS). Ostatní zůstane v Hlídači a ráno přijde jedna zpráva
+  „Během noci: …“ s počty. Souhrn přijde i tehdy, když se Hlídač v noci restartuje.
+
 ## 1.10.0 – 12. 12. 2026
 
 - Hlídač podporuje jen Linux: Raspberry Pi a PC s Linuxem (např. Linux Mint). Na Raspberry Pi se nic nemění.

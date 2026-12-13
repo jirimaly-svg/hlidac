@@ -141,6 +141,16 @@ Když Hlídač neběží, zařízení samo použije router (záložní DNS). Vr�
   router rozdává IPv6 a jako IPv6 DNS ohlašuje DNS operátora (Vodafone), takže zařízení (hlavně Windows) se můžou
   ptát jeho místo Hlídače. Firemní notebook s VPN (Zscaler) může mít vlastní DNS i po vypnutí IPv6 – to je v pořádku. Řešení: vypnout IPv6 pro domácí síť v routeru, [README → Varianta B, krok 4](../README.md#varianta-b-celá-síť-router-archer-mr600).
   Hlídač to pozná podle globální IPv6 adresy na svém síťovém rozhraní (Tailscale a kontejnery se nepočítají).
+- **Signál LTE horší než obvykle**: jednou za hodinu se medián RSRP a SNR za poslední hodinu porovná
+  s obvyklou hodnotou stejné hodiny dne za posledních 14 dní. Když je dvě hodiny po sobě horší o víc než
+  6 dB RSRP nebo 4 dB SNR (hranice jdou změnit v Nastavení), přijde upozornění s možnou příčinou: počasí teď
+  (jen se zapnutým počasím) a přepnutí buňky za posledních 24 h. Nejvýš jednou za 24 h; bez aspoň 7 dní
+  měření a v hodině s výpadkem internetu se nehlásí nic.
+- **Noční klid** (Nastavení → Upozornění do mobilu, výchozí vypnutý; při zapnutí 22:00–7:00): v klidu chodí
+  do mobilu jen výpadek internetu, nové zařízení, neobvyklé odesílání dat, SMS z routeru (ověřovací kódy)
+  a vážná upozornění (škodlivá doména, nefunkční DNS, část Hlídače neběží, podpětí). Ostatní zůstanou
+  v Hlídači a po skončení klidu přijde jedna zpráva „Během noci: …“ s počty podle druhu – i když se Hlídač
+  v noci restartoval.
 - Upozornění se zobrazují v GUI. Tlačítkem *Zapnout notifikace* povolíš i systémové notifikace
   prohlížeče (fungují na `http://localhost`).
 

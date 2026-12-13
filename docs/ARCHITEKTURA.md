@@ -90,6 +90,10 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
 - **nová doména**: zařízení se poprvé ptá na novou eTLD+1; po dobu učení (3 dny od objevení zařízení)
   se neupozorňuje; reklama, sledování a telemetrie jen volitelně; malware vždy;
   nejvýš 20 upozornění na zařízení za hodinu
+- **signál LTE horší než obvykle** (`lte_degraded`, `signal_horsi.py`): hodinový medián RSRP/SNR proti
+  stejné hodině za 14 dní (min. 7 dní), 2 hodiny po sobě, nejvýš 1× za 24 h, ne při výpadku; s počasím a přepnutím buňky
+- **noční klid** (`notify.in_quiet`, výchozí vypnutý): do mobilu jen `QUIET_EXCEPT` (výpadek, nové zařízení,
+  odesílání, SMS) a úroveň high; ostatní počty v `settings.notify_quiet_pending` a ráno jedna souhrnná zpráva
 
 ## Odchylky MVP od návrhu v1
 
