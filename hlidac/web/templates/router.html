@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Router{% endblock %}
+{# POZOR: `mon` je živý objekt měření (svc.lte) a obsahuje i interní objekt přihlášení k routeru
+   s heslem – nikdy ho nevypisovat celý ({{ mon }}, |tojson apod.), jen jednotlivé atributy jako dosud.
+   Bez automatické obnovy: na stránce je formulář s heslem k routeru a GET router nikdy nečte
+   (jen data z databáze a stavu měření). Heslo se do šablony nedostane – st.password je jen „uloženo“/prázdné. #}
+{% block content %}
+{% set zkontroluj = (sec_check ~ ' zkontroluj') if sec_check else '' %}
+{{ m.page_head('Router',
+     'Přístup do správy routeru, přihlášení Hlídače k routeru, SMS, buňka LTE a kontrola zabezpečení routeru.',
+     facts=[('Router', (router_model ~ ' · ' if router_model else '') ~ (router_adresa or '—')),
+            ('Přihlášení k routeru', 'nastavené' if st.password else 'nenastavené'),
+            ('Poslední čtení routeru', (last_read|ts) if last_read else 'za 7 dní žádné'),
+            ('Zabezpečení', ((sec_ok ~ ' v pořádku') ~ (' · ' ~ zkontroluj if zkontroluj else '')) if findings else 'nezkontrolováno')],
+     toc=[('do-routeru', 'Do správy routeru'), ('nastaveni', 'Nastavení měření a heslo'), ('router', 'Zabezpečení a firmware'),
+          ('sms', 'SMS'), ('bunka', 'Buňka LTE'), ('wifi-signal', 'Síla Wi-Fi u zařízení')]) }}
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+{% if st.enabled and mon.router_auth_paused %}
+<div class="alert-banner"><strong>Router odmítl heslo.</strong> Hlídač přestal číst router, aby ho dalšími pokusy
+  nezablokoval (router po 5 chybách zablokuje přihlášení i tobě). Oprav heslo v <a href="#nastaveni">nastavení měření</a>
+  a ulož – čtení se obnoví. Když jsi změnil heslo v routeru, stačí nastavení uložit i se stejným heslem.</div>
+{% endif %}
+
+<div class="panel" style="margin-top:16px" id="do-routeru">
+  <h2>Do správy routeru</h2>
+{% if st.enabled and st.password %}
+<form method="post" action="/connection/router-break" class="row" style="gap:10px;align-items:center">
+  <input type="hidden" name="back" value="router">
+  {% if mon.router_break_active %}
+  <span class="small">Hlídač se do <strong>{{ mon.router_break_until|ts('%H:%M') }}</strong> k routeru nepřihlásí,
+    správa routeru je volná pro tebe.</span>
+  <button class="btn small" name="action" value="end">Číst router hned</button>
+  {% else %}
+  <button class="btn small" name="action" value="start">Pustit mě do routeru (5 min)</button>
+  <span class="small muted">Router pustí do správy jen jedno přihlášení najednou. Hlídač se k němu přihlašuje
+    při každém měření, takže tě občas nepustí – tímhle se na 5 minut stáhne.</span>
+  {% endif %}
+</form>
+{% else %}
+  <p class="small muted">Hlídač se teď k routeru nepřihlašuje (měření je vypnuté nebo není uložené heslo), správa
+    routeru je volná. Tlačítko „Pustit mě do routeru“ se ukáže, až bude měření zapnuté s heslem.</p>
+{% endif %}
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="panel" id="nastaveni">
+    <h2>Nastavení měření</h2>
+    {% if trial %}<div class="alert-banner small"><strong>Zkušební verze:</strong> zapínej jen tehdy, když neběží
+      <span class="mono">lte_monitor.py</span> (ani jiné přihlášení do administrace routeru). Router pustí jen jedno přihlášení
+      najednou a SMS by se přeposílaly dvakrát. Po dalším spuštění zkušební verze se měření zase vypne.</div>{% endif %}
+    <form method="post" action="/connection/settings">
+      <table>
+        <tr><td>Měření</td><td><label><input type="checkbox" name="enabled" value="1" {% if st.enabled %}checked{% endif %}> zapnuto</label></td></tr>
+        <tr><td>Adresa routeru</td><td><input name="router_url" value="{{ st.router_url }}" style="width:100%"></td></tr>
+        <tr><td>Heslo do routeru</td><td>
+          <input type="text" name="router_login" value="router" autocomplete="username" readonly style="display:none">
+          <input type="password" name="password" autocomplete="new-password"
+                 placeholder="{{ 'uloženo – nech prázdné pro zachování' if st.password else 'pro čtení signálu (RSRP, SNR)' }}" style="width:100%">
+          {% if st.password %}<label class="small muted"><input type="checkbox" name="clear_password" value="1"> smazat uložené heslo</label>{% endif %}
+        </td></tr>
+        <tr><td>Interval</td><td><input type="number" name="interval" min="30" max="3600" value="{{ st.interval }}" style="width:90px"> s</td></tr>
+        <tr><td>Test rychlosti</td><td>každých <input type="number" name="speedtest_minutes" min="0" max="1440" value="{{ st.speedtest_minutes }}" style="width:80px"> min,
+          <input type="number" name="speedtest_mb" min="1" max="100" value="{{ st.speedtest_mb }}" style="width:70px"> MB
+          {% set st_day = ((1440 // st.speedtest_minutes) * st.speedtest_mb) if st.speedtest_minutes else 0 %}
+          <div class="small muted">0 = vypnuto. Spotřeba dat testy ≈ {{ st_day }} MB denně, {{ (st_day * 30 / 1000)|num(1) }} GB měsíčně
+            {% if st_day > 200 %}<strong>– na LTE s limitem zbytečně moc, doporučeno 180 min a víc</strong>{% endif %}.</div></td></tr>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary">Uložit</button>
+        {% if st.enabled %}<button class="btn" formaction="/connection/measure">Změřit teď</button>{% endif %}
+        {% if mon.router_model %}<span class="small muted">Router: {{ mon.router_model }}</span>{% endif %}
+      </div>
+    </form>
+    <p class="small muted">Heslo se ukládá jen do lokální databáze Hlídače. Bez hesla se měří odezva, ztráta a výpadky, jen ne signál.
+      Při každém měření se Hlídač k routeru přihlásí a hned odhlásí, takže se do administrace dostaneš i ty.</p>
+  </div>
+  <div class="panel">
+    <h2>Kde je zbytek měření</h2>
+    <p class="small">Signál, odezva, výpadky, spotřeba dat a rychlost jsou na stránce
+      <a href="/connection">Signál a odezva</a>. Nastavení měření je tady, protože obsahuje přihlášení k routeru.</p>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px" id="router">
+  <div class="row" style="justify-content:space-between">
+    <h2>Zabezpečení routeru</h2>
+    {% if lte_on %}<form method="post" action="/settings/router-check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
+  </div>
+  {% if findings %}
+  <table>
+    {% for f in findings %}
+    <tr><td style="width:28px"><span class="dot sec-{{ f.level }}"></span></td><td>{{ f.title }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Kontroluje se jednou za hodinu{% if rcfg.firmware and rcfg.firmware.model %} · {{ rcfg.firmware.model }}{% endif %}
+    · naposledy {{ rcfg.ts|ts }}. Při změně (např. vypnuté šifrování, zapnutá vzdálená správa nebo WPS) přijde upozornění.</p>
+  {% elif lte_on %}
+  <div class="empty">Zatím nezkontrolováno – proběhne do minuty po zapnutí měření, nebo klikni na „Zkontrolovat teď“.</div>
+  {% else %}
+  <div class="empty">Kontrola používá přihlášení k routeru z měření připojení – zapni ho na stránce <a href="#nastaveni">Nastavení měření</a> výše.</div>
+  {% endif %}
+  <h3 style="margin-top:16px">Nový firmware</h3>
+  <form method="post" action="/settings/router-firmware" class="row" style="gap:12px;flex-wrap:wrap">
+    <label><input type="checkbox" name="enabled" value="1" {% if fw_on %}checked{% endif %}>
+      Jednou denně zkontrolovat stránku TP-Link a upozornit na novou verzi</label>
+    <button class="btn small" name="action" value="save">Uložit</button>
+    {% if fw_on %}<button class="btn small" name="action" value="check">Zkontrolovat teď</button>{% endif %}
+  </form>
+  <p class="small muted">Hlídač firmware nikdy sám neinstaluje – jen pošle upozornění s odkazem ke stažení.
+    Zapnutím vznikne jedno odchozí spojení denně na www.tp-link.com.</p>
+  {% if fw_on and fws %}
+  <p class="small">
+    {% if fws.error %}<span style="color:var(--high)">Poslední kontrola ({{ fws.ts|ts }}) selhala: {{ fws.error }}</span>
+    {% else %}
+      Na webu: {{ fws.latest.version }} (Build {{ fws.latest.build }})
+      · v routeru: {% if fws.installed %}{{ fws.installed.version }} (Build {{ fws.installed.build }}){% else %}zatím nezjištěno{% endif %}
+      · {% if fws.newer %}<b>je k dispozici novější verze</b>{% elif fws.newer is sameas false %}aktuální{% else %}nelze porovnat{% endif %}
+      · zkontrolováno {{ fws.ts|ts }}
+    {% endif %}
+    · <a href="{{ fws.url }}" target="_blank" rel="noopener noreferrer">stránka s firmwarem</a>
+  </p>
+  {% endif %}
+</div>
+
+{% if sms_inbox %}
+<div class="panel" style="margin-top:16px" id="sms">
+  <h2>SMS z routeru <span class="muted small">kopie ze SIM karty v routeru, v routeru zůstávají beze změny</span></h2>
+  <table>
+    <tr><th>Přijato</th><th>Od</th><th>Text</th></tr>
+    {% for m in sms_inbox %}
+    <tr {% if m.unread %}style="font-weight:600"{% endif %}><td class="small muted" style="white-space:nowrap">{{ m.received_at|ts('%d.%m. %H:%M') if m.received_at else '' }}</td>
+      <td style="white-space:nowrap">{{ m.sender }}</td><td>{{ m.content }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Tučně nepřečtené v routeru. Nové SMS se přeposílají do mobilu, pokud je zapnuté v <a href="/settings#notify">Nastavení → Upozornění do mobilu</a>.</p>
+</div>
+{% else %}
+<div class="panel" style="margin-top:16px" id="sms">
+  <h2>SMS z routeru</h2>
+  <p class="muted">Zatím žádné. SMS ze SIM karty v routeru se tu objeví, když Hlídač čte router (heslo v <a href="#nastaveni">nastavení měření</a>).</p>
+</div>
+{% endif %}
+
+<div class="panel" style="margin-top:16px" id="bunka">
+  <h2>Buňka LTE <span class="muted small">na které buňce operátora router je a kdy se přepnul</span></h2>
+  {% if not st.password %}
+  <div class="empty">Údaje o buňce Hlídač čte z routeru – potřebuje heslo k routeru v <a href="#nastaveni">nastavení měření</a>.</div>
+  {% elif cells %}
+  {% set cur = cells[0] %}
+  <p>Teď: <strong>{{ cur.info|cell_summary or '—' }}</strong> <span class="muted small">(od {{ cur.first_ts|ts }})</span></p>
+  <p class="small muted">Z routeru: {% for k, v in cur.info.items() %}<span class="mono">{{ k }}</span> {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% set switches = cells|selectattr('switch')|list %}
+  {% if cell_probe.id_fields and not cell_probe.strong %}
+  <div class="info-banner small">Router hlásí jen {{ cell_probe.id_fields|join(', ') }}. Přepnutí mezi buňkami na stejném kmitočtu
+    (sousední vysílač téhož operátora) tak nejde poznat – „žádné přepnutí“ tu znamená jen „žádná změna kmitočtu“.</div>
+  {% endif %}
+  {% if cells|length > 1 %}
+  <table>
+    <tr><th>Od</th><th>Do</th><th>Buňka</th><th></th></tr>
+    {% for c in cells %}
+    <tr><td>{{ c.first_ts|ts }}</td><td class="muted">{{ c.last_ts|ts }}</td>
+        <td class="small">{{ c.info|cell_summary or c.key }}</td>
+        <td class="small">{% if c.switch %}<strong>přepnutí</strong>{% elif not loop.last %}<span class="muted">po mezeře v měření</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">Přepnutí těsně před výpadkem nebo zhoršením ukazuje na předávání mezi buňkami, ne na přetížení.</p>
+  {% endif %}
+  {% if not switches %}
+  <p class="small muted">Za posledních 7 dní žádné přepnutí na jinou buňku.</p>
+  {% endif %}
+  <h3 style="margin-top:12px">Možná přepnutí podle signálu</h3>
+  {% if rsrp_jumps %}
+  <table>
+    <tr><th>Kdy</th><th>RSRP před</th><th>RSRP po</th></tr>
+    {% for j in rsrp_jumps %}
+    <tr><td>{{ j.ts|ts }}</td><td class="num">{{ j.before|num(0) }} dBm</td><td class="num">{{ j.after|num(0) }} dBm</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="small muted">Za posledních 7 dní se síla signálu nezměnila skokem o {{ jump_db }} dB a víc.</p>
+  {% endif %}
+  <p class="small muted">Skok síly signálu o {{ jump_db }} dB a víc, který vydrží několik měření, často znamená přepnutí na jiný
+    vysílač – i takový, který router podle kanálu neodliší. Je to jen nepřímá stopa: stejně se projeví třeba přestavěná anténa.</p>
+  {% elif cell_probe.supported is sameas false %}
+  <div class="empty">Router údaje o buňce (pásmo, PCI, Cell ID) nevydává. Zkusí se znovu za den.</div>
+  {% if cell_probe.fields %}<p class="small muted">Pole, která router vydává: <span class="mono">{{ cell_probe.fields|join(', ') }}</span></p>{% endif %}
+  {% if cell_probe.error %}<p class="small muted">Chyba: {{ cell_probe.error }}</p>{% endif %}
+  {% else %}
+  <div class="empty">Údaje o buňce se načtou s příštím měřením.</div>
+  {% endif %}
+</div>
+
+{% set wp = wifi_probe %}
+<div class="panel" style="margin-top:16px" id="wifi-signal">
+  <h2>Síla Wi-Fi u zařízení <span class="muted small">podklad pro mapu pokrytí pozemku</span></h2>
+  {% if not st.password %}
+  <div class="empty">Zjišťuje se z routeru – potřebuje heslo k routeru v <a href="#nastaveni">nastavení měření</a>.</div>
+  {% elif not wp %}
+  <div class="empty">Zjistí se s příštím měřením (jednou denně).</div>
+  {% elif wp.error %}
+  <div class="empty">Router se nepodařilo zeptat: {{ wp.error }}. Zkusí se znovu za den.</div>
+  {% elif wp.supported %}
+  <div class="info-banner">Router sílu signálu jednotlivých zařízení vydává
+    (<span class="mono">{{ wp.signal_fields|join(', ') }}</span>). Mapa pokrytí pak může měřit jen telefonem.</div>
+  {% for n in wp.signal_fields + wp.link_fields %}{% if wp.samples[n] %}
+  <div class="kv"><span class="mono">{{ n }}</span><span class="small muted">{{ wp.samples[n]|join(', ') }}</span></div>
+  {% endif %}{% endfor %}
+  {% elif wp.signal_fields %}
+  <div class="empty">Router má pole podobné síle signálu (<span class="mono">{{ wp.signal_fields|join(', ') }}</span>),
+    ale bez číselných hodnot. Prověříme ho, než se rozhodne o měřidle.</div>
+  {% elif wp.clients %}
+  <div class="empty">Router sílu signálu zařízení nevydává. Pro mapu pokrytí bude potřeba přenosné měřidlo
+    (ESP32 na powerbance), které sílu signálu změří samo.</div>
+  {% else %}
+  <div class="empty">Při posledním zjištění nebylo k Wi-Fi připojené žádné zařízení. Zkusí se znovu za den.</div>
+  {% endif %}
+  {% if wp and wp.fields %}<p class="small muted">Pole, která router u zařízení na Wi-Fi vydává ({{ wp.clients }} zařízení,
+    zjištěno {{ wp.ts|ts }}): <span class="mono">{{ wp.fields|join(', ') }}</span></p>{% endif %}
+</div>
+{% endblock %}

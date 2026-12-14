@@ -3,6 +3,26 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.22.0 – 13. 12. 2026
+
+- Nová stránka **Router** (v menu ve skupině **Internet a router**, hned pod Signál a odezva). Všechno kolem
+  routeru je teď pohromadě: tlačítko **Pustit mě do routeru (5 min)** / *Číst router hned*, **Nastavení měření
+  s heslem k routeru** (zapnutí měření, adresa routeru, interval, test rychlosti), **Zabezpečení routeru**
+  a kontrola nového firmwaru (dřív v Nastavení), **SMS z routeru**, **buňka LTE** a **síla Wi-Fi u zařízení**.
+- Nahoře na stránce Router je hned vidět router, jestli je přihlášení k routeru nastavené (heslo se nikdy
+  nezobrazuje), kdy Hlídač naposledy přečetl signál z routeru a kolik bodů zabezpečení je v pořádku.
+- Heslo k routeru funguje jako dřív: prázdné pole heslo nemění a změna adresy routeru uložené heslo smaže.
+- Nová ochrana: heslo k routeru nesmí být stejné jako heslo do Hlídače (správce hesel ho tam umí omylem
+  doplnit). V takovém případě se nastavení měření neuloží a stránka napíše proč. Formulář má navíc skrytý
+  štítek pro správce hesel, aby heslo k routeru neukládaly jako heslo do Hlídače. Hlavička stránky Router
+  ukazuje jen jméno nebo IP routeru, nikdy jméno a heslo, kdyby byly zapsané v adrese.
+- Stránka Signál a odezva (dřív Připojení) ukazuje dál signál, odezvu, výpadky, spotřebu dat, rychlost, příčiny,
+  počasí a import z `lte_monitor.py`; na místě přesunutých oddílů je odkaz „Přesunuto → Router“. Stejný
+  odkaz je v Nastavení místo Zabezpečení routeru. Staré záložky (např. Připojení#nastaveni nebo
+  Nastavení#router) se samy přesměrují na stránku Router a tlačítka fungují jako dřív.
+- Tlačítko *Zadat nové heslo* na Přehledu (když router odmítne heslo) vede rovnou na stránku Router.
+- Menu: skupina Připojení se jmenuje **Internet a router**; položka SMS z routeru vede na stránku Router.
+
 ## 1.21.0 – 13. 12. 2026
 
 - Nová stránka **Blokování** (v menu ve skupině **Ochrana**): blokování reklam a sledování, pozastavení,

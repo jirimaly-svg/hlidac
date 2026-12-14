@@ -9,7 +9,30 @@ from urllib.parse import quote
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import cause, lte, outbound, queries, sms, traffic, weather, weather_deep, weather_path
+from .. import cause, fwcheck, lte, outbound, queries, routercheck, sms, traffic, weather, weather_deep, weather_path
+from .app import verify_password
+from .presun import z_stranky, zpet
+
+# „Pustit mě do routeru“ se vrací na stránku, ze které tlačítko přišlo. Jen pevné hodnoty,
+# žádná volná adresa (nešlo by z toho udělat přesměrování jinam); cokoli jiného = /connection.
+ROUTER_BREAK_BACK = {"router": "/router", "connection": "/connection"}
+
+
+def router_adresa(url: str) -> str:
+    """Jen jméno nebo IP routeru pro zobrazení – bez schématu, cesty a hlavně bez případného
+    „uživatel:heslo@“ v adrese (lte.router_host by z takové adresy vrátil uživatele)."""
+    from urllib.parse import urlsplit
+    try:
+        return urlsplit(url if "://" in url else "http://" + url).hostname or ""
+    except ValueError:
+        return ""
+
+
+def _bez_hesla(st: lte.LteSettings) -> lte.LteSettings:
+    """Nastavení měření pro šablonu: místo hesla jen „je / není uložené“. Skutečné heslo
+    se do šablony vůbec nedostane, takže ho žádná stránka nemůže omylem vypsat."""
+    from dataclasses import replace
+    return replace(st, password="uloženo" if st.password else "")
 
 
 def register(app: FastAPI, ctx) -> None:
@@ -58,10 +81,7 @@ def register(app: FastAPI, ctx) -> None:
                 u_devices=traffic.by_device(conn, int(datetime.now().timestamp()) - 7 * 86400, 15),
                 u_now=traffic.now_by_device(conn)[:6],
                 u_down=outbound.download_field(conn),
-                sms_inbox=sms.inbox(conn, 20),
                 causes=cause.analyze(conn, hours),
-                cells=queries.lte_cells(conn, max(hours, 24 * 7)),
-                rsrp_jumps=queries.lte_rsrp_jumps(conn, max(hours, 24 * 7)),
             )
         with db.session() as conn:
             ctx["wx"] = weather.lte_effect(conn)
@@ -69,21 +89,52 @@ def register(app: FastAPI, ctx) -> None:
         ctx["wx_verdicts"] = weather.VERDICTS
         ctx["warn_on"] = weather.warnings_enabled(db)
         st = lte.load_settings(db)
+        return render(request, "connection.html", st=_bez_hesla(st), mon=svc.lte, msg=msg,
+                      presunuto=z_stranky("/connection"), **ctx)
+
+    def _json_setting(key: str) -> dict:
         try:
-            ctx["cell_probe"] = json.loads(db.get_setting("lte_cell_probe") or "{}")
+            return json.loads(db.get_setting(key) or "{}")
         except ValueError:
-            ctx["cell_probe"] = {}
-        try:
-            ctx["wifi_probe"] = json.loads(db.get_setting("wifi_signal_probe") or "{}")
-        except ValueError:
-            ctx["wifi_probe"] = {}
-        return render(request, "connection.html", st=st, mon=svc.lte, msg=msg, **ctx)
+            return {}
+
+    @app.get("/router", response_class=HTMLResponse)
+    def router_page(request: Request, msg: str | None = None):
+        """Router (od 1.22.0): přístup do správy routeru, nastavení měření s přihlášením k routeru
+        (formulář vcelku, POST /connection/settings beze změny), SMS, buňka LTE, síla Wi-Fi u zařízení
+        a zabezpečení routeru (dřív v Nastavení). Jen data z databáze a stavu – router se tu nečte."""
+        st = lte.load_settings(db)
+        week = 24 * 7
+        with db.session() as conn:
+            sms_inbox = sms.inbox(conn, 20)
+            cells = queries.lte_cells(conn, week) if st.password else []
+            rsrp_jumps = queries.lte_rsrp_jumps(conn, week) if st.password else []
+            # poslední měření se signálem z routeru; jen za 7 dní (index na ts), ať se neprochází celá tabulka
+            row = conn.execute("SELECT ts FROM lte_measurements WHERE ts>=? AND rsrp IS NOT NULL "
+                               "ORDER BY ts DESC LIMIT 1", (int(datetime.now().timestamp()) - week * 3600,)).fetchone()
+        rc = routercheck.load(db)
+        findings = routercheck.evaluate(rc) if rc else []
+        return render(request, "router.html", st=_bez_hesla(st), mon=svc.lte, msg=msg,
+                      sms_inbox=sms_inbox, cells=cells, rsrp_jumps=rsrp_jumps,
+                      cell_probe=_json_setting("lte_cell_probe"), wifi_probe=_json_setting("wifi_signal_probe"),
+                      last_read=row[0] if row else None,
+                      rcfg=rc, findings=findings, lte_on=st.enabled,
+                      sec_ok=sum(1 for f in findings if f["level"] == "ok"),
+                      sec_check=sum(1 for f in findings if f["level"] != "ok"),
+                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
+                      router_model=svc.lte.router_model or db.get_setting("router_model") or "",
+                      router_adresa=router_adresa(st.router_url))
 
     @app.post("/connection/settings")
     def connection_settings(enabled: str = Form(""), router_url: str = Form("http://192.168.1.1"),
                             password: str = Form(""), clear_password: str = Form(""),
                             interval: int = Form(60), speedtest_minutes: int = Form(180),
                             speedtest_mb: int = Form(10)):
+        if password and verify_password(password, db.get_setting("password_hash") or ""):
+            # správce hesel umí do pole doplnit heslo do Hlídače – to by pak odcházelo routeru.
+            # Nic se neuloží (žádný polovičatý stav), hláška bez zadané hodnoty.
+            return zpet("/connection", "nastaveni", "Nic se neuložilo: heslo k routeru je stejné jako heslo do Hlídače "
+                                                    "– zvol jiné")
         db.set_setting("lte_enabled", "1" if enabled else "0")
         new_url = router_url.strip() or lte.DEFAULTS["lte_router_url"]
         old_url = db.get_setting("lte_router_url") or lte.DEFAULTS["lte_router_url"]
@@ -98,7 +149,7 @@ def register(app: FastAPI, ctx) -> None:
                 port = -1
             scheme = (p.scheme or "http").lower()
             return scheme, (p.hostname or "").lower(), port or {"http": 80, "https": 443}.get(scheme)
-        msg = "Nastavení+uloženo"
+        msg = "Nastavení uloženo"
         db.set_setting("lte_router_url", new_url)
         if clear_password:
             db.set_setting("lte_router_password", "")
@@ -108,12 +159,12 @@ def register(app: FastAPI, ctx) -> None:
             # Uložené heslo k routeru se na novou adresu neposílá (posudek S3): kdo zná heslo
             # do GUI, nesmí si ho takhle nechat poslat na svůj server. Heslo zadej znovu.
             db.set_setting("lte_router_password", "")
-            msg = "Adresa+routeru+změněna+–+zadej+znovu+heslo+k+routeru"
+            msg = "Adresa routeru změněna – zadej znovu heslo k routeru"
         db.set_setting("lte_interval", str(max(30, min(interval, 3600))))
         db.set_setting("lte_speedtest_minutes", str(max(0, min(speedtest_minutes, 1440))))
         db.set_setting("lte_speedtest_mb", str(max(1, min(speedtest_mb, 100))))
         svc.lte.reload(resume_auth=True)  # uložení nastavení obnoví i čtení pozastavené kvůli heslu
-        return RedirectResponse(f"/connection?msg={msg}#nastaveni", status_code=303)
+        return zpet("/connection", "nastaveni", msg)     # od 1.22.0 na stránce Router; hláška bez zadaných hodnot
 
     @app.post("/connection/weather")
     def connection_weather(enabled: str = Form(""), place: str = Form(""), warn: str = Form(""),
@@ -315,7 +366,7 @@ def register(app: FastAPI, ctx) -> None:
     @app.post("/connection/measure")
     def connection_measure():
         svc.lte.reload()
-        return RedirectResponse("/connection?msg=Měřím+–+obnov+stránku+za+chvíli", status_code=303)
+        return zpet("/connection", "nastaveni", "Měřím – obnov stránku za chvíli")   # tlačítko je ve formuláři měření
 
     @app.post("/connection/router-break")
     def connection_router_break(action: str = Form("start"), back: str = Form("")):
@@ -329,7 +380,7 @@ def register(app: FastAPI, ctx) -> None:
             until = datetime.fromtimestamp(svc.lte.router_break_until).strftime("%H:%M")
             msg = (f"Hlídač se do {until} k routeru nepřihlásí – za pár vteřin se do jeho správy dostaneš. "
                    "Až budeš hotový, z routeru se odhlas.")
-        path = "/" if back == "home" else "/connection"
+        path = ROUTER_BREAK_BACK.get(back, "/connection")
         return RedirectResponse(f"{path}?msg={quote(msg)}", status_code=303)
 
     @app.post("/connection/import")

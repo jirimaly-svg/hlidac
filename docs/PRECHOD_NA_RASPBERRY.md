@@ -121,8 +121,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
       (.db.gz) nikomu neposílejte. Jak zálohu stáhnout: [Zálohy databáze v příručce](PRIRUCKA.md#zálohy-databáze).
 - [ ] Tunel už není potřeba (okno PowerShellu zavřete). Od teď otevírejte Hlídač normálně na
       `http://<IP RPi>:8080` a přihlašujte se **heslem ze zálohy**. Adresu si uložte do záložek.
-- [ ] Pozor na dvojí měření: kdyby ještě někde běžela jiná kopie Hlídače s měřením připojení (stránka Připojení →
-      Signál a odezva), vypněte ji, jinak se k routeru přihlašují obě a SMS i upozornění chodí dvakrát.
+- [ ] Pozor na dvojí měření: kdyby ještě někde běžela jiná kopie Hlídače s měřením připojení (stránka **Router → Nastavení měření**), vypněte ji, jinak se k routeru přihlašují obě a SMS i upozornění chodí dvakrát.
 
 > **Prohlížeč a hesla:** Edge (i jiné) do formulářů Hlídače rád doplňuje uložené heslo a jméno – do políčka
 > *Heslo do Hlídače* i do *chat ID*. Heslo pište ručně a na „Uložit heslo?“ dávejte **Teď ne**.
@@ -131,7 +130,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
 
 - [ ] **Zařízení:** „Tento počítač (Hlídač)“ je Raspberry Pi (po obnově ze zálohy je dřívější počítač
       s Hlídačem vidět jako „Předchozí počítač s Hlídačem“ s celou svou historií).
-- [ ] **Připojení:** měření je zapnuté a do pár minut přibude nové měření (po obnově ze zálohy je heslo k routeru zpět).
+- [ ] **Signál a odezva:** měření je zapnuté a do pár minut přibude nové měření (po obnově ze zálohy je heslo k routeru zpět).
 - [ ] **Počasí:** obec je nastavená a do hodiny přibudou nová data.
 - [ ] **Blokování → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
 - [ ] **Nastavení → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.
@@ -167,7 +166,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
 
 ### 9. Přepnout celou síť
 
-- [ ] Když vás router nepustí do správy, v Hlídači na stránce **Signál a odezva** klikněte na
+- [ ] Když vás router nepustí do správy, v Hlídači na stránce **Router** klikněte na
       *Pustit mě do routeru (5 min)* – router pustí jen jedno přihlášení a Hlídač se k němu jinak přihlašuje
       každou minutu.
 - [ ] V routeru: LAN Settings → DHCP → **Primary DNS = IP Raspberry Pi**, Secondary DNS nechte prázdné

@@ -196,7 +196,7 @@ def build(conn, svc, now: int | None = None) -> dict:
         issues.append({"key": "router", "level": "warn", "icon": "lock", "title": "Router odmítl heslo",
                        "text": "Aby router nezablokoval přihlášení i tobě, Hlídač se k němu přestal přihlašovat. "
                                "Signál a spotřeba dat se proto teď nečtou.",
-                       "actions": [{"label": "Zadat nové heslo", "href": "/connection#nastaveni", "primary": True}]})
+                       "actions": [{"label": "Zadat nové heslo", "href": "/router#nastaveni", "primary": True}]})
 
     # --- připojení
     _lte(conn, svc, now, issues, checks)

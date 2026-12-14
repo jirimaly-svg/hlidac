@@ -303,7 +303,7 @@ def test_measure_stores_cell_and_page(svc, monkeypatch):
     client = TestClient(create_app(svc))
     client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     client.post("/connection/settings", data={"enabled": "", "router_url": "http://192.168.1.1", "password": "heslo"})
-    r = client.get("/connection")
+    r = client.get("/router")                                  # od 1.22.0 na stránce Router
     assert r.status_code == 200 and "Buňka LTE" in r.text and "rfInfoPci" in r.text
     assert "žádné přepnutí" in r.text and "230031234567890" not in r.text
 
@@ -375,7 +375,7 @@ def test_cell_page_weak_identity_banner_and_escaping(svc):
     client = TestClient(create_app(svc))
     client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     client.post("/connection/settings", data={"enabled": "", "router_url": "http://192.168.1.1", "password": "heslo"})
-    r = client.get("/connection")
+    r = client.get("/router")
     assert "nejde poznat" in r.text and "<script>x</script>" not in r.text and "&lt;script&gt;" in r.text
 
 

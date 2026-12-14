@@ -128,7 +128,8 @@ def test_nastaveni_odkazuje_na_blokovani_a_ma_skript(client):
     m = re.search(r"var mapa = (\{.*?\}), kotva", html)
     assert m, "skript s mapou přesunutých oddílů"
     assert json.loads(htmllib.unescape(m.group(1))) == presun.z_stranky("/settings")
-    assert presun.z_stranky("/settings") == {"blokovani": "/blokovani", "lists": "/blokovani"}
+    assert presun.z_stranky("/settings") == {"blokovani": "/blokovani", "lists": "/blokovani",
+                                             "router": "/router"}                  # + Zabezpečení routeru (1.22.0)
     assert "location.replace(" in html
 
 
@@ -159,7 +160,7 @@ def test_menu_skupina_ochrana_a_kazdy_odkaz_funguje(client):
     html = client.get("/").text
     menu = html[html.index('<aside class="side"'):html.index("</aside>")]
     assert "Ochrana" in menu
-    ochrana = menu[menu.index("Ochrana"):menu.index("Připojení")]
+    ochrana = menu[menu.index("Ochrana"):menu.index("Internet a router")]     # skupina přejmenována v 1.22.0
     assert 'href="/alerts"' in ochrana and 'href="/blokovani"' in ochrana
     historie = menu[menu.index("Historie"):menu.index("Systém")]
     assert 'href="/alerts"' not in historie                                     # Upozornění se přesunulo

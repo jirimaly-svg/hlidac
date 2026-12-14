@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 
-from .. import backup, fwcheck, lte, notify, routercheck, sifra, weby
+from .. import backup, fwcheck, notify, sifra, weby
 from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
 from . import kontext
@@ -41,12 +41,9 @@ def register(app: FastAPI, ctx) -> None:
                       size_mb=size_mb, ns=notify.load_settings(db), notifier=svc.notifier,
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
                       upd=_update_ctx(),
-                      rcfg=(rc := routercheck.load(db)), findings=routercheck.evaluate(rc) if rc else [],
-                      fw_on=fwcheck.enabled(db), fws=fwcheck.load_state(db),
                       blk_on=bool(blocker and blocker.enabled),
                       presunuto=z_stranky("/settings"),
                       web_sites=weby.load_sites(db), web_state=weby.load_state(db),
-                      lte_on=lte.load_settings(db).enabled,
                       **k.zalohy(),
                       restored=getattr(svc, "restored", False),
                       under_systemd=running_as_service(), oui=_oui_info())
@@ -240,8 +237,7 @@ def register(app: FastAPI, ctx) -> None:
     @app.post("/settings/router-check")
     def router_check_now():
         svc.lte.check_config_now()
-        return RedirectResponse("/settings?msg=Kontrola+routeru+proběhne+při+nejbližším+měření+(do+minuty)#router",
-                                status_code=303)
+        return zpet("/settings", "router", "Kontrola routeru proběhne při nejbližším měření (do minuty)")
 
     @app.post("/settings/weby")
     def settings_weby(sites: str = Form("")):

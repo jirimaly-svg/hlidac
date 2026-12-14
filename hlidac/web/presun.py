@@ -14,6 +14,11 @@ from fastapi.responses import RedirectResponse
 PRESUNUTO: dict[tuple[str, str], str] = {
     ("/settings", "blokovani"): "/blokovani",      # 1.21.0: Blokování reklam a sledování
     ("/settings", "lists"): "/blokovani",          # 1.21.0: Seznamy reklamních a sledovacích domén
+    ("/connection", "do-routeru"): "/router",      # 1.22.0: Pustit mě do routeru / Číst router hned
+    ("/connection", "nastaveni"): "/router",       # 1.22.0: Nastavení měření (přihlášení k routeru) – vcelku
+    ("/connection", "sms"): "/router",             # 1.22.0: SMS z routeru
+    ("/connection", "wifi-signal"): "/router",     # 1.22.0: Síla Wi-Fi u zařízení
+    ("/settings", "router"): "/router",            # 1.22.0: Zabezpečení routeru a nový firmware
 }
 
 

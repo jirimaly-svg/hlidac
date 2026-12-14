@@ -95,7 +95,8 @@ def test_connection_page_shows_inbox(svc):
     from hlidac.web.app import create_app
     client = TestClient(create_app(svc))
     client.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    r = client.get("/connection")
+    r = client.get("/router")                                  # od 1.22.0 na stránce Router
     assert "SMS z routeru" in r.text and "Vítejte v síti Vodafone" in r.text
+    assert "Vítejte v síti Vodafone" not in client.get("/connection").text
     assert client.get("/api/sms").json()[0]["sender"] == "Vodafone"
     assert "SMS z routeru" in client.get("/settings").text

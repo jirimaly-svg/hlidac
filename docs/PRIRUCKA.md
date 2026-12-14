@@ -12,7 +12,7 @@ Windows se nepodporuje.
   [Aktualizace a odinstalace](#aktualizace-a-odinstalace), [Přenos na jiný počítač](#přenos-na-jiný-počítač),
   [Co instalace na systému změní](#co-instalace-na-systému-změní)
 - [Upozornění](#upozornění)
-- [Kvalita připojení (LTE)](#kvalita-připojení-lte): [Počasí a LTE](#počasí-a-lte),
+- [Kvalita připojení (LTE)](#kvalita-připojení-lte): [Stránka Router](#stránka-router), [Počasí a LTE](#počasí-a-lte),
   [Učení z předpovědi a výhled internetu](#učení-z-předpovědi-a-výhled-internetu),
   [Vlastní meteostanice Ecowitt](#vlastní-meteostanice-ecowitt)
 - [Vlastní čidla](#vlastní-čidla): [Televizní signál (DVB-T2)](#televizní-signál-dvb-t2)
@@ -90,10 +90,10 @@ když Raspberry Pi selže: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md). P
    (zařízení, historie, měření, nastavení, heslo k routeru i Telegram) a Hlídač se sám restartuje.
    Přihlásíš se pak heslem z původního počítače. Body 1–3 tím odpadají, zbývá bod 4.
 1. **Historie měření LTE:** zkopíruj `lte_log.csv` z původního počítače (např. na flashku) a na stránce
-   **Připojení** ho naimportuj tlačítkem *Import*. Nebo v terminálu:
+   **Signál a odezva** ho naimportuj tlačítkem *Import*. Nebo v terminálu:
    `sudo hlidac-import /media/$USER/FLASHKA/lte_log.csv` (cestu doplníš tak, že soubor přetáhneš do okna terminálu).
    Opakovaný import nevadí, duplicity se přeskočí.
-2. **Router:** na stránce **Připojení → Signál a odezva** zadej znovu heslo k routeru a měření zapni.
+2. **Router:** na stránce **Router → Nastavení měření** zadej znovu heslo k routeru a měření zapni.
 3. **Upozornění do mobilu:** v **Nastavení → Upozornění do mobilu** vyber Telegram a zadej token bota
    a chat ID. Hlídač uložený token nezobrazuje, proto ho vezmi u @BotFather (`/mybots` → bot → *API Token*).
    Chat ID je vidět v nastavení Hlídače na původním počítači, případně pošli botovi zprávu a klikni na *Najít chat ID*.
@@ -165,7 +165,8 @@ upstream = ["192.168.1.1"]
 
 ## Kvalita připojení (LTE)
 
-Stránka **Připojení** měří každou minutu kvalitu internetu:
+Stránka **Signál a odezva** (v menu skupina Internet a router) ukazuje kvalitu internetu; Hlídač ji měří
+každou minutu:
 
 - **signál z routeru TP-Link** (RSRP, RSRQ, SNR) přes knihovnu `tplinkrouterc6u`; potřebuje heslo
   do administrace routeru (uloží se jen do lokální databáze),
@@ -180,14 +181,34 @@ OK / ZHORŠENÉ / POMALÉ / VÝPADEK (ZHORŠENÉ i při kolísání odezvy nad 5
 a nepočítá se jako výpadek LTE.
 
 Když router odmítne heslo, Hlídač čtení routeru **pozastaví** a vytvoří upozornění – router TP-Link
-po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čtení se obnoví po uložení nastavení.
+po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čtení se obnoví po uložení nastavení
+(Přehled má u upozornění tlačítko *Zadat nové heslo*, které vede rovnou do nastavení měření).
 
-Měření je ve výchozím stavu **vypnuté**, zapíná se na stránce **Připojení → Signál a odezva**. Tam jde také naimportovat
-`lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze, duplicity se přeskočí).
+Měření je ve výchozím stavu **vypnuté**, zapíná se v **Nastavení měření** na stránce **Router**. Na stránce
+Signál a odezva jde naimportovat `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze,
+duplicity se přeskočí).
+
+### Stránka Router
+
+Od verze 1.22.0 je všechno, co se týká routeru a přihlášení k němu, na stránce **Router** (v menu skupina
+Internet a router, hned pod Signál a odezva). Dřív to bylo na stránce Připojení a v Nastavení – staré odkazy
+a záložky (např. Připojení#nastaveni, Nastavení#router) se samy přesměrují. Na stránce je:
+
+- **Pustit mě do routeru (5 min)** – router TP-Link pustí do správy jen jedno přihlášení najednou a Hlídač se
+  přihlašuje při každém měření. Tlačítkem se Hlídač na 5 minut k routeru nepřihlásí; *Číst router hned*
+  přestávku ukončí. Tlačítko je vidět, když je měření zapnuté s uloženým heslem.
+- **Nastavení měření**: zapnutí měření, adresa routeru, **heslo k routeru**, interval a test rychlosti.
+  Uložené heslo se nikdy nezobrazuje (pole ukazuje jen „uloženo“); prázdné pole heslo nemění. Když změníš
+  adresu routeru, uložené heslo se smaže a je potřeba ho zadat znovu (aby nešlo poslat na cizí adresu).
+- **Zabezpečení routeru** (šifrování Wi-Fi, síť pro hosty, WPS, vzdálená správa) a **kontrola nového firmwaru**.
+- **SMS z routeru**, **buňka LTE** (na které buňce router je a kdy se přepnul) a **síla Wi-Fi u zařízení**.
+
+Hlavička stránky ukazuje router, jestli je přihlášení nastavené, kdy Hlídač naposledy přečetl signál z routeru
+a kolik bodů zabezpečení je v pořádku. Načtení stránky router nečte, ukazuje jen uložená data.
 
 ### Počasí a LTE
 
-Na stránce **Připojení → Signál a odezva** jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
+Na stránce **Signál a odezva** jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
 ven jde jen poloha obce zaokrouhlená asi na kilometr). Hlídač si pak každou hodinu stáhne srážky, sníh,
 vítr a teplotu – napoprvé i zpětně za 3 měsíce – a ukáže, jestli se za deště, sněžení, silného větru
 nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl problémů se srovnává s klidným počasím
@@ -197,7 +218,7 @@ nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl probl
 Když je zapojená **vlastní meteostanice Ecowitt** (viz níže), mají její data při vyhodnocení přednost před
 Open-Meteo, protože měří přímo u domu. Open-Meteo zůstává zálohou (když stanice nehlásí) a zdrojem předpovědi.
 
-Stránka **Počasí** (v menu pod Připojením) ukazuje aktuální stav, předpověď na 3 dny a historii počasí
+Stránka **Počasí** (v menu pod Internet a router) ukazuje aktuální stav, předpověď na 3 dny a historii počasí
 po hodinách s grafem SNR a problémových měření LTE pod ní. Volitelně (zaškrtávátko u nastavení obce)
 pošle upozornění do mobilu, když se v příštích 6 hodinách blíží bouřka, silný déšť (od 4 mm/h),
 vítr (nárazy od 60 km/h) nebo sněžení – stejný druh nejvýš jednou za 12 hodin. Pokud vyhodnocení
@@ -497,7 +518,7 @@ Důležitá upozornění (a SMS z routeru) chodí dál hned. Volba platí jen se
 ## SMS z routeru
 
 Router (Archer MR600) SMS sám přeposílat neumí. Hlídač je při měření připojení čte ze SIM karty
-v routeru, ukládá kopii (Připojení → SMS z routeru) a každou novou přepošle do mobilu (Telegram/ntfy)
+v routeru, ukládá kopii (stránka **Router → SMS z routeru**) a každou novou přepošle do mobilu (Telegram/ntfy)
 celou, s textem; ve stručném režimu jen „nová SMS“. Při prvním načtení přijde jen souhrn starších zpráv.
 Zprávy v routeru zůstávají beze změny.
 
