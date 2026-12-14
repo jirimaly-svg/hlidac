@@ -407,12 +407,16 @@ def check(db, now: float | None = None) -> int:
             new = dict(st)
             name = _label(s)
 
-            def fire(key, type_, title, detail, repeat_h):
+            def fire(key, type_, title, detail, repeat_h, navazuje=False):
                 nonlocal made
                 prev = st.get(key)
                 if prev and now - prev < repeat_h * 3600:
                     new[key] = prev
                     return
+                if navazuje:
+                    from .health import power_related
+                    if power_related(conn, "Čidlo nehlásí", title, now):   # výpadek proudu: jen připsat, nehlásit
+                        return            # stav se neukládá: bez „zase posílá“ a po okně se ohlásí, když dál mlčí
                 add_alert(conn, type_, "warn", title, detail=detail, ts=now)
                 new[key] = now
                 made += 1
@@ -422,7 +426,8 @@ def check(db, now: float | None = None) -> int:
             watch_silent = s["silent_min"] and not (s["key"].startswith(ECOWITT_PREFIX) and not eco_on)
             if watch_silent and now - s["last_seen"] > s["silent_min"] * 60:
                 fire("silent", "sensor_silent", f"Čidlo {name} nehlásí",
-                     {"naposledy": time.strftime("%d.%m. %H:%M", time.localtime(s["last_seen"]))}, REPEAT_H * 4)
+                     {"naposledy": time.strftime("%d.%m. %H:%M", time.localtime(s["last_seen"]))}, REPEAT_H * 4,
+                     navazuje=True)
             elif "silent" in st and now - s["last_seen"] <= (s["silent_min"] or 10 ** 9) * 60:
                 new.pop("silent")
                 add_alert(conn, "sensor_back", "info", f"Čidlo {name} zase posílá data", ts=now)

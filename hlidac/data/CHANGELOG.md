@@ -3,6 +3,16 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.26.0 – 14. 12. 2026
+
+- **Výpadek proudu se pozná sám.** Když Raspberry Pi přijde o proud, Hlídač po startu zapíše, kdy výpadek
+  začal a skončil, a pošle jedno upozornění „Výpadek proudu“ (i krátký výpadek). Záznamy jsou na stránce Stav systému.
+- **Navazující hlášky se nepošlou zvlášť.** Výpadek internetu, čidla nebo webu ve chvíli výpadku proudu
+  a 15 minut po něm se připíše k výpadku proudu, nepřijde kvůli němu další upozornění do mobilu. Když
+  čidlo nebo web neběží ani potom, ohlásí se normálně.
+- Raspberry Pi nemá hodiny s baterií, proto se výpadek zapíše až po seřízení času z internetu
+  (po naběhnutí routeru), aby časy od–do seděly.
+
 ## 1.25.1 – 14. 12. 2026
 
 - **Záloha databáze doběhne i na pomalé kartě.** Dřív se kopírovala po kouscích a každý nový záznam

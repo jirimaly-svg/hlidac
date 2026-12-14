@@ -147,9 +147,17 @@ class WebMonitor:
             state[s["url"]] = st
         self.db.set_setting(STATE, json.dumps(state))
         if alerts:
+            from .health import power_related
+            navazuje = False
             with self.db.session() as conn:
                 for typ, sev, msg, s in alerts:
+                    if typ == "web_down" and power_related(conn, "Web neběží", msg, now):
+                        state[s["url"]]["alerted"] = False   # bez „zase běží“; po okně se ohlásí, když dál neběží
+                        navazuje = True
+                        continue
                     add_alert(conn, typ, sev, msg, detail={"web": s["url"]})
+            if navazuje:
+                self.db.set_setting(STATE, json.dumps(state))
 
 
 def _internet_ok(db: Database | None = None) -> bool:

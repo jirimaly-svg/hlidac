@@ -197,6 +197,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return True     # varování z předpovědi si uživatel výslovně zapnul (stránka Počasí)
     if t == "health":
         return st.health or alert["severity"] == "high"
+    if t == "power_outage":
+        return st.health or alert["severity"] == "high"    # výpadek proudu = součást „Stav Hlídače“ (výchozí zapnuto)
     if t == "upload":
         return st.upload or alert["severity"] == "high"
     if t in ("web_down", "web_up"):
@@ -220,6 +222,7 @@ SHORT_TITLES = {
     "router_config": "Změna nastavení routeru",
     "sms": "SMS z routeru",
     "health": "Stav Hlídače",
+    "power_outage": "Výpadek proudu",
     "router_password": "Router odmítl heslo",
     "router_firmware": "Nový firmware pro router",
     "weather_warning": "Počasí",
@@ -267,7 +270,7 @@ def format_alert(a: dict, st: NotifySettings) -> tuple[str, str]:
         body += "\nNejvíc: " + ", ".join(f"{t['domain']} ({t['queries']})" for t in d["top"][:3])
     if a["type"] == "upload":
         body += upload_context_text(d)
-    if a["type"] in ("health", "router_firmware", "weather_warning", "lte_degraded") + SENSOR_TYPES:
+    if a["type"] in ("health", "power_outage", "router_firmware", "weather_warning", "lte_degraded") + SENSOR_TYPES:
         body += "".join(f"\n{k.capitalize()}: {v}" for k, v in d.items())
     return f"Hlídač: {SHORT_TITLES.get(a['type'], 'upozornění')}", f"{body}\n{when}"
 
@@ -590,9 +593,11 @@ def check_measure(conn, mon, ts: int, verdict: str, st: NotifySettings | None = 
     if start is not None and limit > 0:
         minutes = max(1, round((ts - start) / 60))
         if minutes >= limit:
-            add_alert(conn, "lte_outage", "warn",
-                      f"Výpadek internetu {minutes} min (od {datetime.fromtimestamp(start):%H:%M})",
-                      detail={"start": start, "end": ts, "minutes": minutes}, ts=ts)
+            from .health import power_related
+            text = f"Výpadek internetu {minutes} min (od {datetime.fromtimestamp(start):%H:%M})"
+            if not power_related(conn, "Výpadek internetu", text, ts, since=start):   # navazuje na výpadek proudu
+                add_alert(conn, "lte_outage", "warn", text,
+                          detail={"start": start, "end": ts, "minutes": minutes}, ts=ts)
     if st and st.data_daily_mb > 0:
         from .traffic import _midnight, _sum
         today = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
