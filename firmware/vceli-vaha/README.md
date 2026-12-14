@@ -10,8 +10,10 @@ Dva programy (uzel a přijímač), každý pro dvě desky:
 Co programy dělají:
 
 - `uzel` – u úlů na baterii: každých 30 minut (nastavitelné 5–120) zváží úly, pošle podepsanou zprávu
-  LoRa a usne. Napájení: Heltec jeden článek Li-ion 18650 (viz „Napájení uzlu“).
-- `prijimac` – doma na USB nabíječce: přijme zprávu, ověří podpis a pořadí, odpoví uzlu a pošle každý úl do
+  LoRa a čeká 1,5 s na potvrzení od přijímače. Když nepřijde, měření si drží ve frontě (RTC paměť, 48 míst)
+  a při dalším probuzení pošle nejdřív nové měření a pak nejvýš 6 nejstarších čekajících. Napájení: Heltec
+  jeden článek Li-ion 18650 (viz „Napájení uzlu“).
+- `prijimac` – doma na USB nabíječce: přijme zprávu, ověří podpis, hned ji potvrdí uzlu a pošle každý úl do
   Hlídače (běží na Raspberry Pi) jako čidlo (`ul-1` … `ul-6`, stránka **Čidla**). Každých 10 minut navíc hlásí
   sám sebe jako čidlo `vaha-prijimac` – když nehlásí jen úly, je problém u úlů; když nehlásí i přijímač,
   je problém doma.
@@ -192,9 +194,18 @@ Střída (limit 10 % na zařízení v podpásmu):
 - Přijímač v běžném provozu (jen odpovědi na zprávy jednoho uzlu): 48 × 51,5 ms = 2,5 s za den = 0,003 %.
 
 Vše hluboko pod 10 %. Změna výkonu, kmitočtu, SF nebo intervalu vyžaduje nový výpočet.
-Přijímač na každou platnou zprávu krátce odpoví (podepsaně, stejným klíčem); v běžném provozu uzel
-odpověď neposlouchá (hned usne), slouží jen pro test dosahu. Podpis je HMAC-SHA256 zkrácený na 8 B,
-ochranou proti přehrání je rostoucí pořadové číslo zprávy (po výpadku napájení uzel skočí o 64 výš).
+Přijímač na každou platnou zprávu hned odpoví potvrzením (ACK: pořadové číslo, síla signálu; podepsaně,
+stejným klíčem). Uzel po každém odeslání čeká 1,5 s na ACK se svým číslem zprávy. Při test dosahu to
+ukazuje displej. Duplicitu (ACK se ztratil a uzel ji poslal znovu) přijímač jen potvrdí a do Hlídače ji
+nepošle znovu. Stará měření z fronty přijímač přijme, i když přišla po novějších. Podpis je HMAC-SHA256
+zkrácený na 8 B, ochranou proti přehrání je okno posledních 64 pořadových čísel na uzel (po výpadku
+napájení uzel skočí o 64 výš). Zpráva verze 2 nese stáří měření (`age_s` v Hlídači); verze 1 se přijme
+se stářím 0.
+
+Fronta uzlu leží v RTC paměti: přežije hluboký spánek, **ne odpojení baterie**. Po výpadku napájení
+uzlu se neodeslaná měření ztratí. Výpadek proudu doma (přijímač vypnutý) fronta přečkává. Když přijímač
+neběží, každé probuzení čeká 1,5 s na ACK (48 × 1,5 s = 72 s za den poslechu). Fronta se posílá jen
+po potvrzeném novém měření a při prvním chybějícím ACK se přestane.
 Antény na obou deskách nasaď dřív, než zařízení zapneš.
 
 ## Vývoj

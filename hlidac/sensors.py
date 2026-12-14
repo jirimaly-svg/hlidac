@@ -63,6 +63,7 @@ BURST = 12
 WRITES_PER_S = 2.0
 PENDING_EVERY = 60          # s - čekající čidlo se obnoví nejvýš takhle často
 CLOCK_SKEW = 15 * 60        # čas ze zařízení dál než tohle od hodin Hlídače = použít čas příjmu
+AGE_MAX = 7 * 86400         # s - age_s (stáří měření, včelí váha po výpadku) větší nebo záporné se ignoruje
 RAW_DAYS = 400              # měření je málo (jednotky za hodinu), drží se přes rok kvůli sezónám
 CHECK_EVERY = 300           # s - kontrola upozornění
 REPEAT_H = 6                # trvající problém se připomene nejdřív po tolika hodinách
@@ -157,6 +158,11 @@ def parse(data, received: float) -> dict | None:
     ts = data.get("ts")                    # unixový čas měření (volitelný); _num by ho odmítl (> 1e6)
     ts = int(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts) \
         and abs(ts - received) <= CLOCK_SKEW else int(received)
+    # age_s: před kolika sekundami se měřilo (uzel doposílá měření z fronty). Jen čas měření se posune;
+    # tlumení (MIN_INTERVAL, dávka) dál počítá s časem příjmu.
+    age = data.get("age_s")
+    if isinstance(age, (int, float)) and not isinstance(age, bool) and math.isfinite(age) and 0 <= age <= AGE_MAX:
+        ts = int(received - age)
     return {"key": key.strip().lower(), "token": token, "ts": ts, "values": values,
             "battery_v": battery if battery is not None and 0 <= battery <= 30 else None,
             "rssi": rssi if rssi is not None and -200 <= rssi <= 50 else None}
@@ -240,9 +246,12 @@ def store(db, sensor_id: int, m: dict, client_ip: str, now: int) -> None:
     with db.session() as conn:
         conn.executemany("INSERT INTO sensor_readings(sensor_id, ts, metric, value) VALUES(?, ?, ?, ?)",
                          [(sensor_id, m["ts"], k, v) for k, v in vals.items()])
-        conn.execute("UPDATE sensors SET ip=?, last_seen=?, last_values=?, "
-                     "battery_v=COALESCE(?, battery_v), rssi=COALESCE(?, rssi) WHERE id=?",
-                     (client_ip, now, json.dumps(m["values"]), m.get("battery_v"), m.get("rssi"), sensor_id))
+        if m["ts"] < now - 120:     # doposlané staré měření (age_s): do historie, aktuální hodnoty nepřepsat
+            conn.execute("UPDATE sensors SET ip=?, last_seen=? WHERE id=?", (client_ip, now, sensor_id))
+        else:
+            conn.execute("UPDATE sensors SET ip=?, last_seen=?, last_values=?, "
+                         "battery_v=COALESCE(?, battery_v), rssi=COALESCE(?, rssi) WHERE id=?",
+                         (client_ip, now, json.dumps(m["values"]), m.get("battery_v"), m.get("rssi"), sensor_id))
 
 
 def ingest_internal(db, key: str, name: str, values: dict, battery_v: float | None = None,

@@ -172,9 +172,10 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
         LTE a počasí je nebere jako poruchu čidla ani špatný signál. Hotovo v 1.26.0: okno 15 min po zápisu
         výpadku (`health.power_related`, LTE, čidla, weby); co nefunguje i po okně, ohlásí se. Štítek mezer
         v grafech zatím ne.
-     3. **Úlová váha – ukládání a doposlání (firmware, úkol `lora`):** uzel si nepotvrzená měření drží
-        v paměti RTC a pošle je znovu, až přijímač zase potvrdí; přijímač předá i čas měření, aby se
-        doposlaná data zařadila správně. Data z úlů se při výpadku proudu neztratí.
+     3. **Úlová váha – ukládání a doposlání (firmware, hotovo v kódu, na hardwaru neověřeno):** uzel čeká na
+        potvrzení (ACK) od přijímače; nepotvrzená měření drží ve frontě v paměti RTC a pošle je znovu při
+        dalším probuzení. Přijímač předá i stáří měření (`age_s`), aby se doposlaná data zařadila správně.
+        Při výpadku proudu doma se data z úlů neztratí; ztratí se jen při odpojení baterie uzlu.
      4. **Doplnění meteodat:** díra v datech GW2000 se po výpadku doplní z historie Open-Meteo, označená
         jako „Open-Meteo“, ne vlastní měření.
      5. **Napětí v síti (volitelný hardware):** chytrá zásuvka Shelly s měřením (Plug M/S Gen3, ~350–700 Kč),

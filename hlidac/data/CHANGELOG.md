@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.27.0 – 14. 12. 2026
+
+- **Včelí váha neztratí měření, když vypadne proud doma.** Uzel u úlů čeká na potvrzení od přijímače.
+  Neodeslaná měření si drží a pošle je, až přijímač zase běží. Hlídač je zařadí podle času měření.
+- Čidlo může poslat, před kolika sekundami se měřilo (pole `age_s`, nejvýš 7 dní). Bez něj se bere čas příjmu, jako dosud.
+
 ## 1.26.0 – 14. 12. 2026
 
 - **Výpadek proudu se pozná sám.** Když Raspberry Pi přijde o proud, Hlídač po startu zapíše, kdy výpadek

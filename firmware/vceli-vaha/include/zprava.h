@@ -7,11 +7,15 @@
 
 namespace vv {
 
-static const uint8_t MAGIC0 = 'V', MAGIC1 = 'V', VERZE = 1;
+// Verze 2 přidává za hodnoty úlů stáří měření (4 B, v sekundách). Verze 1 (bez stáří) se přijme
+// a stáří je 0, aby šla zpráva z dřívějšího firmwaru pořád přečíst.
+static const uint8_t MAGIC0 = 'V', MAGIC1 = 'V', VERZE = 2, VERZE_BEZ_STARI = 1;
 static const uint8_t MAX_ULU = 6;
 static const size_t MAC_LEN = 8;
 static const size_t HLAVICKA = 13;   // magic(2) verze(1) uzel(1) seq(4) bat_mv(2) teplota_x10(2) n(1)
-static const size_t MAX_ZPRAVA = HLAVICKA + 4 * MAX_ULU + MAC_LEN;
+static const size_t STARI_LEN = 4;  // stáří měření v sekundách (od verze 2), za hodnotami úlů
+static const uint32_t MAX_STARI_S = 7 * 24 * 3600;   // déle čekající měření uzel zahodí (Hlídač by čas nepřijal)
+static const size_t MAX_ZPRAVA = HLAVICKA + 4 * MAX_ULU + STARI_LEN + MAC_LEN;
 static const int32_t CHYBA = INT32_MIN;   // úl nezměřen (HX711 neodpověděl)
 
 struct Mereni {
@@ -21,6 +25,7 @@ struct Mereni {
   int16_t teplota_x10 = 0;
   uint8_t n = 0;
   int32_t raw[MAX_ULU] = {0};
+  uint32_t stari_s = 0;   // před kolika sekundami se měřilo (0 = právě teď)
 };
 
 // ------------------------------------------------------------------ SHA-256 (FIPS 180-4)
@@ -115,6 +120,8 @@ inline size_t zabal(const Mereni& m, const uint8_t* klic, size_t klen, uint8_t* 
   put32(out + 4, m.seq); put16(out + 8, m.bat_mv); put16(out + 10, (uint16_t)m.teplota_x10); out[12] = m.n;
   for (uint8_t i = 0; i < m.n; i++) put32(out + HLAVICKA + 4 * i, (uint32_t)m.raw[i]);
   size_t len = HLAVICKA + 4 * m.n;
+  put32(out + len, m.stari_s);
+  len += STARI_LEN;
   uint8_t mac[32];
   hmac_sha256(klic, klen, out, len, mac);
   memcpy(out + len, mac, MAC_LEN);
@@ -122,10 +129,14 @@ inline size_t zabal(const Mereni& m, const uint8_t* klic, size_t klen, uint8_t* 
 }
 
 // Ověří podpis a rozbalí. false = cizí, poškozená nebo podvržená zpráva.
+// Verze 1 (bez stáří) se přijme se stářím 0; verze 2 má stáří za hodnotami úlů.
 inline bool rozbal(const uint8_t* p, size_t len, const uint8_t* klic, size_t klen, Mereni& m) {
-  if (len < HLAVICKA + 4 + MAC_LEN || p[0] != MAGIC0 || p[1] != MAGIC1 || p[2] != VERZE) return false;
+  if (len < HLAVICKA + MAC_LEN || p[0] != MAGIC0 || p[1] != MAGIC1) return false;
+  const uint8_t verze = p[2];
+  if (verze != VERZE_BEZ_STARI && verze != VERZE) return false;
+  const size_t stari_len = verze == VERZE_BEZ_STARI ? 0 : STARI_LEN;
   uint8_t n = p[12];
-  if (n == 0 || n > MAX_ULU || len != HLAVICKA + 4 * (size_t)n + MAC_LEN) return false;
+  if (n == 0 || n > MAX_ULU || len != HLAVICKA + 4 * (size_t)n + stari_len + MAC_LEN) return false;
   uint8_t mac[32];
   hmac_sha256(klic, klen, p, len - MAC_LEN, mac);
   uint8_t diff = 0;                                   // porovnání v konstantním čase
@@ -133,6 +144,7 @@ inline bool rozbal(const uint8_t* p, size_t len, const uint8_t* klic, size_t kle
   if (diff) return false;
   m.uzel = p[3]; m.seq = get32(p + 4); m.bat_mv = get16(p + 8); m.teplota_x10 = (int16_t)get16(p + 10); m.n = n;
   for (uint8_t i = 0; i < n; i++) m.raw[i] = (int32_t)get32(p + HLAVICKA + 4 * i);
+  m.stari_s = stari_len ? get32(p + HLAVICKA + 4 * n) : 0;
   return true;
 }
 
@@ -178,8 +190,63 @@ inline uint32_t ztraceno(uint32_t seq, uint32_t posledni, bool prvni) {
   return mezera > 40 ? 0 : mezera;
 }
 
-// Ochrana proti přehrání staré zprávy: přijmout jen vyšší pořadové číslo než poslední přijaté.
-inline bool nova(uint32_t seq, uint32_t posledni, bool prvni) { return prvni || seq > posledni; }
+// Okno přijatých pořadových čísel jednoho uzlu (64 míst). Uzel po výpadku příjmu posílá staré
+// měření z fronty, takže přijímač nesmí zahodit každé číslo menší než poslední přijaté. Proto:
+// nová čísla v okně projdou (i doplněná z fronty), duplicita (přehrání nebo opakovaný přenos po
+// ztracené odpovědi) a číslo mimo okno projdou ne.
+struct Okno {
+  uint32_t nejvyssi = 0;
+  uint64_t videno = 0;      // bit k = pořadové číslo (nejvyssi - k) už přijato
+  bool prazdne = true;
+};
+
+// true = zprávu přeposlat do Hlídače (je nová). Potvrdit ji uzlu se smí i tak, aby přestal opakovat.
+inline bool nova(Okno& o, uint32_t seq) {
+  if (o.prazdne) { o.prazdne = false; o.nejvyssi = seq; o.videno = 1; return true; }
+  if (seq > o.nejvyssi) {
+    uint32_t posun = seq - o.nejvyssi;
+    o.videno = posun >= 64 ? 0 : o.videno << posun;
+    o.videno |= 1;
+    o.nejvyssi = seq;
+    return true;
+  }
+  uint32_t vzdal = o.nejvyssi - seq;
+  if (vzdal >= 64) return false;
+  uint64_t bit = (uint64_t)1 << vzdal;
+  if (o.videno & bit) return false;
+  o.videno |= bit;
+  return true;
+}
+
+// ------------------------------------------------------------------ fronta nepotvrzených měření (uzel)
+// Záznam ve frontě v RTC paměti. Struktury nemají výchozí hodnoty (NSDMI): globální RTC objekt
+// by se při každém probuzení konstruoval znovu a fronta by se vymazala.
+struct Zaznam {
+  uint32_t seq;
+  uint32_t cas_s;        // čas měření v sekundách od prvního startu uzlu (RTC čítač uzlu)
+  uint16_t bat_mv;
+  int16_t teplota_x10;
+  uint8_t uzel;
+  uint8_t n;
+  int32_t raw[MAX_ULU];
+};
+
+// Kruhová fronta: při plné frontě se zahodí nejstarší. Vždy se posílá a maže od nejstaršího.
+static const uint8_t FRONTA_MAX = 48;
+struct Fronta {
+  Zaznam z[FRONTA_MAX];
+  uint8_t n;     // počet čekajících
+  uint8_t zac;   // index nejstaršího
+
+  void vynuluj() { n = 0; zac = 0; }
+  void pridej(const Zaznam& x) {
+    if (n == FRONTA_MAX) { zac = (zac + 1) % FRONTA_MAX; n--; }
+    z[(zac + n) % FRONTA_MAX] = x;
+    n++;
+  }
+  Zaznam& nejstarsi() { return z[zac]; }   // volat jen při n > 0
+  void zahod_nejstarsi() { zac = (zac + 1) % FRONTA_MAX; n--; }
+};
 
 // Jméno čidla v Hlídači: uzel 1 -> "ul-1" … "ul-6", další uzly "ul2-1" …
 inline void jmeno_cidla(uint8_t uzel, uint8_t ul, char* out, size_t n) {
