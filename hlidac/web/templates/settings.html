@@ -40,7 +40,7 @@
       <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> níže.</li>
     </ul>
     <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
-    <h2 style="margin-top:16px">Změna hesla</h2>
+    <h2 style="margin-top:16px" id="heslo">Změna hesla</h2>
     <form method="post" action="/settings/password" class="row">
       <input type="password" name="old" placeholder="Současné heslo" required>
       <input type="password" name="new" placeholder="Nové heslo (min. 8)" minlength="8" required>

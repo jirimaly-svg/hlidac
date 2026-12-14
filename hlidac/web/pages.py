@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import home, queries, store, sysinfo, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
+from . import kontext, rejstrik
 from .app import DEVICE_TYPES
 
 
@@ -191,7 +192,15 @@ def register(app: FastAPI, ctx) -> None:
             ).fetchall()
             total = conn.execute("SELECT COUNT(*) FROM domains").fetchone()[0]
         return render(request, "domains.html", domains=[dict(r) for r in rows], q=q,
-                      category=category, sort=sort, total=total)
+                      category=category, sort=sort, total=total, funkce=rejstrik.hledej(q))
+
+    @app.get("/kde", response_class=HTMLResponse)
+    def where_page(request: Request, q: str = ""):
+        # Rejstřík „Kde co najdu“: jen názvy a odkazy, žádné hodnoty
+        kotvy = {s: "-".join(rejstrik._norm(s).replace(",", " ").split()) for s in rejstrik.SKUPINY}
+        return render(request, "kde.html", q=q, nalezeno=rejstrik.hledej(q, limit=20) if q.strip() else [],
+                      skupiny=rejstrik.podle_skupin(), kotvy=kotvy,
+                      skupiny_toc=[(kotvy[s], s) for s in rejstrik.SKUPINY])
 
     @app.post("/domains/{domain_id}/category")
     def domain_set_category(request: Request, domain_id: int, category: str = Form(...)):
@@ -216,7 +225,10 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.get("/stav", response_class=HTMLResponse)
     def system_status(request: Request):
-        return render(request, "stav.html", info=sysinfo.collect(svc))
+        k = kontext.pro(svc)
+        # zablokováno za 24 h: stejné číslo jako v Nastavení (jedna funkce, mezipaměť 5 min)
+        return render(request, "stav.html", info=sysinfo.collect(svc), db_stats=k.db_stats(),
+                      blocked_24h=k.blokovano_24h())
 
     @app.get("/overit", response_class=HTMLResponse)
     def verify_page(request: Request):

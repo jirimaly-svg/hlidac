@@ -15,7 +15,7 @@
 {% endif %}
 
 {% set p = info.power %}{% set d = info.disk %}{% set m = info.memory %}{% set lat = info.dns_latency %}{% set r = info.recorder %}{% set b = info.backups %}
-<section class="panel" style="margin-top:12px">
+<section class="panel" style="margin-top:12px" id="pocitac">
   <h2>Počítač</h2>
   <div class="grid g4">
     <div class="check"><div class="l">Napájení</div>
@@ -45,6 +45,20 @@
       <div class="small muted">{% if info.sd.hours >= 23 %}za posledních 24 h{% elif info.sd.hours > 0 %}za posledních {{ info.sd.hours|num(1) }} h (údaje se teprve sbírají){% else %}údaje se sbírají – první číslo do hodiny{% endif %}</div></div>{% endif %}
   </div>
   {% if m %}<div class="small muted" style="margin-top:8px">Běží od {{ m.boot|ts }} ({{ m.boot|ago }}).</div>{% endif %}
+</section>
+
+{% set dbs = db_stats %}
+<section class="panel" style="margin-top:12px" id="databaze">
+  <h2>Databáze</h2>
+  <div class="grid g4">
+    <div class="check"><div class="l">Velikost souboru</div><div class="v">{{ dbs.size_mb|num(1) }} MB</div></div>
+    <div class="check"><div class="l">Uložených dotazů</div><div class="v">{{ dbs.queries }}</div></div>
+    <div class="check"><div class="l">Domén</div><div class="v">{{ dbs.domains }}</div></div>
+    <div class="check"><div class="l">Uchovává</div><div class="v">{{ dbs.retention_days }} dní</div></div>
+  </div>
+  <div class="small muted" style="margin-top:8px">Databáze: {{ dbs.size_mb|num(1) }} MB · {{ dbs.queries }} dotazů · uchovává {{ dbs.retention_days }} dní.
+    Počty se přepočítávají nejvýš jednou za 5 minut (naposledy {{ dbs.ts|ts }}). Starší dotazy Hlídač sám maže;
+    délku uchování jde změnit v <span class="mono">hlidac.toml</span> (<span class="mono">[retention] raw_days</span>).</div>
 </section>
 
 {% set vy = info.vytizeni %}
@@ -79,18 +93,18 @@
 </section>
 
 {% set z = info.dns_rozbor %}
-<section class="panel" style="margin-top:12px">
+<section class="panel" style="margin-top:12px" id="dns">
   <h2>DNS za posledních 24 hodin</h2>
   <div class="grid g4">
     <div class="check"><div class="l">DNS</div><div class="v {{ 'ok' if info.dns_running else 'bad' }}">{{ 'běží' if info.dns_running else 'neběží' }}</div></div>
     <div class="check"><div class="l">Odezva (medián)</div><div class="v">{{ (lat.p50 ~ ' ms') if lat and lat.p50 is not none else '—' }}</div></div>
     <div class="check"><div class="l">95 % dotazů do</div><div class="v {{ 'bad' if lat and lat.p95 is not none and lat.p95 > info.prahy.dns_ms else '' }}">{{ (lat.p95 ~ ' ms') if lat and lat.p95 is not none else '—' }}</div></div>
     <div class="check"><div class="l">Dotazů</div><div class="v">{{ z.total if z else '—' }}</div>
-      {% if z and z.blocked %}<div class="small muted">z toho zablokováno {{ z.blocked }}</div>{% endif %}
+      {% if blocked_24h %}<div class="small muted">zablokováno za 24 h: {{ blocked_24h }}</div>{% endif %}
       {% if r.dropped or r.failed %}<div class="small muted">nezapsáno {{ r.dropped + r.failed }}</div>{% endif %}</div>
   </div>
   {% set v6 = info.ipv6 %}
-  <div class="kv" style="margin-top:8px"><span>IPv6 v domácí síti</span>
+  <div class="kv" style="margin-top:8px" id="ipv6"><span>IPv6 v domácí síti</span>
     {% if not v6 or v6.chyba %}<strong class="muted">nezjištěno</strong>
     {% elif v6.ipv6_v_siti %}<strong class="bad">ZAPNUTO – zařízení můžou obcházet Hlídač</strong>
     {% else %}<strong class="ok">vypnuto ✓</strong>{% endif %}</div>
@@ -171,7 +185,7 @@
     </ol></div>
 </section>
 
-<section class="panel" style="margin-top:12px">
+<section class="panel" style="margin-top:12px" id="zalohy">
   <h2>Zálohy</h2>
   <div class="kv"><span>Poslední automatická záloha</span><strong>{{ (b.last|ts ~ ' (' ~ (b.last|ago) ~ ')') if b.last else '—' }}</strong></div>
   <div class="kv"><span>Naposledy mimo kartu</span><strong class="{{ '' if b.offcard else 'bad' }}">{{ (b.offcard|ts ~ ' (' ~ (b.offcard|ago) ~ ')') if b.offcard else 'nikdy' }}</strong></div>

@@ -29,3 +29,20 @@
   <div>Nejvíc: {% for t in d.top %}<span class="mono">{{ t.domain }}</span> {{ t.queries }}×{% if not loop.last %}, {% endif %}{% endfor %}</div>
 {%- endif -%}
 {%- endmacro %}
+
+{# Hlavička stránky: nadpis, podnadpis, krátké údaje, tlačítka a obsah stránky (odkazy na oddíly).
+   facts = [(popisek, hodnota)], actions = [(odkaz, text)], toc = [(id oddílu, text)].
+   V menu jsou jen stránky; oddíly stránky jsou v řádku „Na stránce“ tady. #}
+{% macro page_head(title, sub='', facts=[], actions=[], toc=[]) -%}
+<div class="page-head">
+  <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+    <div><h1>{{ title }}</h1>
+      {% if sub %}<div class="sub">{{ sub }}</div>{% endif %}
+      {% if facts %}<div class="small muted">{% for label, value in facts %}{{ label }}: <strong>{{ value }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+    </div>
+    {% if actions %}<div class="row" style="gap:8px">{% for href, label in actions %}<a class="btn small" href="{{ href }}">{{ label }}</a>{% endfor %}</div>{% endif %}
+  </div>
+  {% if toc %}<nav class="small" aria-label="Na stránce" style="margin-top:6px">Na stránce:
+    {% for kotva, label in toc %}<a href="#{{ kotva }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</nav>{% endif %}
+</div>
+{%- endmacro %}

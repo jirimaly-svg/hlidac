@@ -3,6 +3,25 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.20.0 – 13. 12. 2026
+
+- Vzhled ani umístění ničeho se nemění – jde o přípravu na přehlednější stránky v dalších verzích.
+- Počty, které jsou na Raspberry Pi pomalé (zablokované dotazy, velikost databáze, nejčastěji blokované
+  domény), se teď počítají na jednom místě a nejvýš jednou za 5 minut pro všechny stránky. Nastavení a Stav
+  systému se proto načítají rychleji a ukazují stejné číslo.
+- Stav systému: u DNS je „zablokováno za 24 h“ – stejné číslo jako v Nastavení u blokování
+  (dřív se tu ukazoval údaj z hodinového rozboru, který se od Nastavení mohl lišit).
+
+## 1.19.0 – 13. 12. 2026
+
+- Nová stránka **Kde co najdu** (v menu pod Systém): rejstřík všech funkcí Hlídače seřazený podle témat,
+  u každé odkaz rovnou na správný oddíl stránky. Najdeš tam i staré názvy (např. „Nastavení → Zálohy“).
+- Hledání v hlavičce teď hledá i funkce: napiš třeba „router“, „záloha“ nebo „Telegram“ a nahoře se ukáže
+  **Funkce Hlídače** s odkazy (domény se vypisují pod tím jako dosud).
+- Stav systému: nový oddíl **Databáze** – velikost souboru, počet uložených dotazů a domén a kolik dní se
+  dotazy uchovávají. Počty se přepočítávají nejvýš jednou za 5 minut, aby stránka Raspberry Pi nezatěžovala.
+- Nic se nepřesunulo, všechny stránky a nastavení jsou tam, kde byly.
+
 ## 1.18.0 – 13. 12. 2026
 
 - Blokování reklam: v Nastavení u blokování je nový rozbalovací seznam **Nejčastěji blokované domény za 24 h**
