@@ -182,5 +182,13 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
         DC UPS pro router (12 V) + RPi, GW2000 a přijímač LoRa (5 V USB), případně UPS deska pro RPi s hlášením
         výpadku (řádné vypnutí chrání SD kartu). Powerbanka jako UPS **zamítnuta**: při přepnutí krátce
         přeruší výstup, nedá RPi vědět o výpadku a trvalé nabíjení zatěžuje baterii.
-     Pořadí: 1 a 2 do samohlídání hned; 3 do firmwaru váhy před ověřením na hardwaru; 4 s 5e; 5 po koupi zásuvky; 6 až podle dat.
+     7. **Lednice a mrazák (do budoucna, volitelný hardware, přidáno 14. 12. 2026):** teplota přes Ecowitt.
+        Ne WH31 dovnitř (kovová skříň tlumí 868 MHz, v mrazáku slábnou baterie, kondenzace), ale čidlo
+        s kabelovou sondou: vysílač venku na boku, tenký kabel těsněním dveří. Kandidát **WN30** (3 m kabel,
+        −40 až 60 °C; software ho bere jako WH31, sdílí 8 kanálů GW2000 – se 4× WH31 + 2 sondy = 6),
+        alternativa WN34L. Data jako čidlo přes 5a. Upozornění: mrazák nad −12 °C, lednice nad 8 °C
+        (prahy v nastavení); ke každému výpadku proudu z bodu 1 připsat, na kolik teplota vystoupala
+        a za jak dlouho se vrátila (během výpadku je GW2000 bez proudu, průběh chybí – celou křivku dá až
+        UPS z bodu 6); volitelně hlášení dlouho otevřených dveří podle rychlého nárůstu teploty.
+     Pořadí: 1 a 2 do samohlídání hned; 3 do firmwaru váhy před ověřením na hardwaru; 4 s 5e; 5 po koupi zásuvky; 6 až podle dat; 7 po koupi sond.
    - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně; 5i body 1–2 hned (viz výše).
