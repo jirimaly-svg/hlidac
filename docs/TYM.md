@@ -31,5 +31,7 @@ Pořadí podle architekta. Každý úkol = jeden malý PR.
    (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
 2. **`meteo` – po příchodu meteostanice:** ověřit na skutečném výstupu GW2000 název pole baterie venkovní jednotky WS69 (`wh65batt`?).
 3. **`meteo` – doplnění díry po výpadku z Open-Meteo (5i bod 4):** po ověření GW2000.
+4. **architekt – po zapojení AP na půdě (5j):** mapa Wi-Fi se zdrojem, pásmem a podmínkami, rychlý zápis v terénu,
+   AP v `power_related`, zkouška čtení signálu z AP.
 
 Návrhy dalšího vývoje: připravuje architekt.
