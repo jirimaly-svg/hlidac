@@ -30,5 +30,10 @@ Pořadí podle architekta. Každý úkol = jeden malý PR.
 1. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž (zvlášť ověřit, že SCK HX711 na GPIO47 drží ve spánku log. 1 – GPIO47 není RTC pin; jinak HX711 berou ~1 mA a SCK přesunout na RTC pin); ověřit piny DT úlů 4–6
    (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
 2. **`meteo` – po příchodu meteostanice:** ověřit na skutečném výstupu GW2000 název pole baterie venkovní jednotky WS69 (`wh65batt`?).
+3. **architekt – výpadky proudu (5i body 1–2):** značka „žiju“, záznam výpadku od–do, jedno upozornění po obnovení
+   a přiřazení navazujících výpadků (LTE, čidla, meteo, weby) k výpadku proudu.
+4. **`lora` – ukládání a doposlání měření (5i bod 3):** uzel drží nepotvrzená měření v RTC a doposílá je
+   s časem měření; před ověřením váhy na hardwaru.
+5. **`meteo` – doplnění díry po výpadku z Open-Meteo (5i bod 4):** po ověření GW2000.
 
 Návrhy dalšího vývoje: připravuje architekt.

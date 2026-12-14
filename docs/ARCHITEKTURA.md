@@ -157,4 +157,28 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
    - **5h – televizní signál (hotovo):** USB tuner DVB-T2 na Raspberry Pi, měří samostatná služba `hlidac-tv`
      (ne služba Hlídače, ta má `PrivateDevices=yes`), výsledky jako čidla přes 5a (token v `/var/lib/hlidac-tv/tv.json`),
      vliv počasí na stránce Počasí. Obraz se nedekóduje.
-   - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně.
+   - **5i – elektřina (návrh architekta 14. 12. 2026, nehotovo):** výpadky proudu a kvalita napětí. Při výpadku
+     zhasne naráz Raspberry Pi, router (LTE), brána GW2000 i přijímač LoRa; venkovní WS69 a uzel u úlů běží
+     na baterii dál, jen je nikdo neposlouchá.
+     1. **Výpadek proudu z vlastní značky (zdarma, bez hardwaru):** Hlídač zapisuje „žiju“ každou minutu;
+        po startu bez řádného vypnutí uloží výpadek od–do (přesnost ~1 min) a po obnovení pošle jedno
+        upozornění. Řádný restart (aktualizace, `reboot`) se za výpadek nepočítá.
+     2. **Jedna příčina, jedno upozornění:** výpadky LTE, meteostanice, čidel a webů v intervalu výpadku proudu
+        se nehlásí zvlášť, přiřadí se k němu. Mezery v datech dostanou štítek „výpadek proudu“ – vyhodnocení
+        LTE a počasí je nebere jako poruchu čidla ani špatný signál.
+     3. **Úlová váha – ukládání a doposlání (firmware, úkol `lora`):** uzel si nepotvrzená měření drží
+        v paměti RTC a pošle je znovu, až přijímač zase potvrdí; přijímač předá i čas měření, aby se
+        doposlaná data zařadila správně. Data z úlů se při výpadku proudu neztratí.
+     4. **Doplnění meteodat:** díra v datech GW2000 se po výpadku doplní z historie Open-Meteo, označená
+        jako „Open-Meteo“, ne vlastní měření.
+     5. **Napětí v síti (volitelný hardware):** chytrá zásuvka Shelly s měřením (Plug M/S Gen3, ~350–700 Kč),
+        čtená místně přes HTTP API (Gen2+ RPC, bez cloudu), na Wi-Fi routeru s rezervací DHCP; RPi zůstává
+        na kabelu. Data jako čidlo přes 5a: napětí, pokles pod 207 V, přepětí nad 253 V (230 V ±10 %),
+        souvislost s bouřkami. Zásuvka může být zapojená v přepěťové ochraně. Při úplném výpadku nic nezapíše
+        – ten pozná bod 1. Zásuvky jen přes cloud (Tuya, Xiaomi) ne.
+     6. **UPS – rozhodnout podle dat (za několik měsíců):** podle četnosti výpadků z bodu 1. Kandidát je malá
+        DC UPS pro router (12 V) + RPi, GW2000 a přijímač LoRa (5 V USB), případně UPS deska pro RPi s hlášením
+        výpadku (řádné vypnutí chrání SD kartu). Powerbanka jako UPS **zamítnuta**: při přepnutí krátce
+        přeruší výstup, nedá RPi vědět o výpadku a trvalé nabíjení zatěžuje baterii.
+     Pořadí: 1 a 2 do samohlídání hned; 3 do firmwaru váhy před ověřením na hardwaru; 4 s 5e; 5 po koupi zásuvky; 6 až podle dat.
+   - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně; 5i body 1–2 hned (viz výše).
