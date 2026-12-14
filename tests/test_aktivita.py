@@ -204,7 +204,7 @@ def test_home_and_settings(svc):
                   (t - 300, did, "device_silent", "info", "Zařízení přestalo komunikovat: naposledy před 30 h"))
     page = cl.get("/").text
     assert "Neobvyklá aktivita v noci" in page and "Zařízení přestalo komunikovat" in page
-    assert 'name="activity"' in cl.get("/settings").text
+    assert 'name="activity"' in cl.get("/mobil").text          # do 1.22.0 v Nastavení
     cl.post("/settings/notify", data={"channel": "", "detail": "full", "outage_min": "3"})
     assert svc.db.get_setting("notify_activity") == "0"
     cl.post("/settings/notify", data={"channel": "", "detail": "full", "outage_min": "3", "activity": "1"})

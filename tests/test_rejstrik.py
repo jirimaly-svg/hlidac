@@ -69,8 +69,8 @@ def test_hledani_bez_diakritiky_a_podle_starych_textu():
     assert rejstrik.hledej("router")[0].nazev == "Pustit mě do routeru"
     assert any(p.kotva == "backup" for p in rejstrik.hledej("zaloha"))
     assert rejstrik.hledej("Nastavení → Zálohy")[0].odkaz == "/settings#backup"
-    assert rejstrik.hledej("Nastavení → Hlídání webů")[0].odkaz == "/settings#weby"
-    assert rejstrik.hledej("telegram")[0].odkaz == "/settings#notify"
+    assert rejstrik.hledej("Nastavení → Hlídání webů")[0].odkaz == "/mobil#weby"      # 1.23.0
+    assert rejstrik.hledej("telegram")[0].odkaz == "/mobil#notify"
     assert rejstrik.hledej("") == [] and rejstrik.hledej("x") == []
     assert rejstrik.hledej("google.com") == []
 

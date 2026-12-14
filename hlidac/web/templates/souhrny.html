@@ -2,7 +2,7 @@
 {% block title %}Týdenní souhrny{% endblock %}
 {% block content %}
 <h1>Týdenní souhrny</h1>
-<div class="sub">Co se v síti za týden dělo. Souhrn za minulý týden chodí v pondělí ráno do mobilu (Nastavení → Upozornění do mobilu).</div>
+<div class="sub">Co se v síti za týden dělo. Souhrn za minulý týden chodí v pondělí ráno do mobilu (stránka <a href="/mobil#notify">Upozornění do mobilu</a>).</div>
 {% for w in weeks %}
 <section class="panel" style="margin-top:12px">
   <h2>{{ 'Tento týden' if loop.first else 'Týden' }} {{ w.label }}{% if loop.first %} <span class="muted small">(zatím neúplný)</span>{% endif %}</h2>

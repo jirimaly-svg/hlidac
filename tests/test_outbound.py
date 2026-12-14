@@ -178,7 +178,7 @@ def test_home_and_settings(svc):
                   (int(time.time()) - 600, did, "upload", "warn", "Neobvykle mnoho odeslaných dat: 1 GB"))
     page = cl.get("/").text
     assert "Neobvyklý tok dat ven" in page
-    s = cl.get("/settings").text
+    s = cl.get("/mobil").text                           # do 1.22.0 v Nastavení
     assert 'name="upload"' in s
     cl.post("/settings/notify", data={"channel": "", "detail": "full", "outage_min": "3"})
     assert svc.db.get_setting("notify_upload") == "0"

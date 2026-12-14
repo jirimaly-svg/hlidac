@@ -177,7 +177,7 @@ def test_settings_form(svc):
     from hlidac.web.app import create_app
     cl = TestClient(create_app(svc))
     cl.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    page = cl.get("/settings").text
+    page = cl.get("/mobil").text                        # do 1.22.0 v Nastavení
     assert 'name="quiet"' in page and 'name="quiet_from"' in page and 'value="22:00"' in page
     cl.post("/settings/notify", data={"channel": "", "detail": "full", "outage_min": "3", "quiet": "1",
                                       "quiet_from": "23:30", "quiet_to": "06:15"})

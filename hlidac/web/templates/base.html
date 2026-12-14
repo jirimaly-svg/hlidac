@@ -45,6 +45,7 @@
     {{ side('/mapa-wifi', 'Mapa Wi-Fi', path.startswith('/mapa-wifi')) }}
     <div class="side-head">Ochrana</div>
     {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
+    {{ side('/mobil', 'Upozornění do mobilu', path.startswith('/mobil')) }}
     {{ side('/blokovani', 'Blokování', path.startswith('/blokovani')) }}
     <div class="side-head">Internet a router</div>
     {{ side('/connection#signal', 'Signál a odezva', path.startswith('/connection')) }}

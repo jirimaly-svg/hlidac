@@ -3,6 +3,21 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.23.0 – 13. 12. 2026
+
+- Nová stránka **Upozornění do mobilu** (v menu ve skupině **Ochrana**, hned pod Upozornění). Je na ní všechno,
+  co bylo v Nastavení pod „Upozornění do mobilu“: kanál Telegram nebo ntfy, zkušební zpráva, Najít chat ID,
+  druhy upozornění, noční klid, prahy signálu LTE, denní a týdenní souhrn, **Hlídání Hlídače zvenku**
+  (healthchecks.io) a **Hlídání webů**.
+- Nahoře na stránce je hned vidět, kam upozornění chodí (Telegram, ntfy nebo nikam), jestli je zapnutý noční
+  klid, kdy Hlídač naposledy něco do mobilu poslal, jestli je zapnuté hlídání zvenku a kolik webů hlídá.
+  Tokeny ani téma ntfy se tam nikdy nezobrazují.
+- Formulář funguje úplně stejně jako dřív: změna kanálu, tokenu, chatu nebo adresy hlídání zvenku chce heslo
+  do Hlídače, uložený token se nezobrazuje a celé téma ntfy ukáže jen tlačítko „Ukázat téma ntfy“ po zadání
+  hesla (odkaz Zpět z něj vede na novou stránku).
+- V Nastavení je místo těchto oddílů odkaz „Přesunuto → Upozornění do mobilu“. Staré záložky a odkazy
+  (např. Nastavení#notify nebo Nastavení#weby) se samy přesměrují na novou stránku.
+
 ## 1.22.0 – 13. 12. 2026
 
 - Nová stránka **Router** (v menu ve skupině **Internet a router**, hned pod Signál a odezva). Všechno kolem

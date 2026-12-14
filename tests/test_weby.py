@@ -103,7 +103,7 @@ def test_settings_page(svc):
     r = c.post("/settings/weby", data={"sites": "ssz.example.cz Správa SSZ\nftp://zle"})
     assert "Hlídané weby uloženy (1)" in r.text and "přeskočeno" in r.text
     assert json.loads(svc.db.get_setting("web_monitor"))[0]["name"] == "Správa SSZ"
-    assert "zatím nezkontrolováno" in c.get("/settings").text
+    assert "zatím nezkontrolováno" in c.get("/mobil").text     # do 1.22.0 v Nastavení
     svc.db.set_setting("web_monitor_state", json.dumps({"https://ssz.example.cz": {
         "checked": 1, "ok": False, "result": "chyba 502", "down_since": 1, "alerted": True}}))
     assert "Web Správa SSZ neběží" in c.get("/stav").text

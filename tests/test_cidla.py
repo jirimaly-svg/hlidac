@@ -290,7 +290,7 @@ def test_stranka_cidla(svc):
     assert "ztlumena na 3 h" in r.text and "údržba do" in r.text
     r = c.post("/cidla", data={"action": "save", "port": "8080"})
     assert "Port musí být" in r.text
-    assert "vlastní čidla" in c.get("/settings").text
+    assert "vlastní čidla" in c.get("/mobil").text             # do 1.22.0 v Nastavení
 
 
 # ------------------------------------------------------------------ 5e: přídavná čidla Ecowittu

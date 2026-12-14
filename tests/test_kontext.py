@@ -100,7 +100,8 @@ def test_presmerovani_po_odeslani_formulare():
     r = presun.zpet("/settings", "backup", "Záloha vytvořena: a b")
     assert r.status_code == 303
     assert r.headers["location"] == "/settings?msg=Z%C3%A1loha%20vytvo%C5%99ena%3A%20a%20b#backup"
-    assert presun.zpet("/settings", "notify", "x", at="notify").headers["location"] == "/settings?msg=x&at=notify#notify"
+    # 1.23.0: Upozornění do mobilu na /mobil – parametr at a kotva zůstávají
+    assert presun.zpet("/settings", "notify", "x", at="notify").headers["location"] == "/mobil?msg=x&at=notify#notify"
     assert presun.zpet("/settings").headers["location"] == "/settings"
 
 
@@ -117,6 +118,7 @@ def test_post_vraci_stejne_adresy_jako_driv(client):
     r = client.post("/settings/blocking/allow", data={"domain": "nesmysl"}, follow_redirects=False)
     assert r.headers["location"].startswith("/blokovani?msg=") and r.headers["location"].endswith("#blokovani")
     r = client.post("/settings/notify/test", follow_redirects=False)
+    assert r.headers["location"].startswith("/mobil?msg=")              # 1.23.0: oddíl na /mobil
     assert r.headers["location"].endswith("&at=notify#notify")
 
 

@@ -31,7 +31,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii: [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
 - **TV signál** – měření DVB-T2 přes USB tuner: [Televizní signál (DVB-T2)](docs/PRIRUCKA.md#televizní-signál-dvb-t2).
 - **Wi-Fi mapa** – síla Wi-Fi na pozemku (stránka Mapa Wi-Fi v menu).
-- **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), stránka Hlídání webů v menu.
+- **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), oddíl Hlídání webů na stránce [Upozornění do mobilu](docs/PRIRUCKA.md#hlídání-webů) (menu Ochrana).
 - **Blokování reklam a sledování** – volitelné, na stránce Blokování (menu Ochrana); při chybě se dotaz vždy přepošle beze změny.
 - **Wake-on-LAN** – zapnutí herního PC na dálku: [Wake-on-LAN](docs/PRIRUCKA.md#wake-on-lan-zapnutí-počítače-na-dálku).
 - **Stav systému** – teplota, napájení, karta, paměť, dlouhodobé vytížení, odezva DNS a rozbor „Proč je DNS pomalé“, IPv6 v síti a stáří zálohy mimo kartu: [Stav systému](docs/PRIRUCKA.md#stav-systému).
@@ -143,7 +143,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 - **Mezera v běhu:** po spuštění Hlídač pozná, že neběžel déle než 10 minut, a pošle upozornění s časem a pravděpodobnou příčinou.
 - **DNS senzor neběží** déle než 5 minut: upozornění vždy.
 - **Paměť a DNS:** Hlídač upozorní, když sám zabírá víc než 300 MB paměti; na stránce Stav systému je rozbor, proč je DNS pomalé (LTE, interní jména, nebo Hlídač) – viz [příručka](docs/PRIRUCKA.md#proč-je-dns-pomalé).
-- **Zvenku (volitelně):** když stojí celé Raspberry Pi, nemůže Hlídač poslat nic. V **Nastavení → Upozornění do mobilu**
+- **Zvenku (volitelně):** když stojí celé Raspberry Pi, nemůže Hlídač poslat nic. Na stránce **Upozornění do mobilu** (menu Ochrana, oddíl Hlídání Hlídače zvenku)
   jde vložit Ping URL bezplatné služby [healthchecks.io](https://healthchecks.io) (kontrola: Period 5 min, Grace 10 min,
   v Integrations připojit Telegram nebo ntfy). Hlídač ji volá každých 5 minut jen tehdy, když je v pořádku;
   když volání přestanou chodit, služba napíše sama. Posílá se jen prázdný požadavek, žádná data.

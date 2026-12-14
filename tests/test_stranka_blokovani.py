@@ -117,8 +117,8 @@ def test_chybny_vstup_podle_referer(client):
                     headers={"referer": "http://testserver/blokovani"})
     assert r.headers["location"].startswith("/blokovani?msg=")
     r = client.post("/settings/blocking/pause", data={"minutes": "abc"}, follow_redirects=False,
-                    headers={"referer": "http://testserver/settings#notify"})        # nepřesunutý oddíl
-    assert r.headers["location"].startswith("/settings?msg=") and r.headers["location"].endswith("#notify")
+                    headers={"referer": "http://testserver/settings#oui"})           # nepřesunutý oddíl
+    assert r.headers["location"].startswith("/settings?msg=") and r.headers["location"].endswith("#oui")
 
 
 def test_nastaveni_odkazuje_na_blokovani_a_ma_skript(client):
@@ -129,7 +129,8 @@ def test_nastaveni_odkazuje_na_blokovani_a_ma_skript(client):
     assert m, "skript s mapou přesunutých oddílů"
     assert json.loads(htmllib.unescape(m.group(1))) == presun.z_stranky("/settings")
     assert presun.z_stranky("/settings") == {"blokovani": "/blokovani", "lists": "/blokovani",
-                                             "router": "/router"}                  # + Zabezpečení routeru (1.22.0)
+                                             "router": "/router",                  # + Zabezpečení routeru (1.22.0)
+                                             "notify": "/mobil", "weby": "/mobil"}  # + Upozornění do mobilu (1.23.0)
     assert "location.replace(" in html
 
 
