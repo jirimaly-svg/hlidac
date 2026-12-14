@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.25.1 – 14. 12. 2026
+
+- **Záloha databáze doběhne i na pomalé kartě.** Dřív se kopírovala po kouscích a každý nový záznam
+  (DNS dotazy chodí pořád) ji vrátil na začátek, takže na SD kartě Raspberry Pi nemusela doběhnout nikdy.
+  Teď se databáze zkopíruje najednou; běžný provoz Hlídače při tom nečeká.
+
 ## 1.25.0 – 13. 12. 2026
 
 - **Uklizené menu.** Vlevo jsou teď jen stránky, žádné odkazy doprostřed stránky. Skupiny: **Síť** (Zařízení,

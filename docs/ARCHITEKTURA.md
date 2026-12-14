@@ -121,6 +121,8 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
      jen lokální AI (fáze 4) přes API a AI-Agent-Hub (později `hlidac/hub/`); Hlídač na něm nikdy nezávisí, data
      tečou jen PC → RPi. Postup instalace a obnovy: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
      CI kontroluje, že všechny balíky z `requirements.lock` mají sestavení pro aarch64 (workflow `aarch64`, job `raspberry`, jen při změně knihoven a jednou týdně).
+     Šifrování hesel a tokenů v DB **zrušeno** (14. 12. 2026, dřív priorita P2 auditu): klíč by ležel na stejné
+     kartě; šifrované jsou zálohy, které kartu opouštějí (`sifra.py`).
      Na 3B+ nepatří lokální AI a režim brány. Slabé místo je SD karta → týdenní stažení zálohy a náhradní karta;
      po dostavbě PC automatické kopírování záloh na PC.
    - **5a – příjem čidel (hotovo):** `hlidac/sensors.py`, JSON `{sensor, metrics, battery_v, rssi}`, jen z LAN,
