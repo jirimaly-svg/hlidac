@@ -25,7 +25,8 @@ jobs:
       - name: Co by změnila obnova zámku
         run: |
           pip install uv
+          # bez -o: výsledek jde na standardní výstup (novější uv bere „-o -“ jako soubor jménem „-“)
           uv pip compile pyproject.toml --universal --python-version 3.11 --upgrade --no-header \
-            --annotation-style line -o - | diff <(grep -v '^#' requirements.lock) - || true
+            --annotation-style line | diff <(grep -v '^#' requirements.lock) - || true
         shell: bash
       - run: pytest -q
