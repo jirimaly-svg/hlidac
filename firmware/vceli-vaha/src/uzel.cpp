@@ -1,11 +1,15 @@
-// Uzel u úlů: probudí se, zváží úly (HX711), změří baterii a teplotu, pošle jednu podepsanou
-// zprávu LoRa a usne. Wi-Fi jen při nastavení (tlačítko BOOT/PRG při zapnutí).
+// Uzel u úlů: probudí se, zváží úly (HX711), změří baterii a teplotu, pošle podepsanou zprávu LoRa
+// a čeká chvíli na potvrzení (ACK) od přijímače. Bez potvrzení uloží měření do fronty v RTC paměti
+// a při dalším probuzení ho pošle znovu (nejvýš FRONTA_NA_PROBUZENI starých na jedno probuzení).
+// Fronta přežije hluboký spánek, ne odpojení baterie (po výpadku napájení uzlu se neodeslaná
+// měření ztratí; přijímač ani Hlídač tomu nepřekáží). Wi-Fi jen při nastavení (tlačítko BOOT/PRG při zapnutí).
 // Test dosahu (nastavení „Test dosahu = 1“): neváží, nespí, každých 10 s pošle zprávu a ukáže,
 // jak silně ho slyší přijímač doma (Heltec na displeji, XIAO na sériové lince).
 #include <Arduino.h>
 #include <Preferences.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 
 #include "deska.h"
 #include "displej.h"
@@ -19,15 +23,19 @@ static const uint32_t SEQ_SKOK = 64;        // po výpadku napájení pokračova
 static const int INSTALACE_ZPRAV = 20;      // po zapnutí 20 zpráv po 30 s = 10 minut na kalibraci a kontrolu
 static const int VZORKU = 8;
 static const uint32_t TEST_INTERVAL_MS = 10000;   // 10 s: ~0,5 % vysílací doby, hluboko pod 10 %
-static const uint32_t ODPOVED_MS = 1500;          // jak dlouho po odeslání čekat na odpověď přijímače
+static const uint32_t ODPOVED_MS = 1500;          // jak dlouho po odeslání čekat na potvrzení přijímače
+static const uint8_t FRONTA_NA_PROBUZENI = 6;     // kolik starých měření poslat při jednom probuzení
 
 RTC_DATA_ATTR static uint32_t rtc_seq = 0;
 RTC_DATA_ATTR static bool rtc_seq_ok = false;
 RTC_DATA_ATTR static int rtc_instalace = 0;
+RTC_DATA_ATTR static uint32_t rtc_cas_s = 0;      // čas uzlu v sekundách (přičítá se o délku spánku)
+RTC_DATA_ATTR static Fronta fronta;               // nepotvrzená měření; bez výchozích hodnot (viz zprava.h)
 
 static SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
 static Displej displej;
 static bool test_rezim = false;
+static String klic;                               // klíč ze nastavení (vysli, ceka_na_potvrzeni)
 
 static const Pole POLE[] = {
     {"klic", "Klíč (stejný na uzlu i přijímači, aspoň 16 znaků)", true, 16, ""},
@@ -141,14 +149,87 @@ static void spat(uint32_t sekund) {
   if (PIN_BATERIE_ZAP >= 0) { pinMode(PIN_BATERIE_ZAP, OUTPUT); digitalWrite(PIN_BATERIE_ZAP, LOW); }
   pinMode(PIN_HX_SCK, OUTPUT);
   digitalWrite(PIN_HX_SCK, HIGH);                 // HX711 zůstanou vypnuté
+  rtc_cas_s += sekund;                            // čas uzlu jde dál o délku spánku
   for (int pin : DRZENE) drz(pin);
   gpio_deep_sleep_hold_en();
   esp_sleep_enable_timer_wakeup((uint64_t)sekund * 1000000ULL);
   esp_deep_sleep_start();
 }
 
+// ------------------------------------------------------------------ odeslání a potvrzení
+static int vysli(const Mereni& m) {
+  uint8_t buf[MAX_ZPRAVA];
+  size_t len = zabal(m, (const uint8_t*)klic.c_str(), klic.length(), buf);
+  if (!len) return RADIOLIB_ERR_UNKNOWN;
+  if (PIN_LED >= 0) digitalWrite(PIN_LED, HIGH);
+  int st = radio.transmit(buf, len);
+  if (PIN_LED >= 0) digitalWrite(PIN_LED, LOW);
+  return st;
+}
+
+// Po odvysílání poslouchá ODPOVED_MS na potvrzení (ACK) se stejným uzlem a pořadovým číslem.
+// Vrací true = přijímač zprávu přijal. Síla signálu se vrátí jen tomu, kdo ji chce (test dosahu).
+static bool ceka_na_potvrzeni(const Mereni& m, Odpoved* o = nullptr, float* rssi = nullptr, float* snr = nullptr) {
+  if (radio.startReceive() != RADIOLIB_ERR_NONE) return false;
+  uint32_t start = millis();
+  while (millis() - start < ODPOVED_MS) {
+    if (digitalRead(LORA_DIO1) == HIGH) {
+      uint8_t ob[MAX_ZPRAVA];
+      size_t ol = radio.getPacketLength();
+      int rs = (ol > 0 && ol <= sizeof(ob)) ? radio.readData(ob, ol) : RADIOLIB_ERR_PACKET_TOO_LONG;
+      Odpoved r;
+      if (rs == RADIOLIB_ERR_NONE && rozbal_odpoved(ob, ol, (const uint8_t*)klic.c_str(), klic.length(), r) &&
+          r.uzel == m.uzel && r.seq == m.seq) {
+        if (o) *o = r;
+        if (rssi) *rssi = radio.getRSSI();
+        if (snr) *snr = radio.getSNR();
+        radio.standby();
+        return true;
+      }
+      radio.startReceive();                         // cizí nebo poškozená zpráva: poslouchat dál
+    }
+    delay(2);
+  }
+  radio.standby();
+  return false;
+}
+
+static Mereni na_mereni(const Zaznam& z, uint32_t ted_s) {
+  Mereni m;
+  m.uzel = z.uzel;
+  m.seq = z.seq;
+  m.bat_mv = z.bat_mv;
+  m.teplota_x10 = z.teplota_x10;
+  m.n = z.n;
+  for (uint8_t i = 0; i < MAX_ULU; i++) m.raw[i] = z.raw[i];
+  m.stari_s = ted_s - z.cas_s;
+  return m;
+}
+
+static void zaznamenej(const Mereni& m, uint32_t ted_s) {
+  Zaznam z;
+  z.seq = m.seq;
+  z.cas_s = ted_s;
+  z.bat_mv = m.bat_mv;
+  z.teplota_x10 = m.teplota_x10;
+  z.uzel = m.uzel;
+  z.n = m.n;
+  for (uint8_t i = 0; i < MAX_ULU; i++) z.raw[i] = m.raw[i];
+  fronta.pridej(z);
+}
+
+// Po potvrzeném novém měření pošle nejvýš FRONTA_NA_PROBUZENI nejstarších čekajících. Při prvním
+// chybějícím potvrzení přestane: přijímač asi neběží a čekání na každé dalsí by jen vybíjelo baterii.
+static void posli_frontu(uint32_t ted_s) {
+  for (uint8_t k = 0; k < FRONTA_NA_PROBUZENI && fronta.n > 0; k++) {
+    Mereni m = na_mereni(fronta.nejstarsi(), ted_s);
+    if (m.stari_s > MAX_STARI_S) { fronta.zahod_nejstarsi(); continue; }
+    if (vysli(m) != RADIOLIB_ERR_NONE || !ceka_na_potvrzeni(m)) return;
+    fronta.zahod_nejstarsi();
+  }
+}
+
 // ------------------------------------------------------------------ test dosahu
-static String klic;
 static int ulu = 2;
 static uint8_t cislo_uzlu = 1;
 static uint32_t odeslano = 0, potvrzeno = 0, posledni_test = 0;
@@ -173,37 +254,13 @@ static void test_krok() {
     return;
   }
 
-  uint8_t buf[MAX_ZPRAVA];
-  size_t len = zabal(m, (const uint8_t*)klic.c_str(), klic.length(), buf);
-  if (PIN_LED >= 0) digitalWrite(PIN_LED, HIGH);
-  int st = radio.transmit(buf, len);
-  if (PIN_LED >= 0) digitalWrite(PIN_LED, LOW);
+  int st = vysli(m);
   odeslano++;
 
   // čekat na odpověď přijímače
-  bool mam = false;
   Odpoved o;
   float rssi_zde = 0, snr_zde = 0;
-  if (st == RADIOLIB_ERR_NONE && radio.startReceive() == RADIOLIB_ERR_NONE) {
-    uint32_t start = millis();
-    while (millis() - start < ODPOVED_MS && !mam) {
-      if (digitalRead(LORA_DIO1) == HIGH) {
-        uint8_t ob[MAX_ZPRAVA];
-        size_t ol = radio.getPacketLength();
-        int rs = (ol > 0 && ol <= sizeof(ob)) ? radio.readData(ob, ol) : RADIOLIB_ERR_PACKET_TOO_LONG;
-        if (rs == RADIOLIB_ERR_NONE && rozbal_odpoved(ob, ol, (const uint8_t*)klic.c_str(), klic.length(), o) &&
-            o.uzel == m.uzel && o.seq == m.seq) {
-          mam = true;
-          rssi_zde = radio.getRSSI();
-          snr_zde = radio.getSNR();
-        } else {
-          radio.startReceive();                     // cizí nebo poškozená zpráva: poslouchat dál
-        }
-      }
-      delay(2);
-    }
-    radio.standby();
-  }
+  bool mam = st == RADIOLIB_ERR_NONE && ceka_na_potvrzeni(m, &o, &rssi_zde, &snr_zde);
   if (mam) potvrzeno++;
 
   r[1] = "Odeslano #" + String(m.seq) + (st == RADIOLIB_ERR_NONE ? "" : " CHYBA " + String(st));
@@ -222,6 +279,7 @@ static void test_krok() {
 
 void setup() {
   for (int pin : DRZENE) if (pin >= 0) gpio_hold_dis((gpio_num_t)pin);
+  if (esp_reset_reason() == ESP_RST_POWERON) { fronta.vynuluj(); rtc_cas_s = 0; }   // paměť po zapnutí není jistá
   bool studeny = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (studeny) {
     Serial.begin(115200);
@@ -254,12 +312,16 @@ void setup() {
   m.teplota_x10 = (int16_t)(temperatureRead() * 10);
   m.seq = dalsi_seq();
 
-  uint8_t buf[MAX_ZPRAVA];
-  size_t len = zabal(m, (const uint8_t*)klic.c_str(), klic.length(), buf);
-  if (len && lora_start(radio) == RADIOLIB_ERR_NONE) {
-    int st = radio.transmit(buf, len);
-    if (studeny) Serial.printf("odesláno seq=%u úlů=%d stav=%d bat=%u mV\n", m.seq, ulu, st, m.bat_mv);
+  // nejdřív nové měření; když se nepotvrdí, jde do fronty a pošle se při dalším probuzení
+  const uint32_t ted = rtc_cas_s;
+  bool dosla = false;
+  if (lora_start(radio) == RADIOLIB_ERR_NONE) {
+    int st = vysli(m);
+    dosla = st == RADIOLIB_ERR_NONE && ceka_na_potvrzeni(m);
+    if (studeny) Serial.printf("odesláno seq=%u úlů=%d stav=%d potvrzeno=%d bat=%u mV\n", m.seq, ulu, st, dosla, m.bat_mv);
   }
+  if (dosla) posli_frontu(ted);
+  else zaznamenej(m, ted);
   uint32_t pauza = (uint32_t)interval_min * 60;
   if (rtc_instalace > 0) { rtc_instalace--; pauza = 30; }
   spat(pauza);

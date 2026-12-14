@@ -1,5 +1,8 @@
-// Přijímač doma: poslouchá LoRa, ověří podpis a pořadí zprávy, odpoví uzlu, jak silně ho slyšel,
-// a každý úl pošle jako čidlo do Hlídače (HTTP JSON na http://<Hlídač>:8092/cidla).
+// Přijímač doma: poslouchá LoRa, ověří podpis, hned potvrdí zprávu uzlu (ACK s jejím číslem a silou
+// signálu) a každý úl pošle jako čidlo do Hlídače (HTTP JSON na http://<Hlídač>:8092/cidla).
+// HTTP jde po jednom úlu mezi příjmy, aby dlouhý dotaz nezablokoval příjem a ACK. Zpráva z fronty
+// uzlu (stará měření, která přišla později) se doplní a u čidla se uloží čas měření (age_s).
+// Potvrzená zpráva, kterou uzel znovu pošle (ACK se ztratil), se jen potvrdí, do Hlídače se nepošle znovu.
 // Na Heltecu ukazuje na displeji sílu signálu a ztracené zprávy (displej svítí 5 minut po poslední
 // zprávě nebo po stisku PRG). Napájení z USB nabíječky.
 #include <Arduino.h>
@@ -18,9 +21,17 @@ using namespace vv;
 static SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
 static Displej displej;
 static volatile bool prislo = false;
-static uint32_t posledni_seq[10] = {0};
-static bool videno[10] = {false};
+static Okno okno[10];
 static uint32_t prijato[10] = {0}, ztrat[10] = {0};
+
+// Přijaté zprávy čekají na odeslání do Hlídače (po jednom úlu v hlavní smyčce, mezi příjmy).
+struct Cekajici {
+  Mereni m;
+  float rssi, snr;
+};
+static const uint8_t CEKAJICI_MAX = 16;
+static Cekajici cekajici[CEKAJICI_MAX];
+static uint8_t cekajici_n = 0, cekajici_ul = 0;
 static String klic, hlidac, token;
 static uint32_t posledni_tep = 0;
 static const uint32_t TEP_MS = 10UL * 60 * 1000;    // „přijímač žije“ každých 10 minut
@@ -81,20 +92,45 @@ static void odpovez(const Mereni& m, float rssi, float snr) {
   radio.transmit(buf, ODPOVED_LEN);
 }
 
-static void do_hlidace(const Mereni& m, float rssi, float snr) {
+// Pošle jeden úl přijaté zprávy jako čidlo. age_s = před kolika sekundami se měřilo (0 = právě teď).
+static void posli_ul(const Cekajici& c, uint8_t i) {
+  const Mereni& m = c.m;
+  char jmeno[16];
+  jmeno_cidla(m.uzel, i + 1, jmeno, sizeof(jmeno));
+  String h = "\"raw\":" + String(m.raw[i]) + ",\"temp_c\":" + String(m.teplota_x10 / 10.0f, 1) +
+             ",\"snr\":" + String(c.snr, 1) + ",\"age_s\":" + String(m.stari_s);
   float bat = m.bat_mv / 1000.0f;
-  for (uint8_t i = 0; i < m.n; i++) {
-    if (m.raw[i] == CHYBA) continue;              // úl nezměřen (nebo test dosahu): nic neposílat
-    char jmeno[16];
-    jmeno_cidla(m.uzel, i + 1, jmeno, sizeof(jmeno));
-    String h = "\"raw\":" + String(m.raw[i]) + ",\"temp_c\":" + String(m.teplota_x10 / 10.0f, 1) +
-               ",\"snr\":" + String(snr, 1);
-    if (posli(jmeno, h, bat, rssi) == 429) {      // Hlídač zrovna omezuje zápisy: jednou zkusit znovu
-      delay(1500);
-      posli(jmeno, h, bat, rssi);
-    }
-    delay(300);                                   // nezahltit příjem (6 úlů = necelé 2 s)
+  if (posli(jmeno, h, bat, c.rssi) == 429) {      // Hlídač zrovna omezuje zápisy: jednou zkusit znovu
+    delay(1500);
+    posli(jmeno, h, bat, c.rssi);
   }
+}
+
+// Jeden krok odesílání do Hlídače: jeden úl nejstarší čekající zprávy (nezměřené úly se přeskočí).
+// Hotovou zprávu zahodí z fronty. Voláno z loop() jen když nepřišlo nic nového, takže příjem jde první.
+static void preposli_krok() {
+  if (!cekajici_n) return;
+  const Cekajici& c = cekajici[0];
+  while (cekajici_ul < c.m.n && c.m.raw[cekajici_ul] == CHYBA) cekajici_ul++;   // úl nezměřen
+  if (cekajici_ul < c.m.n) {
+    posli_ul(c, cekajici_ul++);
+    delay(300);                                   // nezahltit Hlídač (6 úlů = necelé 2 s)
+  }
+  if (cekajici_ul >= c.m.n) {
+    for (uint8_t i = 1; i < cekajici_n; i++) cekajici[i - 1] = cekajici[i];
+    cekajici_n--;
+    cekajici_ul = 0;
+  }
+}
+
+// Zařadí přijatou zprávu k odeslání. Plná fronta (Hlídač dlouho nejde) zahodí nejstarší.
+static void zarad(const Mereni& m, float rssi, float snr) {
+  if (cekajici_n == CEKAJICI_MAX) {
+    for (uint8_t i = 1; i < cekajici_n; i++) cekajici[i - 1] = cekajici[i];
+    cekajici_n--;
+    cekajici_ul = 0;
+  }
+  cekajici[cekajici_n++] = Cekajici{m, rssi, snr};
 }
 
 static void kresli() {
@@ -136,20 +172,22 @@ static void prijmi(const uint8_t* buf, size_t len, float rssi, float snr) {
     return;
   }
   uint8_t u = m.uzel % 10;
-  if (!nova(m.seq, posledni_seq[u], !videno[u])) {
-    Serial.printf("stará zpráva seq=%u (poslední %u) - zahozena\n", m.seq, posledni_seq[u]);
+  const uint32_t predtim = okno[u].nejvyssi;
+  const bool prazdne = okno[u].prazdne;
+  const bool nova_zprava = nova(okno[u], m.seq);
+  odpovez(m, rssi, snr);                          // vždy, i opakovanou: uzel pak přestane posílat
+  if (!nova_zprava) {
+    Serial.printf("seq=%u už přijato - jen potvrzeno\n", m.seq);
     return;
   }
-  odpovez(m, rssi, snr);                          // hned, než se začne posílat do Hlídače
-  ztrat[u] += ztraceno(m.seq, posledni_seq[u], !videno[u]);
+  if (!prazdne && m.seq > predtim) ztrat[u] += ztraceno(m.seq, predtim, false);
+  else if (!prazdne && ztrat[u] > 0) ztrat[u]--;  // doplněná zpráva z fronty uzlu: už nechybí
   prijato[u]++;
-  posledni_seq[u] = m.seq;
-  videno[u] = true;
   mam_zpravu = true;
   z_uzel = m.uzel; z_seq = m.seq; z_cas = millis(); z_rssi = rssi; z_snr = snr; z_bat = m.bat_mv;
   Serial.printf("uzel %u seq=%u rssi=%.0f snr=%.1f ztraceno=%u\n", m.uzel, m.seq, rssi, snr, ztrat[u]);
   rozsvit();
-  do_hlidace(m, rssi, snr);
+  zarad(m, rssi, snr);
 }
 
 void setup() {
@@ -184,6 +222,8 @@ void loop() {
     if (st == RADIOLIB_ERR_NONE) prijmi(buf, len, rssi, snr);
     prislo = false;                               // vlastní odeslaná odpověď přerušení nespouští zprávu
     radio.startReceive();
+  } else {
+    preposli_krok();
   }
   if (millis() - posledni_tep > TEP_MS || posledni_tep == 0) {
     if (WiFi.status() == WL_CONNECTED) {

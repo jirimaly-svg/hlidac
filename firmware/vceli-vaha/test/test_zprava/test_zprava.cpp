@@ -38,14 +38,66 @@ static const char* KLIC = "tajny-klic-vcelin-2026";
 void test_zabal_rozbal() {
   Mereni m; m.uzel = 1; m.seq = 1234; m.bat_mv = 4870; m.teplota_x10 = -125; m.n = 3;
   m.raw[0] = 8123456; m.raw[1] = -2000000; m.raw[2] = CHYBA;
+  m.stari_s = 3600;
   uint8_t buf[MAX_ZPRAVA];
   size_t len = zabal(m, (const uint8_t*)KLIC, strlen(KLIC), buf);
-  TEST_ASSERT_EQUAL(HLAVICKA + 12 + MAC_LEN, len);
+  TEST_ASSERT_EQUAL(HLAVICKA + 12 + STARI_LEN + MAC_LEN, len);
   Mereni r;
   TEST_ASSERT_TRUE(rozbal(buf, len, (const uint8_t*)KLIC, strlen(KLIC), r));
   TEST_ASSERT_EQUAL(1234, r.seq); TEST_ASSERT_EQUAL(4870, r.bat_mv); TEST_ASSERT_EQUAL(-125, r.teplota_x10);
   TEST_ASSERT_EQUAL(3, r.n); TEST_ASSERT_EQUAL(8123456, r.raw[0]); TEST_ASSERT_EQUAL(-2000000, r.raw[1]);
   TEST_ASSERT_EQUAL(CHYBA, r.raw[2]);
+  TEST_ASSERT_EQUAL(3600, r.stari_s);
+}
+
+// Zpráva verze 1 (firmware bez stáří): stejný HMAC, bez pole stáří. Přijme se se stářím 0.
+void test_verze1_bez_stari() {
+  uint8_t v1[HLAVICKA + 4 + MAC_LEN];
+  v1[0] = 'V'; v1[1] = 'V'; v1[2] = VERZE_BEZ_STARI; v1[3] = 1;
+  put32(v1 + 4, 77); put16(v1 + 8, 4800); put16(v1 + 10, (uint16_t)(int16_t)-50); v1[12] = 1;
+  put32(v1 + HLAVICKA, 4242);
+  uint8_t mac[32];
+  hmac_sha256((const uint8_t*)KLIC, strlen(KLIC), v1, HLAVICKA + 4, mac);
+  memcpy(v1 + HLAVICKA + 4, mac, MAC_LEN);
+  Mereni r;
+  TEST_ASSERT_TRUE(rozbal(v1, sizeof(v1), (const uint8_t*)KLIC, strlen(KLIC), r));
+  TEST_ASSERT_EQUAL(77, r.seq); TEST_ASSERT_EQUAL(4242, r.raw[0]); TEST_ASSERT_EQUAL(-50, r.teplota_x10);
+  TEST_ASSERT_EQUAL(0, r.stari_s);
+  TEST_ASSERT_FALSE(rozbal(v1, sizeof(v1) - 1, (const uint8_t*)KLIC, strlen(KLIC), r));   // useknutá
+}
+
+// Fronta v RTC paměti: kruh 48, při plné frontě pryč nejstarší, potvrzené se mažou od nejstaršího.
+void test_fronta() {
+  Fronta f;
+  f.vynuluj();
+  Zaznam z;
+  memset(&z, 0, sizeof(z));
+  z.n = 1;
+  for (uint32_t i = 0; i < 50; i++) { z.seq = i; z.cas_s = i * 1800; f.pridej(z); }
+  TEST_ASSERT_EQUAL(FRONTA_MAX, f.n);
+  TEST_ASSERT_EQUAL(2, f.nejstarsi().seq);                 // 0 a 1 zahozeny
+  f.zahod_nejstarsi();
+  TEST_ASSERT_EQUAL(3, f.nejstarsi().seq);
+  TEST_ASSERT_EQUAL(FRONTA_MAX - 1, f.n);
+  f.pridej(z);                                             // zase plná (48)
+  TEST_ASSERT_EQUAL(FRONTA_MAX, f.n);
+  TEST_ASSERT_EQUAL(3, f.nejstarsi().seq);
+  f.pridej(z);                                             // další přeteče: pryč 3
+  TEST_ASSERT_EQUAL(4, f.nejstarsi().seq);
+}
+
+// Okno pořadových čísel: duplicita a přehrání neprojdou, doplněná stará zpráva z fronty ano.
+void test_okno_prijeti() {
+  Okno o;
+  TEST_ASSERT_TRUE(nova(o, 5));
+  TEST_ASSERT_FALSE(nova(o, 5));                           // duplicita (ACK se ztratil)
+  TEST_ASSERT_TRUE(nova(o, 4));                            // doplněná z fronty
+  TEST_ASSERT_FALSE(nova(o, 4));
+  TEST_ASSERT_TRUE(nova(o, 100));
+  TEST_ASSERT_FALSE(nova(o, 30));                          // mimo okno (70 zpět)
+  TEST_ASSERT_TRUE(nova(o, 40));                           // 60 zpět, ještě v okně
+  TEST_ASSERT_FALSE(nova(o, 40));
+  TEST_ASSERT_FALSE(nova(o, 100));
 }
 
 void test_podvrzena_zprava_neprojde() {
@@ -65,11 +117,7 @@ void test_podvrzena_zprava_neprojde() {
   TEST_ASSERT_EQUAL(0, zabal(prazdne, (const uint8_t*)KLIC, strlen(KLIC), buf));
 }
 
-void test_prehrani_a_jmena() {
-  TEST_ASSERT_TRUE(nova(5, 0, true));
-  TEST_ASSERT_TRUE(nova(6, 5, false));
-  TEST_ASSERT_FALSE(nova(5, 5, false));
-  TEST_ASSERT_FALSE(nova(4, 5, false));
+void test_jmena() {
   char s[16];
   jmeno_cidla(1, 3, s, sizeof(s)); TEST_ASSERT_EQUAL_STRING("ul-3", s);
   jmeno_cidla(2, 1, s, sizeof(s)); TEST_ASSERT_EQUAL_STRING("ul2-1", s);
@@ -111,7 +159,10 @@ int main() {
   RUN_TEST(test_sha256_prazdny_a_abc);
   RUN_TEST(test_hmac_rfc4231);
   RUN_TEST(test_zabal_rozbal);
+  RUN_TEST(test_verze1_bez_stari);
   RUN_TEST(test_podvrzena_zprava_neprojde);
-  RUN_TEST(test_prehrani_a_jmena);
+  RUN_TEST(test_okno_prijeti);
+  RUN_TEST(test_fronta);
+  RUN_TEST(test_jmena);
   return UNITY_END();
 }

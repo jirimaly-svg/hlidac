@@ -577,3 +577,29 @@ def test_davka_od_prijimace_vahy_projde(svc):
     assert sensors.BURST - 6 <= res.count("ok") <= sensors.BURST - 4 and "rate" in res   # + doplnění za ~0,9 s
     # po chvíli se dávka zase doplní
     assert sensors.handle(svc.db, msg(sensor="ul-1"), IP, received=T0 + 120, state=st) == "ok"
+
+
+def test_age_s_posune_cas_mereni_ne_prijmu(svc):
+    """Včelí váha doposílá měření z fronty: age_s = před kolika sekundami se měřilo."""
+    assert sensors.parse(msg(age_s=3600), T0)["ts"] == T0 - 3600
+    assert sensors.parse(msg(age_s=0), T0)["ts"] == T0
+    assert sensors.parse(msg(), T0)["ts"] == T0                            # bez pole = čas příjmu
+    for bad in (-5, 8 * 86400, True, "3600", float("nan")):
+        assert sensors.parse(msg(age_s=bad), T0)["ts"] == T0, bad          # neplatné se ignoruje
+    sid = accept(svc.db)
+    assert sensors.handle(svc.db, msg(age_s=1800), IP, received=T0) == "ok"
+    with svc.db.session() as conn:
+        ts = conn.execute("SELECT ts FROM sensor_readings WHERE sensor_id=?", (sid,)).fetchone()[0]
+    assert ts == T0 - 1800
+
+
+def test_doposlane_stare_mereni_neprepise_aktualni_hodnoty(svc):
+    sid = accept(svc.db)
+    assert sensors.handle(svc.db, msg(), IP, received=T0) == "ok"
+    with svc.db.session() as conn:
+        now_vals = conn.execute("SELECT last_values FROM sensors WHERE id=?", (sid,)).fetchone()[0]
+    sensors.handle(svc.db, msg(age_s=3 * 3600), IP, received=T0 + 600)
+    with svc.db.session() as conn:
+        row = conn.execute("SELECT last_values, last_seen FROM sensors WHERE id=?", (sid,)).fetchone()
+        n = conn.execute("SELECT COUNT(DISTINCT ts) FROM sensor_readings WHERE sensor_id=?", (sid,)).fetchone()[0]
+    assert row[0] == now_vals and row[1] == T0 + 600 and n == 2
