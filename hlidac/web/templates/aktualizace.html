@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Aktualizace{% endblock %}
+{# POZOR: tahle stránka schválně nepoužívá nic kromě base.html – žádný _macros.html, page_head ani jiné
+   společné části. Když se rozbije nové makro nebo hlavička jiných stránek, tlačítko „Vrátit předchozí
+   verzi“ tady musí dál fungovat. Oddíl #update je 1:1 jako v Nastavení do 1.23.0 (stejné POST adresy
+   /settings/update/…, token GitHubu jen jako pole type=password bez hodnoty). Bez automatické obnovy
+   (kromě obnovy během běžící aktualizace, jako dřív). #}
+{% block content %}
+<h1>Aktualizace</h1>
+<div class="sub">Nová verze Hlídače z GitHubu a návrat na předchozí verzi.
+  <a href="/zmeny">Co je nového</a> · <a href="/overit">Zkontrolovat po aktualizaci</a></div>
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+
+{% if not trial %}
+<div class="panel" style="margin-top:16px" id="update">
+  <div class="row" style="justify-content:space-between">
+    <h2>Aktualizace</h2>
+    {% if upd.has_token %}<form method="post" action="/settings/update/check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
+  </div>
+  <table>
+    <tr><td>Běží verze</td><td>{{ VERSION }} · <a href="/zmeny">co je nového</a> · <a href="/overit">Zkontrolovat po aktualizaci</a></td></tr>
+    {% if upd.latest %}<tr><td>Na GitHubu{% if upd.branch == 'stabilni' %} <span class="muted small">(ověřená)</span>{% endif %}</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
+      {% if upd.newer %} <strong>– nová verze</strong>{% elif upd.newer == false %} <span class="muted">– máš ji</span>{% endif %}</td></tr>{% endif %}
+    {% if upd.checked %}<tr><td>Zkontrolováno</td><td>{{ upd.checked|ts }}{% if upd.error %} · <span style="color:var(--high)">{{ upd.error }}</span>{% endif %}</td></tr>{% endif %}
+  </table>
+  {% if upd.can_update %}
+    {% if upd.pending or (upd.state and upd.state.state == 'running') %}
+    <div class="info-banner small">Aktualizace běží… Hlídač se na chvíli vypne, stránka se obnoví sama.</div>
+    <script>setTimeout(() => location.reload(), 15000);</script>
+    {% elif upd.has_token %}
+    <form method="post" action="/settings/update/run" style="margin-top:8px"
+          onsubmit="return confirm('Stáhnout nejnovější verzi z GitHubu a nainstalovat ji? DNS v síti na chvíli vypadne.')">
+      <button class="btn {{ 'primary' if upd.newer else '' }}">Aktualizovat teď</button></form>
+    {% endif %}
+    {% if upd.previous and not upd.pending and not (upd.state and upd.state.state == 'running') %}
+    <form method="post" action="/settings/update/rollback" style="margin-top:8px"
+          onsubmit="return confirm('Vrátit Hlídač na předchozí nainstalovanou verzi? DNS v síti na pár sekund vypadne. Data zůstanou (co přidala novější verze, starší jen nepoužije). Novější verzi pak nabídne Aktualizace znovu.')">
+      <button class="btn small">Vrátit předchozí verzi{% if upd.previous_version %} ({{ upd.previous_version }}){% endif %}</button>
+      <span class="small muted">když nová verze běží, ale něco nedělá (Telegram, měření…). Z terminálu: <span class="mono">sudo hlidac-vratit</span></span></form>
+    {% endif %}
+    {% if upd.state and upd.state.state != 'running' %}
+    <p class="small {{ 'muted' if upd.state.state == 'ok' else '' }}" {% if upd.state.state == 'failed' %}style="color:var(--high)"{% endif %}>
+      Poslední aktualizace {{ upd.state.ts|ts }}: {{ upd.state.message }}</p>
+    {% if upd.state.state == 'failed' and upd.state.log %}<details><summary class="small">Log</summary><pre class="small mono" style="white-space:pre-wrap">{{ upd.state.log }}</pre></details>{% endif %}
+    {% endif %}
+  {% else %}
+  <p class="small muted">Aktualizace tlačítkem funguje v instalaci na Linuxu (služba Hlídače). Tady: stáhni nový ZIP z GitHubu,
+    rozbal ho a spusť <span class="mono">sudo bash scripts/linux/install.sh</span>.</p>
+  {% endif %}
+  <form method="post" action="/settings/update/token" class="row" style="margin-top:10px">
+    <input type="password" name="token" autocomplete="new-password" style="flex:1"
+           placeholder="{{ 'token GitHubu uložen – vlož nový pro změnu' if upd.has_token else 'token GitHubu (github_pat_…)' }}">
+    <button class="btn">Uložit token</button>
+    {% if upd.has_token %}<button class="btn small" name="clear" value="1" formnovalidate>Smazat</button>{% endif %}
+  </form>
+  <p class="small muted">Repozitář je soukromý, proto Hlídač potřebuje token jen pro čtení: GitHub → Settings → Developer settings →
+    Personal access tokens → <strong>Fine-grained tokens</strong> → Generate new token; Repository access: <em>Only select
+    repositories</em> → <span class="mono">jirimaly-svg/hlidac</span>; Permissions → Repository → <em>Contents: Read-only</em>.
+    Hlídač s ním jednou denně zkontroluje novou verzi (přijde upozornění) a stáhne ji, když klikneš na Aktualizovat.</p>
+</div>
+{% else %}
+<div class="panel" style="margin-top:16px" id="update">
+  <h2>Aktualizace</h2>
+  <p class="small muted">Zkušební verze se z webu neaktualizuje ani nevrací na předchozí verzi a token GitHubu tu
+    nepotřebuje. Aktualizace tlačítkem funguje jen v instalaci na Linuxu (služba Hlídače).</p>
+</div>
+{% endif %}
+{% endblock %}

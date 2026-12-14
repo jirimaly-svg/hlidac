@@ -96,25 +96,29 @@ def test_kontext_patri_k_jedne_instanci(svc, tmp_path):
 
 
 def test_presmerovani_po_odeslani_formulare():
-    assert ("/settings", "backup") not in presun.PRESUNUTO      # zálohy zatím zůstávají v Nastavení
-    r = presun.zpet("/settings", "backup", "Záloha vytvořena: a b")
+    assert ("/settings", "oui") not in presun.PRESUNUTO         # databáze výrobců zůstává v Nastavení
+    r = presun.zpet("/settings", "oui", "Hotovo: a b")
     assert r.status_code == 303
-    assert r.headers["location"] == "/settings?msg=Z%C3%A1loha%20vytvo%C5%99ena%3A%20a%20b#backup"
+    assert r.headers["location"] == "/settings?msg=Hotovo%3A%20a%20b#oui"
+    # 1.24.0: Zálohy na /zalohy
+    r = presun.zpet("/settings", "backup", "Záloha vytvořena: a b")
+    assert r.headers["location"] == "/zalohy?msg=Z%C3%A1loha%20vytvo%C5%99ena%3A%20a%20b#backup"
     # 1.23.0: Upozornění do mobilu na /mobil – parametr at a kotva zůstávají
     assert presun.zpet("/settings", "notify", "x", at="notify").headers["location"] == "/mobil?msg=x&at=notify#notify"
     assert presun.zpet("/settings").headers["location"] == "/settings"
 
 
 def test_presunuty_oddil_presmeruje_na_novou_stranku(monkeypatch):
-    monkeypatch.setitem(presun.PRESUNUTO, ("/settings", "backup"), "/zalohy")
-    assert presun.zpet("/settings", "backup", "ok").headers["location"] == "/zalohy?msg=ok#backup"
-    assert presun.zpet("/settings", "update", "ok").headers["location"] == "/settings?msg=ok#update"
+    monkeypatch.setitem(presun.PRESUNUTO, ("/settings", "oui"), "/vyrobci")
+    assert presun.zpet("/settings", "oui", "ok").headers["location"] == "/vyrobci?msg=ok#oui"
+    assert presun.zpet("/settings", "heslo", "ok").headers["location"] == "/settings?msg=ok#heslo"
+    assert presun.zpet("/settings", "update", "ok").headers["location"] == "/aktualizace?msg=ok#update"   # 1.24.0
 
 
 def test_post_vraci_stejne_adresy_jako_driv(client):
     r = client.post("/settings/backup/verify", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("/settings?msg=") \
-        and r.headers["location"].endswith("#backup")
+    assert r.status_code == 303 and r.headers["location"].startswith("/zalohy?msg=") \
+        and r.headers["location"].endswith("#backup")                # 1.24.0: oddíl na /zalohy
     r = client.post("/settings/blocking/allow", data={"domain": "nesmysl"}, follow_redirects=False)
     assert r.headers["location"].startswith("/blokovani?msg=") and r.headers["location"].endswith("#blokovani")
     r = client.post("/settings/notify/test", follow_redirects=False)

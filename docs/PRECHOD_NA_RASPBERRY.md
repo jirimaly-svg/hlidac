@@ -114,7 +114,7 @@ nahradí SSH tunel:
 
 Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
 
-- [ ] V anonymním okně (Hlídač přes tunel): **Nastavení → Zálohy databáze → Obnova ze zálohy**, vyberte
+- [ ] V anonymním okně (Hlídač přes tunel): **Systém → Zálohy → Obnova ze zálohy**, vyberte
       staženou zálohu `.db.gz.sifr`, zadejte aktuální heslo do Hlídače, do pole *heslo zálohy* heslo, které
       platilo při stažení zálohy, a **Obnovit ze zálohy**. Hlídač se sám restartuje (na RPi asi minutu).
       Záloha je zašifrovaná heslem do Hlídače (obsahuje heslo k routeru a tokeny); nešifrovanou zálohu
@@ -133,7 +133,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
 - [ ] **Signál a odezva:** měření je zapnuté a do pár minut přibude nové měření (po obnově ze zálohy je heslo k routeru zpět).
 - [ ] **Počasí:** obec je nastavená a do hodiny přibudou nová data.
 - [ ] **Blokování → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
-- [ ] **Nastavení → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.
+- [ ] **Systém → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.
       Další verze už půjdou tlačítkem *Aktualizovat teď*, bez ZIPu.
       Když token chybí: https://github.com/settings/personal-access-tokens/new → název
       `Hlídač Raspberry`, Expiration co nejdelší, *Only select repositories* → `hlidac`, *Add permissions* →
@@ -143,7 +143,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
       Když chat nenajde, napište botovi `ahoj`, nebo zjistěte chat ID u `@userinfobot` a vepište ho (jen číslice)
       a dejte **Uložit**. Pak *Poslat zkušební upozornění* – zpráva musí přijít.
 
-- [ ] **Kontrola po instalaci:** Nastavení → Aktualizace → *Zkontrolovat po aktualizaci* (nebo `python -m hlidac overit`) – výklad řádků OK / POZOR / CHYBA je ve [VYDANI.md](VYDANI.md#kontrola-po-aktualizaci).
+- [ ] **Kontrola po instalaci:** Systém → Aktualizace → *Zkontrolovat po aktualizaci* (nebo `python -m hlidac overit`) – výklad řádků OK / POZOR / CHYBA je ve [VYDANI.md](VYDANI.md#kontrola-po-aktualizaci).
 - [ ] **Zkouška restartu** (ověří, že Hlídač naběhne i po výpadku proudu – před přepnutím routeru nejdůležitější):
   ```
   sudo reboot
@@ -261,7 +261,7 @@ vymyslete náhodný (aspoň 16 znaků) a nikam ho nepište.
 
 Hlídač si každý den sám udělá zálohu, jenže na stejné SD kartě. Když karta odejde, zálohy s ní.
 
-- [ ] **Jednou týdně** si zálohu stáhněte do počítače (Nastavení → Zálohy databáze → Stáhnout) a zapamatujte si
+- [ ] **Jednou týdně** si zálohu stáhněte do počítače (Systém → Zálohy → Stáhnout) a zapamatujte si
       heslo do Hlídače, bez něj zálohu neobnovíte. Podrobně a bezpečnostní pravidla:
       [Zálohy databáze](PRIRUCKA.md#zálohy-databáze). Aktualizace Hlídače tlačítkem i ručně ZIPem:
       [Aktualizace a odinstalace](PRIRUCKA.md#aktualizace-a-odinstalace).
@@ -288,7 +288,7 @@ Flashku tam připojte natrvalo přes `/etc/fstab` (v SSH na Raspberry Pi):
    - flashka ext4: `UUID=…  /media/hlidac-zaloha  ext4  nofail,x-systemd.device-timeout=10s  0  2`
      a po připojení jednou `sudo chown hlidac:hlidac /media/hlidac-zaloha && sudo chmod 700 /media/hlidac-zaloha`
 3. `sudo systemctl daemon-reload && sudo mount /media/hlidac-zaloha`, pak `sudo systemctl restart hlidac`.
-4. V Hlídači: Nastavení → Zálohy databáze → „Kopírovat zálohy také do adresáře“ = `/media/hlidac-zaloha`,
+4. V Hlídači: Systém → Zálohy → „Kopírovat zálohy také do adresáře“ = `/media/hlidac-zaloha`,
    heslo do Hlídače → Uložit → Zálohovat teď. Na stránce Stav systému zkontrolujte řádek „Kopie do …“.
 
 > **Pozor: `nofail` je povinné.** Bez něj Raspberry Pi při vytažené nebo vadné flashce **nenaběhne**
@@ -316,7 +316,7 @@ Hlídač je jediný DNS server domácnosti. Co se postará samo a co připravit 
 1. **Příprava:** na náhradní kartu nahrajte systém a Hlídač podle kroků 1–4 (stejné jméno, uživatel a 64bitový
    systém) a heslo do Hlídače nastavte v kroku 5. Kartu popište datem a verzí Hlídače a uložte.
 2. **Udržování:** po větší změně (nová verze systému, nové jádro) kartu připravte znovu, nebo ji dočasně vložte,
-   aktualizujte tlačítkem (**Nastavení → Aktualizace**) a zase uložte. Data se neudržují – ta se po výměně
+   aktualizujte tlačítkem (**Systém → Aktualizace**) a zase uložte. Data se neudržují – ta se po výměně
    obnoví ze zálohy.
 3. **Výměna, když karta odejde:** `sudo poweroff` (nebo vypnout zdroj), vyměnit kartu, zapnout. Stejné RPi má
    stejnou MAC adresu i rezervovanou IP, v routeru se nic nemění. Pak krok 6: obnovit poslední staženou zálohu.

@@ -6,7 +6,7 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 - **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi. (Výjimka jen když si sám
   zapneš volitelný vzdálený přístup přes Tailscale, viz [příručka](docs/PRIRUCKA.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné).)
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
-  se chování sítě nemění). Seznamy domén (stránka Blokování) a databázi výrobců zařízení (Nastavení) stahuje jen tehdy, když na to klikneš.
+  se chování sítě nemění). Seznamy domén (stránka Blokování) a databázi výrobců zařízení (Nastavení → Databáze výrobců) stahuje jen tehdy, když na to klikneš.
   Měření kvality připojení (pingy, test rychlosti) a kontrola firmwaru routeru běží jen tehdy, když je zapneš.
   Firmware Hlídač nikdy sám neinstaluje.
 - Python · FastAPI · SQLite · MIT licence
@@ -59,7 +59,7 @@ nepřeloží adresy a „nejde internet“, přestože LTE funguje. Postup od ne
    (nebo počkej pár minut). Hlídač tím z cesty zmizí, nic se nesmaže.
 2. **Běží Hlídač?** Na Raspberry Pi (přes SSH, `ssh pi@192.168.1.101`): `systemctl status hlidac` (zelené *active (running)*).
    Pokud ne: `sudo systemctl restart hlidac` a důvod ukáže `journalctl -u hlidac -n 50`.
-3. **Pokazila to poslední aktualizace?** Nastavení → Aktualizace → *Vrátit předchozí verzi*,
+3. **Pokazila to poslední aktualizace?** Systém → Aktualizace → *Vrátit předchozí verzi*,
    nebo v terminálu `sudo hlidac-vratit`. Přepne na předchozí nainstalovanou verzi, ověří DNS i web
    a když ani ta nefunguje, nechá tu dosavadní. Log: `/var/lib/hlidac-update/posledni.log`.
 4. **Hlídač zase běží** → v routeru vrať Primary DNS na IP adresu Raspberry Pi (viz [Varianta B](#varianta-b-celá-síť-router-archer-mr600)).

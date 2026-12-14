@@ -106,31 +106,59 @@ class Kontext:
 
     # ------------------------------------------------------------ aktualizace a zálohy (bez mezipaměti, jen čtou)
     def aktualizace(self) -> dict:
-        """Údaje pro oddíl Aktualizace (dřív ``_update_ctx`` v settings_routes)."""
+        """Údaje pro oddíl Aktualizace (dřív ``_update_ctx`` v settings_routes). Každé pole je odolné
+        samo o sobě: poškozená hodnota v nastavení nebo stavový soubor nesmí shodit stránku s tlačítkem
+        „Vrátit předchozí verzi“ (posudek poradce, 1.24.0)."""
         import json
         from .. import update
         db, home = self.db, self.svc.cfg.home
         try:
             latest = json.loads(db.get_setting("update_latest") or "null")
-        except ValueError:
+        except (TypeError, ValueError):
             latest = None
+        if not (isinstance(latest, dict) and isinstance(latest.get("date"), str)):
+            latest = None
+        try:
+            latest_date = update.fmt_date(latest["date"]) if latest else ""
+        except Exception:          # noqa: BLE001
+            latest_date = ""
+        try:
+            newer = update.is_newer(latest) if latest else None
+        except Exception:          # noqa: BLE001
+            newer = None
+        try:
+            checked = int(float(db.get_setting("update_checked") or 0)) or None
+        except (TypeError, ValueError, OverflowError):
+            checked = None
+        try:
+            state = update.last_state()
+        except Exception:          # noqa: BLE001
+            state = None
+        if not isinstance(state, dict):
+            state = None
+        try:
+            commit = update.current_commit()
+        except Exception:          # noqa: BLE001
+            commit = ""
+        branch = latest.get("branch") if latest and isinstance(latest.get("branch"), str) else update.BRANCH
         return {
             "has_token": bool(db.get_setting("update_github_token")),
-            "latest": latest, "latest_date": update.fmt_date(latest["date"]) if latest else "",
-            "newer": update.is_newer(latest) if latest else None,
+            "latest": latest, "latest_date": latest_date, "newer": newer,
             "error": db.get_setting("update_error") or "",
-            "checked": int(float(db.get_setting("update_checked") or 0)),
+            "checked": checked,
             "can_update": update.can_update(home), "pending": update.pending(home),
-            "state": update.last_state(), "commit": update.current_commit(),
+            "state": state, "commit": commit,
             "previous": (prev := update.previous_release()), "previous_version": update.release_version(prev),
-            "branch": (latest or {}).get("branch", update.BRANCH),
+            "branch": branch,
         }
 
     def zalohy(self) -> dict:
-        """Údaje pro oddíl Zálohy v Nastavení (seznam, poslední záloha, kopie do adresáře)."""
-        from .. import backup
+        """Údaje pro stránku Zálohy (seznam, poslední záloha, kopie do adresáře) a jejich souhrn
+        (``bak_souhrn``: stejná funkce jako upozornění na /stav) pro hlavičku Záloh a řádek na /stav."""
+        from .. import backup, sysinfo
         db, home = self.db, self.svc.cfg.home
         return {"backups": backup.list_backups(home),
+                "bak_souhrn": sysinfo.backups(home, db),
                 "bak_last": int(db.get_setting("backup_last") or 0),
                 "bak_error": db.get_setting("backup_error") or "",
                 "restore_pending": backup.has_pending(home),

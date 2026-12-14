@@ -102,7 +102,7 @@ def build(conn, svc, now: int | None = None) -> dict:
     if not svc.dns.running:
         issues.append({"key": "dns", "level": "high", "icon": "shield", "title": "DNS senzor neběží",
                        "text": (svc.dns.error or "Zařízení v síti se nedostanou na internet přes Hlídač.")[:300],
-                       "actions": [{"label": "Nastavení", "href": "/settings"}]})
+                       "actions": [{"label": "Stav Hlídače", "href": "/stav#stav-hlidace"}]})
 
     # --- VPN: DNS zůstalo v LAN, ale VPN s „kill switch“ může místní síť blokovat
     from . import netutil

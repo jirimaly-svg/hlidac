@@ -3,179 +3,30 @@
 {% block title %}Nastavení{% endblock %}
 {% block content %}
 <h1>Nastavení</h1>
-<div class="sub">Konfigurace se mění v souboru <span class="mono">{{ cfg.home }}/hlidac.toml</span> (po změně restartuj aplikaci).</div>
+<div class="sub">Soukromí, heslo do Hlídače a databáze výrobců. Konfigurace se mění v souboru <span class="mono">{{ cfg.home }}/hlidac.toml</span> (po změně restartuj aplikaci).</div>
 {% if msg and not msg_at %}<div class="info-banner">{{ msg }}</div>{% endif %}
 {% if job.message and 'výrobců' in job.message %}<div class="info-banner">{{ job.message }}{% if job.running %} (obnov stránku za chvíli){% endif %}</div>{% endif %}
 
-<div class="grid g2">
-  <div class="panel">
-    <h2>Stav</h2>
-    <table>
-      <tr><td>Verze</td><td>{{ VERSION }}</td></tr>
-      <tr><td>DNS senzor</td><td><span class="status-dot {{ 'status-ok' if dns_ok else 'status-bad' }}"></span>{{ 'běží' if dns_ok else 'neběží' }} na portu {{ cfg.dns_port }}</td></tr>
-      <tr><td>Přeposílá na</td><td class="mono">{{ cfg.dns_upstream|join(', ') }}</td></tr>
-      <tr><td>Zpracováno dotazů</td><td>{{ rec.processed }}{% if rec.dropped %} <span style="color:var(--high)">(zahozeno {{ rec.dropped }})</span>{% endif %}</td></tr>
-      {% if disc.enabled %}
-      <tr><td>Sken sítě</td><td>{{ disc.subnet or '—' }} · {{ disc.last_count }} zařízení · {{ disc.last_scan|ago }}
-        <form class="inline" method="post" action="/settings/scan"><button class="btn small">Skenovat teď</button></form></td></tr>
-      {% else %}
-      <tr><td>Sken sítě</td><td class="muted">vypnutý{% if trial %} (zkušební verze neposílá nic do okolní sítě){% endif %}</td></tr>
-      {% endif %}
-      {% if disc.error %}<tr><td>Chyba skenu</td><td style="color:var(--high)">{{ disc.error }}</td></tr>{% endif %}
-      <tr><td>Databáze</td><td>{{ size_mb }} MB · {{ db_stats.queries }} dotazů · {{ db_stats.domains }} domén · uchovává {{ cfg.retention_days }} dní</td></tr>
-      <tr><td>Doba učení</td><td>{{ cfg.learning_days }} dní (pak upozorňuje na nové domény)</td></tr>
-    </table>
-  </div>
-
-  <div class="panel">
-    <h2>Soukromí</h2>
-    <p>Hlídač nemá žádnou telemetrii a nic neodesílá. Navenek komunikuje jen:</p>
-    <ul>
-      {% if blk_on %}<li><strong>blokuje</strong> reklamy a sledování (stránka <a href="/blokovani">Blokování</a>) – zablokovaná doména dostane adresu 0.0.0.0.</li>{% endif %}
-      <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
-      <li>stažením <a href="/blokovani#lists">seznamů domén</a> – <strong>jen když klikneš na tlačítko</strong>.</li>
-      <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/router#nastaveni">Router</a>.</li>
-      {% if health_url %}<li>voláním hlídací služby <span class="mono">{{ health_url.split('/')[2] if '//' in health_url else health_url }}</span> každých 5 minut (bez jakýchkoli dat).</li>{% endif %}
-      {% if web_sites %}<li>hlídáním tvých webů ({{ web_sites|length }}) každých 5 minut – obyčejné otevření stránky.</li>{% endif %}
-      {% if upd.has_token %}<li>kontrolou nové verze na GitHubu jednou denně (a stažením, když klikneš na Aktualizovat).</li>{% endif %}
-      <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> na stránce <a href="/mobil">Upozornění do mobilu</a>.</li>
-    </ul>
-    <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
-    <h2 style="margin-top:16px" id="heslo">Změna hesla</h2>
-    <form method="post" action="/settings/password" class="row">
-      <input type="password" name="old" placeholder="Současné heslo" required>
-      <input type="password" name="new" placeholder="Nové heslo (min. 8)" minlength="8" required>
-      <button class="btn">Změnit</button>
-    </form>
-  </div>
-</div>
-
-{% if not trial %}
-<div class="panel" style="margin-top:16px" id="update">
-  <div class="row" style="justify-content:space-between">
-    <h2>Aktualizace</h2>
-    {% if upd.has_token %}<form method="post" action="/settings/update/check"><button class="btn small">Zkontrolovat teď</button></form>{% endif %}
-  </div>
-  <table>
-    <tr><td>Běží verze</td><td>{{ VERSION }} · <a href="/zmeny">co je nového</a> · <a href="/overit">Zkontrolovat po aktualizaci</a></td></tr>
-    {% if upd.latest %}<tr><td>Na GitHubu{% if upd.branch == 'stabilni' %} <span class="muted small">(ověřená)</span>{% endif %}</td><td>{{ upd.latest_date }} · <span class="mono">{{ upd.latest.sha }}</span> · {{ upd.latest.message }}
-      {% if upd.newer %} <strong>– nová verze</strong>{% elif upd.newer == false %} <span class="muted">– máš ji</span>{% endif %}</td></tr>{% endif %}
-    {% if upd.checked %}<tr><td>Zkontrolováno</td><td>{{ upd.checked|ts }}{% if upd.error %} · <span style="color:var(--high)">{{ upd.error }}</span>{% endif %}</td></tr>{% endif %}
-  </table>
-  {% if upd.can_update %}
-    {% if upd.pending or (upd.state and upd.state.state == 'running') %}
-    <div class="info-banner small">Aktualizace běží… Hlídač se na chvíli vypne, stránka se obnoví sama.</div>
-    <script>setTimeout(() => location.reload(), 15000);</script>
-    {% elif upd.has_token %}
-    <form method="post" action="/settings/update/run" style="margin-top:8px"
-          onsubmit="return confirm('Stáhnout nejnovější verzi z GitHubu a nainstalovat ji? DNS v síti na chvíli vypadne.')">
-      <button class="btn {{ 'primary' if upd.newer else '' }}">Aktualizovat teď</button></form>
-    {% endif %}
-    {% if upd.previous and not upd.pending and not (upd.state and upd.state.state == 'running') %}
-    <form method="post" action="/settings/update/rollback" style="margin-top:8px"
-          onsubmit="return confirm('Vrátit Hlídač na předchozí nainstalovanou verzi? DNS v síti na pár sekund vypadne. Data zůstanou (co přidala novější verze, starší jen nepoužije). Novější verzi pak nabídne Aktualizace znovu.')">
-      <button class="btn small">Vrátit předchozí verzi{% if upd.previous_version %} ({{ upd.previous_version }}){% endif %}</button>
-      <span class="small muted">když nová verze běží, ale něco nedělá (Telegram, měření…). Z terminálu: <span class="mono">sudo hlidac-vratit</span></span></form>
-    {% endif %}
-    {% if upd.state and upd.state.state != 'running' %}
-    <p class="small {{ 'muted' if upd.state.state == 'ok' else '' }}" {% if upd.state.state == 'failed' %}style="color:var(--high)"{% endif %}>
-      Poslední aktualizace {{ upd.state.ts|ts }}: {{ upd.state.message }}</p>
-    {% if upd.state.state == 'failed' and upd.state.log %}<details><summary class="small">Log</summary><pre class="small mono" style="white-space:pre-wrap">{{ upd.state.log }}</pre></details>{% endif %}
-    {% endif %}
-  {% else %}
-  <p class="small muted">Aktualizace tlačítkem funguje v instalaci na Linuxu (služba Hlídače). Tady: stáhni nový ZIP z GitHubu,
-    rozbal ho a spusť <span class="mono">sudo bash scripts/linux/install.sh</span>.</p>
-  {% endif %}
-  <form method="post" action="/settings/update/token" class="row" style="margin-top:10px">
-    <input type="password" name="token" autocomplete="new-password" style="flex:1"
-           placeholder="{{ 'token GitHubu uložen – vlož nový pro změnu' if upd.has_token else 'token GitHubu (github_pat_…)' }}">
-    <button class="btn">Uložit token</button>
-    {% if upd.has_token %}<button class="btn small" name="clear" value="1" formnovalidate>Smazat</button>{% endif %}
+<div class="panel">
+  <h2>Soukromí</h2>
+  <p>Hlídač nemá žádnou telemetrii a nic neodesílá. Navenek komunikuje jen:</p>
+  <ul>
+    {% if blk_on %}<li><strong>blokuje</strong> reklamy a sledování (stránka <a href="/blokovani">Blokování</a>) – zablokovaná doména dostane adresu 0.0.0.0.</li>{% endif %}
+    <li>přeposíláním DNS dotazů na <span class="mono">{{ cfg.dns_upstream|join(', ') }}</span> (stejně jako dosud router),</li>
+    <li>stažením <a href="/blokovani#lists">seznamů domén</a> – <strong>jen když klikneš na tlačítko</strong>.</li>
+    <li>měřením kvality připojení (ping, test rychlosti) – <strong>jen když ho zapneš</strong> na stránce <a href="/router#nastaveni">Router</a>.</li>
+    {% if health_url %}<li>voláním hlídací služby <span class="mono">{{ health_url.split('/')[2] if '//' in health_url else health_url }}</span> každých 5 minut (bez jakýchkoli dat).</li>{% endif %}
+    {% if web_sites %}<li>hlídáním tvých webů ({{ web_sites|length }}) každých 5 minut – obyčejné otevření stránky.</li>{% endif %}
+    {% if upd.has_token %}<li>kontrolou nové verze na GitHubu jednou denně (a stažením, když klikneš na Aktualizovat).</li>{% endif %}
+    <li>upozorněními do mobilu přes {{ 'ntfy' if ns.channel == 'ntfy' else 'Telegram' if ns.channel == 'telegram' else 'ntfy nebo Telegram' }} – <strong>jen když je zapneš</strong> na stránce <a href="/mobil">Upozornění do mobilu</a>.</li>
+  </ul>
+  <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
+  <h2 style="margin-top:16px" id="heslo">Změna hesla</h2>
+  <form method="post" action="/settings/password" class="row">
+    <input type="password" name="old" placeholder="Současné heslo" required>
+    <input type="password" name="new" placeholder="Nové heslo (min. 8)" minlength="8" required>
+    <button class="btn">Změnit</button>
   </form>
-  <p class="small muted">Repozitář je soukromý, proto Hlídač potřebuje token jen pro čtení: GitHub → Settings → Developer settings →
-    Personal access tokens → <strong>Fine-grained tokens</strong> → Generate new token; Repository access: <em>Only select
-    repositories</em> → <span class="mono">jirimaly-svg/hlidac</span>; Permissions → Repository → <em>Contents: Read-only</em>.
-    Hlídač s ním jednou denně zkontroluje novou verzi (přijde upozornění) a stáhne ji, když klikneš na Aktualizovat.</p>
-</div>
-{% endif %}
-
-<div class="panel" style="margin-top:16px" id="backup">
-  <div class="row" style="justify-content:space-between">
-    <h2>Zálohy databáze</h2>
-    <form method="post" action="/settings/backup/now"><button class="btn">Zálohovat teď</button></form>
-  </div>
-  {% if restored %}<div class="info-banner small">Při tomto spuštění byla databáze obnovena ze zálohy. Původní stav je uložený
-    jako záloha „před obnovou“ níže.</div>{% endif %}
-  {% if restore_pending %}<div class="alert-banner small"><strong>Obnova čeká na restart.</strong>
-    {% if under_systemd %}Pokud se Hlídač nerestartoval sám, spusť <span class="mono">sudo systemctl restart hlidac</span>.
-    {% else %}Ukonči Hlídač (ikona vedle hodin → Ukončit) a spusť ho znovu.{% endif %}
-    <form class="inline" method="post" action="/settings/backup/cancel-restore"><button class="btn small">Zrušit obnovu</button></form></div>{% endif %}
-  <p class="small muted">
-    {% if cfg.backup_enabled %}Automaticky jednou denně, drží se posledních {{ cfg.backup_keep }} záloh{% else %}Automatické zálohy jsou vypnuté (<span class="mono">[backup] enabled</span> v hlidac.toml){% endif %}
-    · složka <span class="mono">{{ cfg.home }}/zalohy</span>{% if bak_last %} · naposledy {{ bak_last|ts }}{% endif %}.
-    {% if bak_error %}<span style="color:var(--high)">Poslední záloha selhala: {{ bak_error }}</span>{% endif %}</p>
-  {% if backups %}
-  <table>
-    <tr><th>Záloha</th><th>Vytvořena</th><th class="num">Velikost</th><th></th></tr>
-    {% for b in backups %}
-    <tr><td class="mono small">{{ b.name }}{% if b.before_restore %} <span class="muted">(stav před obnovou)</span>{% elif b.before_update %} <span class="muted">(stav před aktualizací)</span>{% endif %}</td>
-      <td class="small">{{ b.ts|ts('%d.%m.%Y %H:%M') }}</td><td class="num">{{ b.size|bytes }}</td>
-      <td class="num"><form class="inline" method="post" action="/settings/backup/download">
-        <input type="hidden" name="name" value="{{ b.name }}">
-        <label class="sr-only" for="bp-{{ loop.index }}">Heslo do Hlídače</label>
-        <input id="bp-{{ loop.index }}" type="password" name="password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:140px">
-        <label class="small muted" title="Jen pro obnovu do starší verze Hlídače (před 1.9.0)"><input type="checkbox" name="plain" value="1"> bez šifrování</label>
-        <button class="btn small">Stáhnout</button></form></td></tr>
-    {% endfor %}
-  </table>
-  <p class="small muted">Záloha obsahuje i heslo k routeru a tokeny – proto se stahuje jen po zadání hesla a <strong>stažený soubor
-    (<span class="mono">.db.gz.sifr</span>) je zašifrovaný heslem do Hlídače</strong>, které při stažení zadáš. Zapamatuj si ho: bez něj zálohu
-    neobnovíš. Volba „bez šifrování“ je jen pro obnovu do starší verze Hlídače. Zálohy stažené dřív (<span class="mono">.db.gz</span>)
-    šifrované nejsou – jestli je někde máš, smaž je a stáhni novou. Proti odposlechu Wi-Fi šifrování souboru nepomáhá
-    (Hlídač běží přes HTTP) – stahuj na kabelu nebo přes Tailscale.</p>
-  {% else %}<div class="empty">Zatím žádná záloha – první vznikne do pár minut po spuštění, nebo klikni na „Zálohovat teď“.</div>{% endif %}
-
-  {% if backups %}<form method="post" action="/settings/backup/verify" class="row" style="margin-top:8px">
-    <button class="btn small">Ověřit poslední zálohu</button>
-    <span class="small muted">Rozbalí nejnovější zálohu do dočasného souboru, zkontroluje databázi a soubor smaže. Nic neobnovuje.</span>
-  </form>{% endif %}
-
-  <h2 style="margin-top:16px">Kopírovat zálohy také do adresáře</h2>
-  <form method="post" action="/settings/backup/copy" class="row">
-    <label class="sr-only" for="copy-dir">Adresář pro kopie záloh</label>
-    <input id="copy-dir" name="directory" value="{{ bak_copy.dir }}" placeholder="/media/hlidac-zaloha" style="width:260px">
-    <label class="sr-only" for="copy-pw">Heslo do Hlídače</label>
-    <input id="copy-pw" type="password" name="password" placeholder="heslo do Hlídače" autocomplete="current-password" style="width:150px">
-    <button class="btn small">Uložit</button>
-    {% if bak_copy.dir %}<button class="btn small" name="clear" value="1">Vypnout</button>{% endif %}
-  </form>
-  {% if bak_copy.dir %}<p class="small">{% if bak_copy.error %}<span style="color:var(--high)">Poslední kopie neproběhla: {{ bak_copy.error }}</span>
-    {% elif bak_copy.last %}Poslední kopie {{ bak_copy.last|ts }}.
-    {% else %}Kopie zatím neproběhla – vznikne při další denní záloze nebo po „Zálohovat teď“.{% endif %}</p>{% endif %}
-  <p class="small muted">Po každé denní záloze se do adresáře (třeba na flashce v Raspberry Pi) uloží <strong>jen šifrovaná</strong> kopie
-    (<span class="mono">.db.gz.sifr</span>) a drží se tam posledních {{ cfg.backup_keep }}. Doporučený adresář je
-    <span class="mono">/media/hlidac-zaloha</span> (jinam služba Hlídače zapisovat nesmí; připojení flashky popisuje návod
-    Přechod na Raspberry Pi, oddíl F). Kopie se šifruje heslem do Hlídače platným v době jejího vzniku – při obnově ho vyplň
-    jako „heslo zálohy“. Po změně hesla jdou starší kopie otevřít jen starým heslem. Když flashka není připojená, nic se
-    nezapíše (ani na kartu), jen to ukáže stránka Stav. Prázdné pole = kopie vypnutá.</p>
-
-  <h2 style="margin-top:16px">Obnova ze zálohy / přenos na jiný počítač</h2>
-  <form method="post" action="/settings/backup/restore" enctype="multipart/form-data" class="row"
-        onsubmit="return confirm('Nahradit všechna data Hlídače obsahem zálohy? Současný stav se předtím uloží jako záloha.')">
-    <input type="file" name="file" accept=".sifr,.gz,.db" required>
-    <label class="sr-only" for="restore-pw">Heslo do Hlídače</label>
-    <input id="restore-pw" type="password" name="gui_password" placeholder="heslo do Hlídače" autocomplete="current-password" required style="width:150px">
-    <label class="sr-only" for="restore-bpw">Heslo zálohy (heslo do Hlídače v době vzniku zálohy)</label>
-    <input id="restore-bpw" type="password" name="backup_password" placeholder="heslo zálohy" autocomplete="off" style="width:150px"
-           title="Heslo do Hlídače platné v době vzniku zálohy (stažení nebo kopie na flashku). Prázdné = stejné jako současné.">
-    <button class="btn">Obnovit ze zálohy</button>
-  </form>
-  <p class="small muted">Nahraj soubor <span class="mono">.db.gz.sifr</span> (nebo starší <span class="mono">.db.gz</span>) stažený odsud (třeba z předchozího počítače s Hlídačem). Nahradí se všechno:
-    zařízení, historie, nastavení i heslo do Hlídače (platí heslo z doby zálohy). Současná data se předtím uloží jako záloha.
-    U šifrované zálohy vyplň „heslo zálohy“ = heslo do Hlídače platné v době vzniku zálohy, tj. při stažení nebo při
-    vzniku kopie na flashce (když je stejné jako současné, nech pole prázdné). Kopii z flashky obnoví jen Hlídač 1.14.0 a novější. Po obnově se znovu přihlásíš.
-    <strong>Záloha obsahuje i heslo k routeru a token Telegramu.</strong> Šifrovanou zálohu (.sifr) můžeš mít i mimo domov –
-    chrání ji jen síla hesla do Hlídače. Nešifrovanou (.db.gz) nikomu neposílej a neukládej do cloudu.</p>
 </div>
 
 <div class="panel" style="margin-top:16px" id="presunuto">
@@ -184,6 +35,9 @@
   <p>Zabezpečení routeru a kontrola nového firmwaru → <a href="/router">Router</a> (v menu pod Internet a router).</p>
   <p>Upozornění do mobilu (Telegram, ntfy, noční klid, souhrny), hlídání Hlídače zvenku a hlídání webů →
     <a href="/mobil">Upozornění do mobilu</a> (v menu pod Ochrana).</p>
+  <p>Stav Hlídače (verze, DNS, kam přeposílá, sken sítě, databáze) → <a href="/stav#stav-hlidace">Stav systému</a> (v menu pod Systém).</p>
+  <p>Aktualizace a návrat na předchozí verzi, token GitHubu → <a href="/aktualizace">Aktualizace</a> (v menu pod Systém).</p>
+  <p>Zálohy databáze, stažení, kopie na flashku a obnova ze zálohy → <a href="/zalohy">Zálohy</a> (v menu pod Systém).</p>
   {{ m.presun_skript(presunuto) }}
 </div>
 <div class="panel" id="oui" style="margin-top:16px">

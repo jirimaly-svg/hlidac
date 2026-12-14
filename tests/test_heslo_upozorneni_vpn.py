@@ -130,7 +130,7 @@ def test_ntfy_topic_hidden_until_password(svc, client):
 
 
 def test_settings_form_has_password_field(client):
-    assert 'name="gui_password"' in client.get("/settings").text      # zálohy
+    assert 'name="gui_password"' in client.get("/zalohy").text        # zálohy (od 1.24.0 vlastní stránka)
     assert 'name="gui_password"' in client.get("/mobil").text         # upozornění do mobilu (1.23.0)
 
 

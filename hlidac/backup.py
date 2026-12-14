@@ -260,7 +260,7 @@ def apply_pending_restore(db_path: Path, home: Path) -> bool:
 
 # ---------------------------------------------------------------- záloha mimo kartu
 # Zálohy v zalohy/ leží na stejné SD kartě jako databáze - když karta odejde, odejdou s ní.
-# Mimo kartu se záloha dostane stažením (Nastavení → Zálohy) nebo automatickou kopií do adresáře
+# Mimo kartu se záloha dostane stažením (Systém → Zálohy, /zalohy) nebo automatickou kopií do adresáře
 # na jiném zařízení (flashka). Do toho adresáře se zapisuje VÝHRADNĚ šifrovaná kopie (.sifr).
 
 OFFCARD_DAYS = 7
@@ -434,7 +434,7 @@ def remind_offcard(db, home: Path, now: float | None = None) -> bool:
         return False
     from .store import add_alert
     with db.session() as conn:
-        add_alert(conn, "health", "warn", "Záloha není mimo kartu – stáhni ji (Nastavení → Zálohy)",
+        add_alert(conn, "health", "warn", "Záloha není mimo kartu – stáhni ji (Systém → Zálohy)",
                   detail={"proč": "zálohy leží na stejné SD kartě jako databáze; když karta odejde, "
                                   "odejdou s ní"}, ts=int(now))
     db.set_setting(S_REMINDED, str(int(now)))
