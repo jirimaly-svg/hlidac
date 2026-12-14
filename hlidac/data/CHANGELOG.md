@@ -3,6 +3,23 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.25.0 – 13. 12. 2026
+
+- **Uklizené menu.** Vlevo jsou teď jen stránky, žádné odkazy doprostřed stránky. Skupiny: **Síť** (Zařízení,
+  Provoz sítě, Domény, Mapa Wi-Fi), **Internet a router** (Připojení, Router, LTE, nebo Starlink?), **Ochrana**
+  (Upozornění, Upozornění do mobilu, Blokování), **Domov** (Počasí, Čidla), **Historie** (Týdenní souhrny,
+  Trendy) a **Systém** (Stav systému, Zálohy, Aktualizace, Co je nového, Nastavení, Kde co najdu).
+- Kde je, co z menu zmizelo: *Signál a odezva* je stránka **Připojení**; *Výpadky* a *Spotřeba dat* jsou
+  oddíly na stránce Připojení; *SMS z routeru* jsou na stránce **Router**; *Mapa srážek* je na stránce **Počasí**;
+  *Telemetrie a sledování* je záložka nahoře na stránce **Domény**.
+- Stránky Připojení, Počasí, Stav systému, Zařízení, Domény a Provoz sítě mají jednotnou hlavičku: jedna věta,
+  pár nejdůležitějších údajů a řádek **Na stránce** s odkazy na jednotlivé oddíly (výpadky, spotřeba dat,
+  předpověď, mapa srážek…). Delší vysvětlivky jsou schované pod *Jak to funguje* – stačí rozkliknout.
+- Rejstřík **Kde co najdu** a hledání v hlavičce znají i oddíly stránek Připojení a Počasí (např. Proč to drhlo,
+  Výhled internetu, Vlastní meteostanice, Hlubší rozbor) a starý název „Signál a odezva“.
+- Staré odkazy a záložky fungují dál – adresy stránek ani oddílů se nezměnily. Počty neznámých zařízení
+  a nepřečtených upozornění v menu zůstaly.
+
 ## 1.24.0 – 13. 12. 2026
 
 - Nová stránka **Zálohy** (v menu ve skupině **Systém**). Je na ní všechno, co bylo v Nastavení pod „Zálohy

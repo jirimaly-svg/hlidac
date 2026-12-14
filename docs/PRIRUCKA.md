@@ -5,6 +5,10 @@ problémů jsou v [README](../README.md). Reinstalace Raspberry Pi od nuly, náh
 selže: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md). Hlídač běží jen na Linuxu (hlavně Raspberry Pi 3B+);
 Windows se nepodporuje.
 
+**Nevíš, kde co v Hlídači je?** Menu vlevo má jen stránky; oddíly stránky (např. Výpadky a Spotřeba dat na stránce
+Připojení, SMS na stránce Router) jsou v řádku „Na stránce“ pod nadpisem. Rejstřík všeho je stránka **Kde co najdu**
+(`/kde`, menu Systém), stejné funkce najde i hledání nahoře.
+
 ## Obsah
 
 - [Instalace a provoz](#instalace-a-provoz): [Jak zjistit, že běží](#jak-zjistit-že-běží),
@@ -91,7 +95,7 @@ když Raspberry Pi selže: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md). P
    (zařízení, historie, měření, nastavení, heslo k routeru i Telegram) a Hlídač se sám restartuje.
    Přihlásíš se pak heslem z původního počítače. Body 1–3 tím odpadají, zbývá bod 4.
 1. **Historie měření LTE:** zkopíruj `lte_log.csv` z původního počítače (např. na flashku) a na stránce
-   **Signál a odezva** ho naimportuj tlačítkem *Import*. Nebo v terminálu:
+   **Připojení** (oddíl Import) ho naimportuj tlačítkem *Import*. Nebo v terminálu:
    `sudo hlidac-import /media/$USER/FLASHKA/lte_log.csv` (cestu doplníš tak, že soubor přetáhneš do okna terminálu).
    Opakovaný import nevadí, duplicity se přeskočí.
 2. **Router:** na stránce **Router → Nastavení měření** zadej znovu heslo k routeru a měření zapni.
@@ -166,7 +170,8 @@ upstream = ["192.168.1.1"]
 
 ## Kvalita připojení (LTE)
 
-Stránka **Signál a odezva** (v menu skupina Internet a router) ukazuje kvalitu internetu; Hlídač ji měří
+Stránka **Připojení** (`/connection`, v menu skupina Internet a router; do verze 1.25.0 se jmenovala Signál a odezva) ukazuje
+kvalitu internetu a spotřebu dat; Hlídač ji měří
 každou minutu:
 
 - **signál z routeru TP-Link** (RSRP, RSRQ, SNR) přes knihovnu `tplinkrouterc6u`; potřebuje heslo
@@ -177,7 +182,7 @@ každou minutu:
 - **odezvu routeru**: když je vysoká, je problém ve Wi-Fi k počítači, ne v LTE,
 - **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 3 h ≈ 80 MB/den, 2,4 GB/měsíc).
 
-Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), seznam výpadků a verdikty
+Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), seznam výpadků (oddíl Výpadky) a verdikty
 OK / ZHORŠENÉ / POMALÉ / VÝPADEK (ZHORŠENÉ i při kolísání odezvy nad 50 ms, které vadí hovorům a hrám). Když neodpovídá ani router, měření se označí *BEZ SÍTĚ*
 a nepočítá se jako výpadek LTE.
 
@@ -186,13 +191,13 @@ po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čten�
 (Přehled má u upozornění tlačítko *Zadat nové heslo*, které vede rovnou do nastavení měření).
 
 Měření je ve výchozím stavu **vypnuté**, zapíná se v **Nastavení měření** na stránce **Router**. Na stránce
-Signál a odezva jde naimportovat `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze,
+Připojení (oddíl Import) jde naimportovat `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze,
 duplicity se přeskočí).
 
 ### Stránka Router
 
 Od verze 1.22.0 je všechno, co se týká routeru a přihlášení k němu, na stránce **Router** (v menu skupina
-Internet a router, hned pod Signál a odezva). Dřív to bylo na stránce Připojení a v Nastavení – staré odkazy
+Internet a router, hned pod Připojením). Dřív to bylo na stránce Připojení a v Nastavení – staré odkazy
 a záložky (např. Připojení#nastaveni, Nastavení#router) se samy přesměrují. Na stránce je:
 
 - **Pustit mě do routeru (5 min)** – router TP-Link pustí do správy jen jedno přihlášení najednou a Hlídač se
@@ -209,7 +214,7 @@ a kolik bodů zabezpečení je v pořádku. Načtení stránky router nečte, uk
 
 ### Počasí a LTE
 
-Na stránce **Signál a odezva** jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
+Na stránce **Připojení** (oddíl Počasí a LTE; stejný formulář je i na stránce Počasí) jde zapnout **stahování počasí** pro zadanou obec (Open-Meteo, zdarma, bez registrace;
 ven jde jen poloha obce zaokrouhlená asi na kilometr). Hlídač si pak každou hodinu stáhne srážky, sníh,
 vítr a teplotu – napoprvé i zpětně za 3 měsíce – a ukáže, jestli se za deště, sněžení, silného větru
 nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl problémů se srovnává s klidným počasím
@@ -219,7 +224,7 @@ nebo mrazu zhoršuje signál a přibývá problémových měření. Podíl probl
 Když je zapojená **vlastní meteostanice Ecowitt** (viz níže), mají její data při vyhodnocení přednost před
 Open-Meteo, protože měří přímo u domu. Open-Meteo zůstává zálohou (když stanice nehlásí) a zdrojem předpovědi.
 
-Stránka **Počasí** (v menu pod Internet a router) ukazuje aktuální stav, předpověď na 3 dny a historii počasí
+Stránka **Počasí** (v menu skupina Domov) ukazuje aktuální stav, předpověď na 3 dny a historii počasí
 po hodinách s grafem SNR a problémových měření LTE pod ní. Volitelně (zaškrtávátko u nastavení obce)
 pošle upozornění do mobilu, když se v příštích 6 hodinách blíží bouřka, silný déšť (od 4 mm/h),
 vítr (nárazy od 60 km/h) nebo sněžení – stejný druh nejvýš jednou za 12 hodin. Pokud vyhodnocení
@@ -403,7 +408,7 @@ se přesměrují samy).
 3. Kolik se zablokovalo, ukazuje hlavička stránky Blokování (a stejné číslo Přehled a Stav systému). Rozbalovací
    seznam **Nejčastěji blokované domény za 24 h** ukáže domény s počtem dotazů a zařízení; tlačítkem **Nikdy
    neblokovat** se doména přidá do výjimek.
-4. Které domény jsou reklamní a sledovací, ukazuje stránka **Domény → Telemetrie a sledování**.
+4. Které domény jsou reklamní a sledovací, ukazuje stránka **Domény**, záložka **Telemetrie a sledování**.
 
 Když něco přestane fungovat: **Pozastavit na 30 min** – pokud to pak jde, byla příčinou blokovaná doména; najdi
 ji v seznamu nejčastěji blokovaných a pusť ji.
@@ -536,7 +541,7 @@ po obnovení zpráva s délkou výpadku. Když doma nejde internet, nehlásí ni
 ## SMS z routeru
 
 Router (Archer MR600) SMS sám přeposílat neumí. Hlídač je při měření připojení čte ze SIM karty
-v routeru, ukládá kopii (stránka **Router → SMS z routeru**) a každou novou přepošle do mobilu (Telegram/ntfy)
+v routeru, ukládá kopii (stránka **Router**, oddíl SMS) a každou novou přepošle do mobilu (Telegram/ntfy)
 celou, s textem; ve stručném režimu jen „nová SMS“. Při prvním načtení přijde jen souhrn starších zpráv.
 Zprávy v routeru zůstávají beze změny.
 

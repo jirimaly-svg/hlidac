@@ -36,36 +36,34 @@
 <div class="layout">
 <aside class="side" id="menu" aria-label="Podrobnosti">
   <nav aria-label="Podrobnosti">
+    {# V menu jsou jen stránky (žádné #kotvy); oddíly stránky jsou v řádku „Na stránce“ v její hlavičce
+       a v rejstříku Kde co najdu. Telemetrie a sledování je záložka na stránce Domény. #}
     {{ side('/', 'Přehled', path == '/') }}
     <div class="side-head">Síť</div>
     {{ side('/devices', 'Zařízení', path.startswith('/devices'), unknown_devices ~ ' neznámé' if unknown_devices else '', 'bad') }}
     {{ side('/sit', 'Provoz sítě', path.startswith('/sit')) }}
-    {{ side('/domains', 'Domény', path.startswith('/domains') and request.query_params.get('category') != 'privacy') }}
-    {{ side('/domains?category=privacy', 'Telemetrie a sledování', path.startswith('/domains') and request.query_params.get('category') == 'privacy') }}
+    {{ side('/domains', 'Domény', path.startswith('/domains')) }}
     {{ side('/mapa-wifi', 'Mapa Wi-Fi', path.startswith('/mapa-wifi')) }}
+    <div class="side-head">Internet a router</div>
+    {{ side('/connection', 'Připojení', path.startswith('/connection')) }}
+    {{ side('/router', 'Router', path.startswith('/router')) }}
+    {{ side('/porovnani', 'LTE, nebo Starlink?', path.startswith('/porovnani')) }}
     <div class="side-head">Ochrana</div>
     {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
     {{ side('/mobil', 'Upozornění do mobilu', path.startswith('/mobil')) }}
     {{ side('/blokovani', 'Blokování', path.startswith('/blokovani')) }}
-    <div class="side-head">Internet a router</div>
-    {{ side('/connection#signal', 'Signál a odezva', path.startswith('/connection')) }}
-    {{ side('/router', 'Router', path.startswith('/router')) }}
-    {{ side('/connection#vypadky', 'Výpadky', False) }}
-    {{ side('/connection#data', 'Spotřeba dat', False) }}
-    {{ side('/router#sms', 'SMS z routeru', False) }}
-    {{ side('/porovnani', 'LTE, nebo Starlink?', path.startswith('/porovnani')) }}
+    <div class="side-head">Domov</div>
     {{ side('/pocasi', 'Počasí', path.startswith('/pocasi')) }}
-    {{ side('/pocasi#mapa', 'Mapa srážek', False) }}
     {{ side('/cidla', 'Čidla', path.startswith('/cidla')) }}
     <div class="side-head">Historie</div>
     {{ side('/souhrny', 'Týdenní souhrny', path.startswith('/souhrny')) }}
     {{ side('/trendy', 'Trendy', path.startswith('/trendy')) }}
     <div class="side-head">Systém</div>
     {{ side('/stav', 'Stav systému', path.startswith('/stav')) }}
-    {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
+    {{ side('/zalohy', 'Zálohy', path.startswith('/zalohy')) }}
     {{ side('/aktualizace', 'Aktualizace', path.startswith('/aktualizace')) }}
     {{ side('/zmeny', 'Co je nového', path.startswith('/zmeny')) }}
-    {{ side('/zalohy', 'Zálohy', path.startswith('/zalohy')) }}
+    {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
     {{ side('/kde', 'Kde co najdu', path.startswith('/kde')) }}
   </nav>
 </aside>

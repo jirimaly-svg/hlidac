@@ -3,8 +3,12 @@
 {% block title %}Zařízení{% endblock %}
 {% block autorefresh %}{{ m.refresh_control(30) }}{% endblock %}
 {% block content %}
-<h1>Zařízení</h1>
-<div class="sub">Nalezená ARP skenem sítě, z DNS dotazů a ze seznamu připojených zařízení v routeru. Klikni na zařízení a pojmenuj ho.</div>
+{{ m.page_head('Zařízení',
+     'Nalezená ARP skenem sítě, z DNS dotazů a ze seznamu připojených zařízení v routeru. Klikni na zařízení a pojmenuj ho.',
+     facts=[('Celkem', devices|length), ('Neznámá', unknown or 0)]
+           + ([('Právě připojeno k routeru', online|length)] if has_router else []),
+     toc=([('pripojeno', 'Právě připojeno')] if has_router else []) + [('seznam', 'Seznam zařízení')]
+         + ([('historie', 'Historie připojení')] if has_router else [])) }}
 {% if unknown %}
 <div class="alert-banner"><strong>Neznámá zařízení: {{ unknown }}.</strong> Jsou nahoře v seznamu.
   Svoje zařízení pojmenuj nebo označ jako známé – na další neznámé zařízení v hlavní Wi-Fi nebo na kabelu
@@ -14,7 +18,7 @@
 </div>
 {% endif %}
 {% if has_router %}
-<div class="panel" style="margin-bottom:16px">
+<div class="panel" style="margin-bottom:16px" id="pripojeno">
   <h2>Právě připojeno k routeru ({{ online|length }})</h2>
   {% if online %}
   <div class="row" style="gap:8px;flex-wrap:wrap">
@@ -27,7 +31,7 @@
   {% else %}<div class="empty">Router teď nehlásí žádné připojené zařízení.</div>{% endif %}
 </div>
 {% endif %}
-<div class="panel">
+<div class="panel" id="seznam">
   {% if devices %}
   <table>
     <tr><th>Název</th><th>Typ</th><th>Připojení</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
@@ -47,7 +51,7 @@
   {% else %}<div class="empty">Zatím žádná zařízení. První sken proběhne do minuty po spuštění.</div>{% endif %}
 </div>
 {% if has_router %}
-<div class="panel" style="margin-top:16px">
+<div class="panel" style="margin-top:16px" id="historie">
   <h2>Historie připojení k síti</h2>
   {% if events %}
   <table>
@@ -67,6 +71,7 @@
 <p class="small muted">Seznam zařízení přímo z routeru (Wi-Fi 2,4/5 GHz, kabel) a historie připojení se zapnou s měřením
   na stránce <a href="/router#nastaveni">Router</a> s vyplněným heslem do routeru.</p>
 {% endif %}
-<p class="small muted">Výrobce „Soukromá (náhodná) MAC“: telefon nebo počítač používá pro tuto Wi-Fi náhodnou adresu,
-  výrobce z ní nejde poznat. Zařízení si pojmenuj ručně.</p>
+<details class="small muted" style="margin-top:12px"><summary>Jak to funguje</summary>
+<p>Výrobce „Soukromá (náhodná) MAC“: telefon nebo počítač používá pro tuto Wi-Fi náhodnou adresu,
+  výrobce z ní nejde poznat. Zařízení si pojmenuj ručně.</p></details>
 {% endblock %}

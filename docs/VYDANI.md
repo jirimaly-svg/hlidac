@@ -66,5 +66,5 @@ Kontrola databáze může na Raspberry Pi trvat i desítky sekund.
 
 - [ ] Internet doma funguje: na mobilu přes Wi-Fi otevři pár webů.
 - [ ] **Stav systému** (`/stav`): nahoře „Vše v pořádku“, nebo jen známé body.
-- [ ] **Signál a odezva** (`/connection`): přibývají nová měření LTE (pokud máš měření zapnuté).
+- [ ] **Připojení** (`/connection`, Internet a router): přibývají nová měření LTE (pokud máš měření zapnuté).
 - [ ] V horní liště zelená tečka „DNS běží“ a u verze nové číslo.

@@ -1,9 +1,18 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ph with context %}
 {% block title %}Stav systému{% endblock %}
 {% block content %}
-<h1>Stav systému</h1>
-<div class="sub">Počítač, na kterém Hlídač běží: napájení, teplota, místo na kartě, rychlost DNS a zálohy.
-  Hlídač je DNS celé domácnosti – když tady něco nehraje, může to zpomalit internet.</div>
+{# Makro jako `ph`: šablona používá proměnnou `m` pro paměť (info.memory). #}
+{% set toc = [('stav-hlidace', 'Stav Hlídače'), ('pocitac', 'Počítač'), ('databaze', 'Databáze'),
+               ('vytizeni', 'Vytížení'), ('dns', 'DNS')] %}
+{% if info.dns_rozbor %}{% set _ = toc.append(('dns-rozbor', 'Proč je DNS pomalé')) %}{% endif %}
+{% set _ = toc.extend([('os', 'Aktualizace systému'), ('zalohy', 'Zálohy')]) %}
+{{ ph.page_head('Stav systému',
+     'Počítač, na kterém Hlídač běží: napájení, teplota, místo na kartě, rychlost DNS a zálohy. '
+     ~ 'Hlídač je DNS celé domácnosti – když tady něco nehraje, může to zpomalit internet.',
+     facts=[('Verze', VERSION), ('DNS', 'běží' if dns_ok else 'neběží'),
+            ('K vyřešení', info.issues|length if info.issues else 'nic'), ('Databáze', db_stats.size_mb ~ ' MB')],
+     toc=toc) }}
 {% if msg %}<div class="info-banner" style="margin-top:12px">{{ msg }}</div>{% endif %}
 
 {% if info.issues %}

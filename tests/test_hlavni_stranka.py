@@ -118,8 +118,8 @@ def test_sidebar_on_every_page(svc):
     measure(svc, int(time.time()) - 60, "OK")
     web = client(svc)
     for path, active in [("/", "Přehled"), ("/devices", "Zařízení"), ("/sit", "Provoz sítě"),
-                         ("/domains", "Domény"), ("/domains?category=privacy", "Telemetrie a sledování"),
-                         ("/connection", "Signál a odezva"), ("/router", "Router"), ("/alerts", "Upozornění"),
+                         ("/domains", "Domény"), ("/domains?category=privacy", "Domény"),     # Telemetrie je od 1.25.0 záložka Domén
+                         ("/connection", "Připojení"), ("/router", "Router"), ("/alerts", "Upozornění"),
                          ("/settings", "Nastavení")]:
         page = web.get(path).text
         assert 'aria-label="Podrobnosti"' in page, path

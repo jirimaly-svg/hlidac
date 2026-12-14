@@ -99,4 +99,4 @@ def test_connection_page_shows_inbox(svc):
     assert "SMS z routeru" in r.text and "Vítejte v síti Vodafone" in r.text
     assert "Vítejte v síti Vodafone" not in client.get("/connection").text
     assert client.get("/api/sms").json()[0]["sender"] == "Vodafone"
-    assert "SMS z routeru" in client.get("/settings").text
+    assert 'href="/router#sms">SMS z routeru' in client.get("/kde").text      # od 1.25.0 ne v menu, ale v rejstříku

@@ -250,8 +250,8 @@ def test_tajemstvi_nejsou_v_zadne_strance(svc, client):
 def test_menu_internet_a_router(client):
     html = client.get("/router").text
     menu = html[html.index('<aside class="side"'):html.index("</aside>")]
-    skupina = menu[menu.index("Internet a router"):menu.index("Historie")]
-    assert skupina.index('href="/connection#signal"') < skupina.index('href="/router"')
+    skupina = menu[menu.index("Internet a router"):menu.index("Ochrana")]
+    assert skupina.index('href="/connection"') < skupina.index('href="/router"')
     assert 'href="/router" aria-current="page"' in skupina
     assert 'href="/connection#sms"' not in menu
     for href in re.findall(r'class="side-item[^"]*" href="([^"]+)"', menu):
