@@ -133,7 +133,7 @@ Přeskočte, pokud instalujete Hlídač úplně poprvé a nemáte co obnovovat.
       s Hlídačem vidět jako „Předchozí počítač s Hlídačem“ s celou svou historií).
 - [ ] **Připojení:** měření je zapnuté a do pár minut přibude nové měření (po obnově ze zálohy je heslo k routeru zpět).
 - [ ] **Počasí:** obec je nastavená a do hodiny přibudou nová data.
-- [ ] **Nastavení → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
+- [ ] **Blokování → Seznamy:** klikněte na *Aktualizovat všechny zapnuté*.
 - [ ] **Nastavení → Aktualizace:** token GitHubu je uložený, *Zkontrolovat teď* nehlásí chybu.
       Další verze už půjdou tlačítkem *Aktualizovat teď*, bez ZIPu.
       Když token chybí: https://github.com/settings/personal-access-tokens/new → název

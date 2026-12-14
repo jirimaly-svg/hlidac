@@ -124,7 +124,7 @@ def test_toggle_runs_in_background_and_busy_toggle_changes_nothing(svc, monkeypa
     gate.set()
     end = time.time() + 5
     while time.time() < end and c.post(f"/settings/lists/{sid}/toggle", follow_redirects=False).headers[
-            "location"] != "/settings":
+            "location"] != "/blokovani#lists":          # do 1.20.0 "/settings"
         time.sleep(0.1)
     assert _enabled(svc, sid) == before                              # po doběhnutí jde přepnout znovu
 
@@ -149,7 +149,7 @@ def test_lock_released_when_thread_cannot_start(svc, monkeypatch):
     monkeypatch.setattr(threading.Thread, "start", failing_start)
     assert c.post("/settings/lists/update", follow_redirects=False).status_code == 500
     r = c.post("/settings/lists/update", follow_redirects=False)
-    assert r.headers["location"] == "/settings"                       # zámek je volný, úloha běží
+    assert r.headers["location"] == "/blokovani#lists"                # zámek je volný, úloha běží
     end = time.time() + 5
     while time.time() < end and not calls:
         time.sleep(0.05)

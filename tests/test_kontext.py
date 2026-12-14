@@ -70,7 +70,7 @@ def test_stav_a_nastaveni_ukazuji_stejne_cislo_zablokovanych(svc, client):
     n = kontext.pro(svc).blokovano_24h()
     assert n == 7
     assert "zablokováno za 24 h: 7" in client.get("/stav").text
-    assert "za 24 h zablokováno 7 dotazů" in client.get("/settings").text
+    assert "za 24 h zablokováno 7 dotazů" in client.get("/blokovani").text   # do 1.20.0 v Nastavení
     _blocked(svc, "ads.example.com", 5)            # nové dotazy se projeví až po 5 min
     assert kontext.pro(svc).blokovano_24h() == 7
     kontext.pro(svc).forget("blokovani")
@@ -96,7 +96,7 @@ def test_kontext_patri_k_jedne_instanci(svc, tmp_path):
 
 
 def test_presmerovani_po_odeslani_formulare():
-    assert presun.PRESUNUTO == {}                    # zatím se nic nepřesouvá
+    assert ("/settings", "backup") not in presun.PRESUNUTO      # zálohy zatím zůstávají v Nastavení
     r = presun.zpet("/settings", "backup", "Záloha vytvořena: a b")
     assert r.status_code == 303
     assert r.headers["location"] == "/settings?msg=Z%C3%A1loha%20vytvo%C5%99ena%3A%20a%20b#backup"
@@ -115,7 +115,7 @@ def test_post_vraci_stejne_adresy_jako_driv(client):
     assert r.status_code == 303 and r.headers["location"].startswith("/settings?msg=") \
         and r.headers["location"].endswith("#backup")
     r = client.post("/settings/blocking/allow", data={"domain": "nesmysl"}, follow_redirects=False)
-    assert r.headers["location"].endswith("#blokovani")
+    assert r.headers["location"].startswith("/blokovani?msg=") and r.headers["location"].endswith("#blokovani")
     r = client.post("/settings/notify/test", follow_redirects=False)
     assert r.headers["location"].endswith("&at=notify#notify")
 

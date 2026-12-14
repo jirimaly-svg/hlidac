@@ -24,7 +24,11 @@ def register(app: FastAPI, ctx) -> None:
     def home_page(request: Request):
         with db.session() as conn:
             h = home.build(conn, svc)
-        return render(request, "home.html", h=h, unknown_devices=h["unknown_devices"])
+        # zablokováno za 24 h jen z mezipaměti (stejné číslo jako na stránce Blokování); stránka se
+        # obnovuje po 60 s, proto žádný vlastní COUNT. Jen když je blokování zapnuté.
+        b = getattr(svc, "blocker", None)
+        blokovano = kontext.pro(svc).blokovano_24h() if b is not None and b.enabled else None
+        return render(request, "home.html", h=h, unknown_devices=h["unknown_devices"], blokovano=blokovano)
 
     @app.get("/souhrny", response_class=HTMLResponse)
     def weekly_page(request: Request, weeks: int = 8):
@@ -226,7 +230,7 @@ def register(app: FastAPI, ctx) -> None:
     @app.get("/stav", response_class=HTMLResponse)
     def system_status(request: Request):
         k = kontext.pro(svc)
-        # zablokováno za 24 h: stejné číslo jako v Nastavení (jedna funkce, mezipaměť 5 min)
+        # zablokováno za 24 h: stejné číslo jako na Blokování a Přehledu (jedna funkce, mezipaměť 5 min)
         return render(request, "stav.html", info=sysinfo.collect(svc), db_stats=k.db_stats(),
                       blocked_24h=k.blokovano_24h())
 

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Blokování{% endblock %}
+{% block content %}
+{% set stav = ('Pozastaveno do ' ~ (blk.pause_until|int|ts('%H:%M'))) if blk.categories and blk.paused
+              else 'Blokuje' if blk.categories else 'Vypnuto' %}
+{% set list_msg = job.message if job.message and 'výrobců' not in job.message else '' %}
+{% set toc = [('blokovani', 'Nastavení blokování')] + ([('nejcastejsi', 'Nejčastěji blokované')] if blk.categories and blk.top else [])
+             + [('lists', 'Seznamy domén')] %}
+{{ m.page_head('Blokování',
+     'Hlídač zařízením v síti nevydá adresy reklam a sledování – stránky se načítají rychleji a výrobci méně vidí.',
+     facts=[('Stav', stav), ('Zablokováno za 24 h', blk.blocked_24h),
+            ('Seznamy staženy', (blk.list_domains ~ ' domén') if blk.list_domains else 'zatím ne')],
+     toc=toc) }}
+{% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+<p class="small muted" style="margin:8px 0 0">Které domény jsou sledovací → <a href="/domains?category=privacy">Domény / Telemetrie a sledování</a>.</p>
+
+<div class="panel" id="blokovani" style="margin-top:16px">
+  <h2>Blokování reklam a sledování</h2>
+  <details class="small" style="margin-bottom:10px"><summary>Jak to funguje</summary>
+    <p class="muted">Hlídač může zařízením v síti nevydat adresy reklam a sledování – stránky se načítají rychleji,
+    šetří se data z LTE a výrobci méně vidí. Blokuje jen domény ze <a href="#lists">stažených seznamů</a> (přesný
+    název) a domény, kterým ručně dáš kategorii na stránce <a href="/domains">Domény</a> – ruční kategorie má vždy
+    přednost. Když něco přestane fungovat, pozastav blokování nebo přidej doménu do výjimek. Funguje, až je Hlídač
+    DNS celé sítě (v routeru); zařízení s vlastním DNS (např. 8.8.8.8, iCloud Soukromý přenos) ho obejdou.
+    Zablokovaná doména dostane adresu 0.0.0.0.</p>
+  </details>
+  {% if blk.categories %}
+  <p>{% if blk.paused %}<strong>Pozastaveno</strong> do {{ blk.pause_until|int|ts('%H:%M') }}
+    {% else %}<span class="dot on"></span><strong>Blokuje</strong>{% endif %}
+    · za 24 h zablokováno {{ blk.blocked_24h }} dotazů{% if not blk.list_domains %} · <span style="color:var(--high)">
+    seznamy nejsou stažené – zatím se blokují jen ručně označené domény</span>{% endif %}</p>
+  <form method="post" action="/settings/blocking/pause" class="row" style="gap:8px;margin-bottom:10px">
+    {% if blk.paused %}<button class="btn small" name="minutes" value="0">Zapnout hned</button>
+    {% else %}<button class="btn small" name="minutes" value="30">Pozastavit na 30 min</button>
+    <button class="btn small" name="minutes" value="240">na 4 h</button>{% endif %}
+  </form>
+  {% if blk.top %}
+  <details id="nejcastejsi" style="margin-bottom:10px"><summary>Nejčastěji blokované domény za 24 h</summary>
+    <p class="small muted">Když něco nefunguje a příčinou je jedna z těchto domén, tlačítkem ji pustíš (přidá se do
+      „Nikdy neblokovat“ níže). Počty se přepočítávají každých 5 minut.</p>
+    <table><tr><th>Doména</th><th>Dotazů</th><th>Zařízení</th><th></th></tr>
+    {% for t in blk.top %}<tr><td>{{ t.name }}</td><td>{{ t.count }}</td><td>{{ t.clients }}</td>
+      <td><form method="post" action="/settings/blocking/allow" style="margin:0">
+        <input type="hidden" name="domain" value="{{ t.name }}">
+        <button class="btn small">Nikdy neblokovat</button></form></td></tr>{% endfor %}</table>
+  </details>{% endif %}
+  {% endif %}
+  <form method="post" action="/settings/blocking">
+    <div class="row" style="gap:14px;flex-wrap:wrap">
+      {% for c, label in blk.choices %}<label><input type="checkbox" name="categories" value="{{ c }}"
+        {% if c in blk.categories %}checked{% endif %}> {{ label }}</label>{% endfor %}
+    </div>
+    <p class="small muted" style="margin:6px 0">Doporučení: Reklama, Sledování a Škodlivé. Telemetrie umí rozbít
+      aplikace některých zařízení (televize, mobilní aplikace) – zapni ji, až blokování týden běží bez potíží.</p>
+    <label class="small">Nikdy neblokovat (doména po řádcích, platí i pro poddomény):</label>
+    <textarea name="allow" rows="3" style="width:100%" placeholder="napr. doubleclick.net">{{ blk.allow }}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn primary">Uložit</button>
+      <span class="small muted">nic nezaškrtnuté = blokování vypnuté (Hlídač jen sleduje)</span></div>
+  </form>
+</div>
+
+<div class="panel" id="lists" style="margin-top:16px">
+  <div class="row" style="justify-content:space-between">
+    <h2>Seznamy reklamních a sledovacích domén</h2>
+    <form method="post" action="/settings/lists/update"><button class="btn primary" {% if job.running %}disabled{% endif %}>Aktualizovat všechny zapnuté</button></form>
+  </div>
+  {% if list_msg %}<div class="info-banner">{{ list_msg }}{% if job.running %} (obnov stránku za chvíli){% endif %}</div>{% endif %}
+  <table>
+    <tr><th>Seznam</th><th>Kategorie</th><th class="num">Domén</th><th>Aktualizováno</th><th></th></tr>
+    {% for s in sources %}
+    <tr {% if not s.enabled %}class="muted"{% endif %}>
+      <td>{{ s.name }}<div class="small muted mono">{{ s.url }}</div>{% if s.last_error %}<div class="small" style="color:var(--high)">{{ s.last_error }}</div>{% endif %}</td>
+      <td>{{ CATEGORIES.get(s.category) }}</td>
+      <td class="num">{{ s.entries }}</td>
+      <td class="small">{{ s.last_updated|ts if s.last_updated else 'nikdy' }}</td>
+      <td class="num" style="white-space:nowrap">
+        <form class="inline" method="post" action="/settings/lists/update"><input type="hidden" name="source_id" value="{{ s.id }}"><button class="btn small" {% if job.running or not s.enabled %}disabled{% endif %}>Stáhnout</button></form>
+        <form class="inline" method="post" action="/settings/lists/{{ s.id }}/toggle"><button class="btn small">{{ 'Vypnout' if s.enabled else 'Zapnout' }}</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <details class="small" style="margin-top:8px"><summary>Jak to funguje</summary>
+    <p class="muted">Seznamy se stahují jen po kliknutí na tlačítko. Podle nich Hlídač určuje kategorii domén
+      (Reklama, Sledování, Škodlivé…) a blokuje jen domény z nich (přesný název). Vedle seznamů používá Hlídač vlastní
+      přibalená pravidla (Smart TV, Google, Apple, Microsoft…) – ta fungují i bez stahování, ale jen pro kategorie
+      na stránce Domény, neblokují.</p>
+  </details>
+</div>
+{% endblock %}

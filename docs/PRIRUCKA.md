@@ -369,13 +369,17 @@ Volitelné, ve výchozím stavu vypnuté. Zablokovaná doména dostane od Hlída
 se dotaz přepošle beze změny. Funguje jen pro zařízení, která se ptají Hlídače – proto mít v routeru vypnuté
 IPv6 pro domácí síť (README → Varianta B).
 
-1. **Nastavení → Seznamy reklamních a sledovacích domén → Aktualizovat všechny zapnuté** (stahuje se jen na
+Všechno je na stránce **Blokování** (v menu skupina Ochrana; do verze 1.20.0 bylo v Nastavení – staré odkazy
+se přesměrují samy).
+
+1. **Blokování → Seznamy reklamních a sledovacích domén → Aktualizovat všechny zapnuté** (stahuje se jen na
    kliknutí; jednou za měsíc zopakovat).
-2. **Nastavení → Blokování reklam a sledování:** zaškrtnout Reklama, Sledování a Škodlivé → Uložit. Telemetrii
+2. **Blokování → Blokování reklam a sledování:** zaškrtnout Reklama, Sledování a Škodlivé → Uložit. Telemetrii
    až po týdnu bez potíží – umí rozbít aplikace v televizi nebo v mobilu.
-3. Kolik se zablokovalo, ukazuje tamtéž řádek „za 24 h zablokováno“ a stránka Stav systému. Rozbalovací seznam
-   **Nejčastěji blokované domény za 24 h** ukáže domény s počtem dotazů a zařízení; tlačítkem **Nikdy
+3. Kolik se zablokovalo, ukazuje hlavička stránky Blokování (a stejné číslo Přehled a Stav systému). Rozbalovací
+   seznam **Nejčastěji blokované domény za 24 h** ukáže domény s počtem dotazů a zařízení; tlačítkem **Nikdy
    neblokovat** se doména přidá do výjimek.
+4. Které domény jsou reklamní a sledovací, ukazuje stránka **Domény → Telemetrie a sledování**.
 
 Když něco přestane fungovat: **Pozastavit na 30 min** – pokud to pak jde, byla příčinou blokovaná doména; najdi
 ji v seznamu nejčastěji blokovaných a pusť ji.

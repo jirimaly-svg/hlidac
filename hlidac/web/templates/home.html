@@ -64,6 +64,11 @@
   {% endfor %}
 </section>
 
+{% if blokovano is not none %}
+<p class="panel small" style="margin: 16px 0 0" id="blokovano">Blokování reklam a sledování:
+  zablokováno za 24 h: <strong>{{ blokovano }}</strong> · <a href="/blokovani">Blokování</a></p>
+{% endif %}
+
 <div class="row" style="gap: 16px; margin-top: 16px; align-items: flex-start; flex-wrap: wrap">
   <section class="panel" aria-labelledby="udalosti" style="flex: 999 1 460px; min-width: 0">
     <h2 id="udalosti">Poslední události</h2>

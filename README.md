@@ -6,7 +6,7 @@ a další zařízení, a rozpozná reklamu, sledování (trackery) a telemetrii.
 - **Žádný cloud, žádná telemetrie.** Data zůstávají v lokální SQLite databázi. (Výjimka jen když si sám
   zapneš volitelný vzdálený přístup přes Tailscale, viz [příručka](docs/PRIRUCKA.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné).)
 - Navenek aplikace komunikuje jen tak, že přeposílá DNS dotazy (výchozí cíl je router, takže
-  se chování sítě nemění). Seznamy domén a databázi výrobců zařízení stahuje jen tehdy, když na to klikneš v Nastavení.
+  se chování sítě nemění). Seznamy domén (stránka Blokování) a databázi výrobců zařízení (Nastavení) stahuje jen tehdy, když na to klikneš.
   Měření kvality připojení (pingy, test rychlosti) a kontrola firmwaru routeru běží jen tehdy, když je zapneš.
   Firmware Hlídač nikdy sám neinstaluje.
 - Python · FastAPI · SQLite · MIT licence
@@ -32,7 +32,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **TV signál** – měření DVB-T2 přes USB tuner: [Televizní signál (DVB-T2)](docs/PRIRUCKA.md#televizní-signál-dvb-t2).
 - **Wi-Fi mapa** – síla Wi-Fi na pozemku (stránka Mapa Wi-Fi v menu).
 - **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), stránka Hlídání webů v menu.
-- **Blokování reklam a sledování** – volitelné, v Nastavení; při chybě se dotaz vždy přepošle beze změny.
+- **Blokování reklam a sledování** – volitelné, na stránce Blokování (menu Ochrana); při chybě se dotaz vždy přepošle beze změny.
 - **Wake-on-LAN** – zapnutí herního PC na dálku: [Wake-on-LAN](docs/PRIRUCKA.md#wake-on-lan-zapnutí-počítače-na-dálku).
 - **Stav systému** – teplota, napájení, karta, paměť, dlouhodobé vytížení, odezva DNS a rozbor „Proč je DNS pomalé“, IPv6 v síti a stáří zálohy mimo kartu: [Stav systému](docs/PRIRUCKA.md#stav-systému).
 - **Zálohy** – denní záloha databáze, stažení šifrované zálohy, šifrovaná kopie na flashku, připomínka zálohy mimo SD kartu, ověření a obnova: [Zálohy databáze](docs/PRIRUCKA.md#zálohy-databáze).
@@ -90,7 +90,7 @@ Vše se ovládá přes web.
    Raspberry Pi nemá monitor, proto se používá SSH tunel: [krok 5 v docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md#5-první-heslo-do-hlídače-přes-tunel).
    Při prvním spuštění to z jiného zařízení nejde, aby heslo nemohl nastavit nikdo jiný v síti.
    Potom se přihlásíš odkudkoli z domácí sítě.
-5. V **Nastavení → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
+5. Na stránce **Blokování → Seznamy** klikni na *Aktualizovat všechny zapnuté*.
 6. V routeru zarezervuj zařízení pevnou IP a pak nastav DNS podle [Varianty B](#varianta-b-celá-síť-router-archer-mr600)
    (Hlídačem je toto zařízení). Na PC s Linux Mint vypni usínání: *Nastavení systému → Řízení napájení* → uspávání *Nikdy* (Raspberry Pi neusíná).
 

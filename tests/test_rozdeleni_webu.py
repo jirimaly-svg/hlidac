@@ -16,9 +16,10 @@ def test_vsechny_cesty_jsou_zaregistrovane(svc):
     paths = {(m, r.path) for r in app.routes if isinstance(r, APIRoute) for m in r.methods}
     for expected in [("GET", "/"), ("GET", "/login"), ("POST", "/setup"), ("GET", "/devices"),
                      ("GET", "/settings"), ("POST", "/settings/lists/update"), ("GET", "/connection"),
-                     ("GET", "/pocasi"), ("GET", "/cidla"), ("GET", "/api/status"), ("GET", "/api/lte/series")]:
+                     ("GET", "/pocasi"), ("GET", "/cidla"), ("GET", "/api/status"), ("GET", "/api/lte/series"),
+                     ("GET", "/blokovani")]:
         assert expected in paths, expected
-    assert len(paths) == 100         # 78 před rozdělením + /stav + router-break + /zmeny + wake + weby + 3× blokování + 2× porovnání + 8× mapa Wi-Fi + 2× zálohy (ověření, kopie) + /overit + /kde (1.19.0)
+    assert len(paths) == 101         # 78 před rozdělením + /stav + router-break + /zmeny + wake + weby + 3× blokování + 2× porovnání + 8× mapa Wi-Fi + 2× zálohy (ověření, kopie) + /overit + /kde (1.19.0) + /blokovani (1.21.0)
 
 
 def test_zadna_cesta_neni_dvakrat(svc):

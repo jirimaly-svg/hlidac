@@ -157,7 +157,7 @@ def test_settings_ui(svc):
     from hlidac.web.app import create_app
     c = TestClient(create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    assert "Blokování reklam a sledování" in c.get("/settings").text
+    assert "Blokování reklam a sledování" in c.get("/blokovani").text     # do 1.20.0 v Nastavení
     r = c.post("/settings/blocking", data={"categories": ["ads", "malware", "nesmysl"], "allow": "a.cz\n"})
     assert "Blokování zapnuto" in r.text and svc.blocker.categories == {"ads", "malware"}
     assert str(ask(svc, "ads.example.com").a.rdata) == "0.0.0.0"
@@ -264,7 +264,7 @@ def test_nejcasteji_blokovane_domeny_a_vyjimka_jednim_tlacitkem(svc):
     _blocked(svc, "evil.example.org", 3)
     c = TestClient(create_app(svc))
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
-    html = c.get("/settings").text
+    html = c.get("/blokovani").text                                            # do 1.20.0 v Nastavení
     assert "Nejčastěji blokované domény za 24 h" in html
     assert html.index("ads.example.com") < html.index("evil.example.org")      # seřazeno podle počtu
     r = c.post("/settings/blocking/allow", data={"domain": "ads.example.com"})
