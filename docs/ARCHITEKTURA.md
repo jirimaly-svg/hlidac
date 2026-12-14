@@ -196,4 +196,26 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
         a za jak dlouho se vrátila (během výpadku je GW2000 bez proudu, průběh chybí – celou křivku dá až
         UPS z bodu 6); volitelně hlášení dlouho otevřených dveří podle rychlého nárůstu teploty.
      Pořadí: 1 a 2 do samohlídání hned; 3 do firmwaru váhy před ověřením na hardwaru; 4 s 5e; 5 po koupi zásuvky; 6 až podle dat; 7 po koupi sond.
-   - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně; 5i body 1–2 hned (viz výše).
+   - **5j – venkovní AP na půdě (návrh 14. 12. 2026, čeká na hardware: TP-Link EAP110-Outdoor + kabel Cat6):**
+     tlusté zdi → samostatný AP v režimu AP (ne opakovač) na půdě pod eternitem, 2,4 GHz, pevný kanál 1/6/11
+     odlišný od MR600, stejné SSID a heslo; napájení pasivním PoE 24 V z adaptéru v balení u MR600, kabel Cat6
+     uvnitř domu souběžně s TV koaxem. Eternit = azbestocement: nevrtat, neřezat, nešlapat, AP na krov nebo štít.
+     Až bude AP zapojený (jeden PR):
+     1. **Mapa Wi-Fi – zdroj a podmínky:** do `wifi_map_points` přidat sloupce `ap` (`mr600` | `puda`, výchozí
+        `mr600`), `band` (`2.4` | `5`, výchozí `2.4`), `cond` (`sucho` | `mokro` | prázdné – mokrý eternit tlumí víc);
+        značka bodu a vyhodnocení „kde opakovač“ zvlášť podle zdroje. Hlavní opora mapy zůstává ruční měření
+        a `wifi_dbm` z čidel; `wifi_signal_probe` je jen doplněk (MR600 sílu signálu klientů spolehlivě nedává
+        a klienty AP vůbec nevidí).
+     2. **Rychlý zápis v terénu:** formulář si pamatuje poslední zdroj, pásmo a podmínky (stačí zadat dBm a
+        poznámku); filtr podle zdroje a pásma; zvýraznění bodů pod hranicí podle stávající stupnice `LEVELS`
+        (ne nový práh, aby mapa souhlasila s legendou).
+     3. **Výpadky proudu:** AP označit jako infrastrukturu a jeho `device_silent` zařadit do `power_related`
+        (při výpadku 230 V spadne PoE adaptér i AP).
+     4. **Čtení signálu z AP:** jednorázová zkouška (jako `wifi_signal_probe` u routeru), co nabízí webové rozhraní
+        samostatného EAP (seznam klientů s RSSI), případně SNMP; podle výsledku napojit do mapy. Omada Controller
+        na RPi 3B+ ne (moc těžký).
+     **PoE přepěťová ochrana (RJ45) – volitelná:** jen pokud propouští pasivní PoE 24 V a je připojená k PE; u kabelu
+     vedeného jen uvnitř a antény pod střechou bez venkovního stožáru je přínos malý.
+   - **Fáze nejsou lineární:** podfáze 5a–5j a režimy A/B se dělají podle potřeby a podle toho, jaký hardware
+     přijde – čísla jsou označení, ne pořadí. Platné pořadí je v řádku níže a v [TYM.md](TYM.md).
+   - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně; 5i body 1–3 hotové; 5j po zapojení AP.
