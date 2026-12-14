@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -338,6 +338,13 @@ CREATE TABLE IF NOT EXISTS system_load (      -- vytížení počítače každý
 );
 CREATE INDEX IF NOT EXISTS ix_system_load_ts ON system_load(ts);
 
+CREATE TABLE IF NOT EXISTS power_outages (  -- výpadky proudu (health.py, od 1.26.0): od–do podle značky „žiju“ a startu systému
+    id            INTEGER PRIMARY KEY,
+    start_ts      INTEGER NOT NULL,
+    end_ts        INTEGER NOT NULL,
+    related       TEXT                       -- JSON seznam navazujících výpadků [{"druh", "text"}], NULL = žádné
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT
@@ -368,6 +375,7 @@ MIGRATIONS = [
     (10, "ecowitt_raw", "uv", "REAL", None),            # UV index z WS69
     (10, "ecowitt_raw", "solar_wm2", "REAL", None),     # sluneční záření z WS69 (W/m2)
     # 11: jen nová tabulka system_load (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
+    # 12: jen nová tabulka power_outages (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
 ]
 
 

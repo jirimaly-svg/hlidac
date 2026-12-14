@@ -180,7 +180,7 @@ def test_rejstrik_vede_na_oddily_pripojeni_a_pocasi():
 
 # Počet SQL příkazů při druhém načtení (mezipaměť zahřátá) před úklidem menu (1.24.0) – hlavička
 # stránky bere jen data, která stránka už má, takže nesmí přibýt ani jeden dotaz a žádný COUNT nad dns_queries.
-PRED = {"/": (23, 3), "/connection": (38, 0), "/stav": (22, 0), "/pocasi": (38, 0), "/devices": (9, 2),
+PRED = {"/": (23, 3), "/connection": (38, 0), "/stav": (23, 0), "/pocasi": (38, 0), "/devices": (9, 2),   # /stav: +1 výpadky proudu (1.26.0)
         "/domains": (6, 0), "/sit": (16, 6)}
 
 

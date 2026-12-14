@@ -52,7 +52,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `traffic.py`, `outbound.py` | spotřeba dat celkem a podle zařízení ze statistik routeru (nemožný skok počítadla nad 50 MB/s = chyba čtení, nepočítá se); neobvyklý tok dat ven (zařízení odesílá mnohem víc než dřív) |
 | `wifi.py`, `routercheck.py`, `sms.py` | zařízení u routeru a historie připojení; jednou denně zjištění, jestli router vydává sílu signálu klientů Wi-Fi (`summarize_assoc`, jen názvy polí a čísla signálu, nastavení `wifi_signal_probe`; podklad pro mapu pokrytí); hlídání nastavení routeru (zabezpečení Wi-Fi, hosté, firmware, WPS, vzdálená správa); SMS ze SIM v routeru (schránka, přeposlání) |
 | `notify.py`, `summary.py`, `home.py` | upozornění přes ntfy nebo Telegram; týdenní a denní souhrn; hlavní stránka „je to v pořádku?“ |
-| `health.py`, `systemd.py` | Hlídač hlídá sám sebe: mezera v běhu, kontrola DNS dotazem, zaseknutí, healthchecks.io, watchdog systemd (sd_notify), paměť Hlídače (RSS) nad prahem, hodinová údržba (rozbor DNS, vzorek zápisů na SD kartu) |
+| `health.py`, `systemd.py` | Hlídač hlídá sám sebe: mezera v běhu, výpadek proudu (restart systému podle `boot_id` bez řádného ukončení; zápis až po seřízení hodin – RPi nemá RTC – `settings.power_pending`, konec = `btime` z `/proc/stat`; tabulka `power_outages`, `power_related` připisuje navazující výpadky, od 1.26.0), kontrola DNS dotazem, zaseknutí, healthchecks.io, watchdog systemd (sd_notify), paměť Hlídače (RSS) nad prahem, hodinová údržba (rozbor DNS, vzorek zápisů na SD kartu) |
 | `ipv6.py` | je v domácí síti zapnuté IPv6 (router pak rozdává IPv6 DNS operátora a zařízení obcházejí Hlídač; na IPv6 Hlídač záměrně neposlouchá – MR600 neohlásí vlastní IPv6 DNS, prefix se mění)? Čte jen `/proc/net/if_inet6` (globální adresa na LAN rozhraní; Tailscale, Docker, veth se nepočítají) a `/proc/net/ipv6_route`; hodinová kontrola v `health.py` → upozornění `health` nejvýš 1× za 24 h, řádek na stránce Stav systému |
 | `dns_rozbor.py` | „Proč je DNS pomalé“ na stránce Stav: rozbor odezvy DNS za 24 h (kódy odpovědí, timeouty, domény, přípony, klienti, typy dotazu, porovnání s přímým dotazem na router); počítá hodinová údržba, výsledek v settings `dns_rozbor` |
 | `sysinfo.py` | stránka **Stav systému** (`/stav`): napájení (soubor firmwaru, na novějších jádrech čidlo `rpi_volt` v hwmon, nakonec `vcgencmd`) a teplota Raspberry Pi, místo na kartě, paměť, odezva DNS (medián a 95 % za 24 h z uloženého hodinového rozboru), paměť Hlídače (RSS, špička 24 h), swap, zápisy na SD kartu, záloha mimo kartu (stažená nebo zkopírovaná na flashku, `backup.offcard_last`); jen čte, chybějící údaj = „—“ |
@@ -164,10 +164,14 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
      na baterii dál, jen je nikdo neposlouchá.
      1. **Výpadek proudu z vlastní značky (zdarma, bez hardwaru):** Hlídač zapisuje „žiju“ každou minutu;
         po startu bez řádného vypnutí uloží výpadek od–do (přesnost ~1 min) a po obnovení pošle jedno
-        upozornění. Řádný restart (aktualizace, `reboot`) se za výpadek nepočítá.
+        upozornění. Řádný restart (aktualizace, `reboot`) se za výpadek nepočítá. Restart systému se pozná podle
+        `boot_id`; zapíše se až po seřízení hodin z NTP (RPi nemá RTC). Pád jádra nebo tvrdý reset se počítá
+        jako výpadek proudu. (hotovo v 1.26.0)
      2. **Jedna příčina, jedno upozornění:** výpadky LTE, meteostanice, čidel a webů v intervalu výpadku proudu
         se nehlásí zvlášť, přiřadí se k němu. Mezery v datech dostanou štítek „výpadek proudu“ – vyhodnocení
-        LTE a počasí je nebere jako poruchu čidla ani špatný signál.
+        LTE a počasí je nebere jako poruchu čidla ani špatný signál. Hotovo v 1.26.0: okno 15 min po zápisu
+        výpadku (`health.power_related`, LTE, čidla, weby); co nefunguje i po okně, ohlásí se. Štítek mezer
+        v grafech zatím ne.
      3. **Úlová váha – ukládání a doposlání (firmware, úkol `lora`):** uzel si nepotvrzená měření drží
         v paměti RTC a pošle je znovu, až přijímač zase potvrdí; přijímač předá i čas měření, aby se
         doposlaná data zařadila správně. Data z úlů se při výpadku proudu neztratí.

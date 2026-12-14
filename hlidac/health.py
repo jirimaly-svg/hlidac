@@ -46,6 +46,7 @@ BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 MEM_EVERY = 5 * 60           # paměť procesu Hlídače kontrolovat každých 5 minut
 ZDRAVI_ALERT_EVERY = 6 * 3600  # upozornění na velkou paměť nejvýš jednou za 6 hodin (i přes restarty)
 PROBE_COUNT = 3              # kolikrát se v údržbě zeptat přímo routeru, když měření LTE neběží
+POWER_GRACE = 15 * 60        # po obnovení proudu tak dlouho navazující výpadky jen připsat k výpadku proudu
 
 
 def boot_id(path: Path = BOOT_ID) -> str:
@@ -71,14 +72,148 @@ def valid_ping_url(url: str) -> bool:
     return p.scheme in ("https", "http") and bool(p.netloc)
 
 
-def check_startup_gap(db: Database, ts: int | None = None) -> int | None:
-    """Volá se při startu. Vrací délku mezery (s), pokud se kvůli ní vytvořilo upozornění."""
+def boot_time(path: Path = Path("/proc/stat")) -> int | None:
+    """Čas startu systému (řádek ``btime`` v /proc/stat, unixové sekundy). Jinde než v Linuxu None."""
+    try:
+        for line in path.read_text().splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def _od_do(start: int, end: int) -> tuple[str, str]:
+    """Hodiny „HH:MM“; přes půlnoc nebo delší než den i datum („d. m. HH:MM“)."""
+    a, b = datetime.fromtimestamp(start), datetime.fromtimestamp(end)
+    if a.date() == b.date() and end - start < 86400:
+        return f"{a:%H:%M}", f"{b:%H:%M}"
+    return f"{a.day}. {a.month}. {a:%H:%M}", f"{b.day}. {b.month}. {b:%H:%M}"
+
+
+SYNCED = Path("/run/systemd/timesync/synchronized")
+
+
+def clock_synced(path: Path = SYNCED) -> bool:
+    """Jsou hodiny seřízené z internetu? Raspberry Pi nemá hodiny s baterií: po výpadku proudu
+    startuje s uloženým (starším) časem, dokud se nespojí s NTP. Bez systemd-timesyncd True."""
+    return path.exists() or not path.parent.is_dir()
+
+
+def _power_outage(db: Database, start: int, end: int, ts: int, related: list | None = None) -> None:
+    """Zapíše výpadek proudu (od–do) a jedno upozornění. Běží i pro krátké výpadky pod GAP_ALERT."""
+    end = max(end, start)
+    dur = end - start
+    od, do = _od_do(start, end)
+    with db.session() as conn:
+        conn.execute("INSERT INTO power_outages(start_ts, end_ts, related) VALUES(?,?,?)",
+                     (start, end, json.dumps(related, ensure_ascii=False) if related else None))
+        detail = {"od": od, "do": do, "délka": fmt_duration(dur)}
+        if related:
+            detail["navazuje"] = ", ".join(x["text"] for x in related)
+        add_alert(conn, "power_outage", "warn", f"Výpadek proudu {od}–{do} ({fmt_duration(dur)})",
+                  detail=detail, ts=ts)
+    db.set_setting("power_restored_ts", str(ts))
+    log.warning("Výpadek proudu %s–%s (%s)", od, do, fmt_duration(dur))
+
+
+def finish_power_outage(db: Database, ts: int | None = None, btime: int | None = None,
+                        synced: bool | None = None) -> bool:
+    """Dokončí čekající výpadek proudu (settings.power_pending), jakmile jsou hodiny seřízené.
+    Konec výpadku = start systému (btime se po seřízení hodin přepočítá na správný čas).
+    Volá se při startu a pak každou minutu z HealthMonitor.tick. Vrací True, když zapsal."""
+    pending = int(db.get_setting("power_pending") or 0)
+    if not pending:
+        return False
+    if not (clock_synced() if synced is None else synced):
+        return False
+    ts = int(ts or now())
+    end = btime or boot_time() or ts
+    raw = db.get_setting("power_pending_related")
+    related = json.loads(raw) if raw else None
+    _power_outage(db, pending, end, ts, related)
+    db.set_setting("power_pending", "")
+    db.set_setting("power_pending_related", "")
+    return True
+
+
+def power_related(conn, kind: str, text: str, ts: int, since: int | None = None) -> bool:
+    """Navazující výpadek (čidlo nehlásí, výpadek LTE, web neběží) má stejnou příčinu jako výpadek proudu?
+    True, když výpadek proudu čeká na seřízení hodin (power_pending), když je `ts` do POWER_GRACE
+    po jeho zápisu (power_restored_ts), nebo když `since` spadá do výpadku či jeho okna.
+    Pak připíše {"druh", "text"} k výpadku proudu a volající upozornění nevytvoří."""
+    def setting(key):
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row[0] if row and row[0] else ""
+    item = {"druh": kind, "text": text}
+    if setting("power_pending"):
+        raw = setting("power_pending_related")
+        seznam = json.loads(raw) if raw else []
+        if item not in seznam:                   # kontroly se opakují: stejný výpadek zapsat jednou
+            seznam.append(item)
+        conn.execute("INSERT INTO settings(key, value) VALUES('power_pending_related', ?) "
+                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(seznam, ensure_ascii=False),))
+        return True
+    restored = int(setting("power_restored_ts") or 0)
+    if not restored:
+        return False
+    last = conn.execute("SELECT id, start_ts, end_ts, related FROM power_outages ORDER BY id DESC LIMIT 1").fetchone()
+    if last is None:
+        return False
+    v_okne = restored <= ts <= restored + POWER_GRACE
+    navazuje = since is not None and last[1] <= since <= last[2] + POWER_GRACE
+    if not (v_okne or navazuje):
+        return False
+    seznam = json.loads(last[3]) if last[3] else []
+    if item not in seznam:
+        seznam.append(item)
+    conn.execute("UPDATE power_outages SET related=? WHERE id=?",
+                 (json.dumps(seznam, ensure_ascii=False), last[0]))
+    return True
+
+
+def power_outages(db: Database, limit: int = 10) -> list[dict]:
+    """Posledních `limit` výpadků proudu pro stránku Stav systému (nejnovější první)."""
+    with db.session() as conn:
+        rows = conn.execute("SELECT start_ts, end_ts, related FROM power_outages ORDER BY id DESC LIMIT ?",
+                            (limit,)).fetchall()
+    out = []
+    for start, end, related in rows:
+        od, do = _od_do(start, end)
+        out.append({"od": od, "do": do, "delka": fmt_duration(end - start),
+                    "navazuje": [x.get("text", "") for x in json.loads(related)] if related else []})
+    return out
+
+
+def check_startup_gap(db: Database, ts: int | None = None, btime: int | None = None,
+                      boot: str | None = None, synced: bool | None = None) -> int | None:
+    """Volá se při startu. Vrací délku mezery (s), pokud se kvůli ní vytvořilo upozornění
+    (u výpadku proudu délku od posledního „žiju“).
+    Výpadek proudu = systém se mezitím restartoval (jiné boot_id) bez řádného ukončení Hlídače.
+    Porovnání podle boot_id, ne podle času: Raspberry Pi bez hodin s baterií startuje se starým časem.
+    Zapíše se do power_outages místo upozornění „Hlídač neběžel“, až budou hodiny seřízené."""
     ts = ts or now()
     alive = int(db.get_setting("alive_ts") or 0)
     clean = db.get_setting("clean_stop") == "1"
+    boot = boot or boot_id()
+    prev_boot = db.get_setting("boot_id") or ""
     db.set_setting("clean_stop", "0")
     db.set_setting("alive_ts", str(ts))
-    if not alive or ts - alive < GAP_ALERT:
+    if boot != "?":
+        db.set_setting("boot_id", boot)
+    if not alive:
+        return None
+    if prev_boot and boot != "?":
+        restarted = boot != prev_boot
+    else:                       # první start s touto verzí (boot_id ještě neuložené): podle času
+        btime = btime if btime is not None else boot_time()
+        restarted = bool(btime and btime > alive)
+    if not clean and restarted:
+        db.set_setting("power_pending", str(alive))
+        db.set_setting("power_pending_related", "")
+        finish_power_outage(db, ts, btime, synced)
+        return max(0, ts - alive)
+    if ts - alive < GAP_ALERT:
         return None
     gap = ts - alive
     why = ("Hlídač byl ukončen nebo počítač vypnut" if clean else
@@ -159,6 +294,11 @@ class HealthMonitor:
         # DNS nejdřív: chyba databáze (plný disk) nesmí vypadat jako zaseknuté DNS a vést k restartům
         healthy = self._check_dns(t)
         self.db.set_setting("alive_ts", str(int(t)))
+        if not self.trial:
+            try:
+                finish_power_outage(self.db, int(t))   # čekající výpadek proudu: zapsat po seřízení hodin
+            except Exception:
+                log.exception("Zápis výpadku proudu selhal")
         url = (self.db.get_setting("health_ping_url") or "").strip()
         if url and not self.trial and (t - self._last_ping >= PING_EVERY or not healthy):
             self._ping(url, healthy, t)

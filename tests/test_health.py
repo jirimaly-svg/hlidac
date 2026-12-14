@@ -23,8 +23,9 @@ def alerts(svc):
         return [dict(r) for r in conn.execute("SELECT * FROM alerts WHERE type='health' ORDER BY id")]
 
 
-def test_startup_gap_crash_vs_clean(svc):
+def test_startup_gap_crash_vs_clean(svc, monkeypatch):
     db = svc.db
+    monkeypatch.setattr(health, "boot_time", lambda *a, **k: None)  # fiktivní časy: skutečný start systému neřešit
     assert health.check_startup_gap(db, 1_000_000) is None          # první start
     db.set_setting("alive_ts", str(1_000_000))
     assert health.check_startup_gap(db, 1_000_000 + 300) is None    # krátká mezera (restart)
