@@ -78,6 +78,7 @@ def week(conn, start: int, end: int) -> dict:
         "latency_before": _latency(conn, start - 7 * 86400, start),
         "new_devices": new_dev[0], "new_unknown": new_dev[1],
         "alerts": alerts[0], "alerts_high": alerts[1],
+        "hives": _hives(conn, end, 7 * 24),
     }
 
 
@@ -116,6 +117,14 @@ def text(w: dict, short: bool = False) -> str:
         lines.append(f"Škodlivé domény: {w['malware']} dotazů – zkontroluj Upozornění")
     if w["new_devices"]:
         lines.append(f"Nová zařízení: {w['new_devices']}" + (f" (neznámá: {w['new_unknown']})" if w["new_unknown"] else ""))
+    if w.get("hives"):
+        if short:      # bez jmen úlů, jen změny
+            lines.append("Úly za týden: " + ", ".join(_kg(h["delta"], True) for h in w["hives"]))
+        else:
+            lines.append("Úly za týden:")
+            for h in w["hives"]:
+                lines.append(f"• {h['name']} {_kg(h['kg'])} ({_kg(h['delta'], True)})"
+                             + (f" – {', '.join(h['notes'])}" if h["notes"] else ""))
     lines.append(f"Upozornění: {w['alerts']}" + (f" (důležitá: {w['alerts_high']})" if w["alerts_high"] else ""))
     return "\n".join(lines)
 
@@ -211,11 +220,11 @@ def day(conn, start: int, end: int, info_digest: bool = False) -> dict:
     }
 
 
-def _hives(conn, end: int) -> list[dict]:
+def _hives(conn, end: int, hours: int = 24) -> list[dict]:
     try:
         from .sensors import hives_day
-        return hives_day(conn, end)
-    except Exception:          # chyba ve vahách nesmí zastavit denní souhrn
+        return hives_day(conn, end, hours)
+    except Exception:          # chyba ve vahách nesmí zastavit denní ani týdenní souhrn
         import logging
         logging.getLogger(__name__).exception("Přehled úlů do souhrnu selhal")
         return []

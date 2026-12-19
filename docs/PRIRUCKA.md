@@ -24,7 +24,7 @@ Připojení, SMS na stránce Router) jsou v řádku „Na stránce“ pod nadpis
 - [Blokování reklam a sledování](#blokování-reklam-a-sledování)
 - [Zálohy databáze](#zálohy-databáze)
 - [Přístup z mobilu mimo domov (Tailscale, volitelné)](#přístup-z-mobilu-mimo-domov-tailscale-volitelné)
-- [Upozornění do mobilu](#upozornění-do-mobilu): [Denní souhrn (volitelný)](#denní-souhrn-volitelný)
+- [Upozornění do mobilu](#upozornění-do-mobilu): [Denní souhrn (volitelný)](#denní-souhrn-volitelný), [Týdenní souhrn](#týdenní-souhrn)
 - [SMS z routeru](#sms-z-routeru)
 - [API](#api): [Přístup pro Hub](#přístup-pro-hub)
 - [Vývoj](#vývoj)
@@ -521,13 +521,24 @@ Na stránce **Upozornění do mobilu** jde zapnout **denní souhrn** (výchozí 
 (výchozí 20:00 místního času). Jednou denně přijde krátká zpráva za dnešek: kolik dat šlo přes LTE (a kolik
 se odeslalo, když Hlídač ověřil směr provozu), tři zařízení s nejvíc daty a jejich hlavní domény („kdo co
 stahuje“), nová zařízení (a kolik je neschválených), výpadky internetu a počet nepřečtených důležitých
-upozornění. Stejně jako týdenní souhrn přijde nejvýš jednou za den, po restartu se neopakuje a za dny,
+upozornění. Stejně jako [týdenní souhrn](#týdenní-souhrn) přijde nejvýš jednou za den, po restartu se neopakuje a za dny,
 kdy Hlídač neběžel, se nic zpětně neposílá. Když souhrn zapneš po nastavené hodině, první přijde zítra.
 Stručný režim vynechá jména zařízení a domény.
 
 K tomu volba **méně důležitá upozornění jen v denním souhrnu**: upozornění úrovně „informace“ (například
 zařízení přestalo komunikovat, nová doména) se pak neposílají jednotlivě, ale jen vypsaná v denním souhrnu.
 Důležitá upozornění (a SMS z routeru) chodí dál hned. Volba platí jen se zapnutým denním souhrnem.
+
+### Týdenní souhrn
+
+Na stránce **Upozornění do mobilu** jde zapnout **týdenní souhrn**. Přijde v pondělí po 8:00 (když Hlídač
+v pondělí neběžel, později v týdnu) a shrnuje minulý týden: výpadky internetu, data z LTE, kdo nejvíc stahoval,
+telemetrii výrobců, nová zařízení a upozornění. Starší týdny najdeš na stránce **Týdenní souhrny** (`/souhrny`).
+
+Když Hlídač přijímá váhu z včelí váhy, přibyde řádek **Úly za týden**: u každého úlu poslední váha a změna
+za 7 dní (např. „Úl 1 41,5 kg (+1,2 kg)“) a poznámky z té doby (krmení, vytáčení). Stručný režim ukáže jen
+změny bez jmen úlů. Stejný blok je na stránce Týdenní souhrny. Bez čidel s váhou se řádek nezobrazuje.
+Denní souhrn má podobný řádek za 24 hodin.
 
 ### Hlídání Hlídače zvenku
 

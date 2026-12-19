@@ -23,6 +23,9 @@
       <div class="kv"><span>DNS dotazů</span><strong>{{ w.queries }}</strong></div>
       <div class="kv"><span>reklama a sledování</span><strong>{{ w.privacy }}</strong></div>
       <div class="kv"><span>nová zařízení</span><strong>{{ w.new_devices }}{% if w.new_unknown %} ({{ w.new_unknown }} neznámá){% endif %}</strong></div></div>
+    {% if w.hives %}<div style="flex:1 1 260px"><div class="small muted">Úly za týden</div>
+      {% for h in w.hives %}<div class="kv"><span>{{ h.name }}</span><strong>{{ '%.1f'|format(h.kg)|replace('.', ',') }} kg <span class="small muted">({{ '%+.1f'|format(h.delta)|replace('.', ',')|replace('-', '−') }})</span></strong></div>
+      {% if h.notes %}<div class="small muted">{{ h.notes|join(', ') }}</div>{% endif %}{% endfor %}</div>{% endif %}
   </div>
 </section>
 {% endfor %}
