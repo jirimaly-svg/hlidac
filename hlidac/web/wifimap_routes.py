@@ -52,6 +52,8 @@ def register(app: FastAPI, ctx) -> None:
     async def wifimap_upload(file: UploadFile = File(...)):
         data = await file.read(wifimap.IMAGE_MAX_BYTES + 1)
         err = wifimap.save_image(home, data)
+        if not err:
+            wifimap.forget_geo(db)          # souřadnice platí jen pro snímek z ČÚZK
         return back(err or "Obrázek pozemku uložen. Klepni do něj tam, kde stojíš, a ulož sílu signálu.")
 
     @app.post("/mapa-wifi/ortofoto")
@@ -65,8 +67,20 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.post("/mapa-wifi/bod")
     def wifimap_add(x: str = Form(""), y: str = Form(""), source: str = Form("manual"),
-                    rssi: str = Form(""), meter: str = Form(""), note: str = Form(""), band: str = Form("wifi")):
+                    rssi: str = Form(""), meter: str = Form(""), note: str = Form(""), band: str = Form("wifi"),
+                    coords: str = Form("")):
         band = wifimap.band_of(band)
+        if coords.strip():                       # poloha z GPS (z telefonu) místo klepnutí do obrázku
+            g = wifimap.geo(db)
+            c = wifimap.parse_coords(coords)
+            if not g:
+                return back("GPS jde použít jen u leteckého snímku z ČÚZK – u vlastního obrázku klepni do mapy.", band)
+            if not c:
+                return back("Souřadnice zadej ve tvaru 49.37123, 15.39876 (v Mapy.cz pravé tlačítko → Co je zde?).", band)
+            xy = wifimap.gps_to_xy(g, c[0], c[1])
+            if not xy:
+                return back("Tyhle souřadnice leží mimo stažený snímek. Zkontroluj je, nebo stáhni větší výřez.", band)
+            x, y = f"{xy[0]:.4f}", f"{xy[1]:.4f}"
         lo, hi = wifimap.BANDS[band]["min"], wifimap.BANDS[band]["max"]
         src = "manual"
         with db.session() as conn:

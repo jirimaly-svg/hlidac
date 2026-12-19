@@ -313,3 +313,54 @@ def test_stara_databaze_dostane_sloupec_band(tmp_path):
     d.init()
     with d.session() as conn:
         assert wifimap.points(conn)[0]["rssi"] == -70 and wifimap.points(conn, "lora") == []
+
+
+# ---------------------------------------------------------------- poloha podle GPS (jen snímek z ČÚZK)
+G = {"lat": 49.37, "lon": 15.39, "side_m": 400}
+
+
+def test_gps_na_polohu_v_obrazku():
+    import math
+    assert wifimap.gps_to_xy(G, 49.37, 15.39) == pytest.approx((0.5, 0.5), abs=1e-9)
+    east = 15.39 + math.degrees(100 / (wifimap._EARTH_R * math.cos(math.radians(49.37))))      # 100 m na východ
+    x, y = wifimap.gps_to_xy(G, 49.37, east)
+    assert x == pytest.approx(0.75, abs=0.002) and y == pytest.approx(0.5, abs=0.002)
+    north = 49.37 + math.degrees(100 / wifimap._EARTH_R)                                       # 100 m na sever
+    x, y = wifimap.gps_to_xy(G, north, 15.39)
+    assert x == pytest.approx(0.5, abs=0.002) and y == pytest.approx(0.25, abs=0.003)          # nahoře = menší y
+    assert wifimap.gps_to_xy(G, 49.38, 15.39) is None and wifimap.gps_to_xy(G, 49.37, 15.40) is None   # mimo snímek
+    assert wifimap.gps_to_xy({"lat": "x"}, 49.37, 15.39) is None and wifimap.gps_to_xy({}, 49.37, 15.39) is None
+
+
+def test_bod_podle_gps_na_strance(svc, monkeypatch):
+    c = client(svc)
+    monkeypatch.setattr(wifimap, "fetch_ortho", lambda lat, lon, side: _png(64, 64))
+    c.post("/mapa-wifi/ortofoto", data={"coords": "49.37, 15.39", "side": "400"})
+    page = c.get("/mapa-wifi?vrstva=lora").text
+    assert 'id="wm-coords"' in page and 'id="wm-gps"' in page
+    r = c.post("/mapa-wifi/bod", data={"coords": "49.37, 15.39", "source": "manual", "rssi": "-104", "band": "lora"})
+    assert "Uloženo: -104 dBm" in r.text
+    with svc.db.session() as conn:
+        p = wifimap.points(conn, "lora")[0]
+    assert (p["x"], p["y"]) == pytest.approx((0.5, 0.5), abs=1e-4)
+    assert "mimo stažený snímek" in c.post("/mapa-wifi/bod", data={
+        "coords": "49.40, 15.39", "source": "manual", "rssi": "-104", "band": "lora"}).text
+    assert "tvaru 49.37123" in c.post("/mapa-wifi/bod", data={
+        "coords": "blbost", "source": "manual", "rssi": "-104", "band": "lora"}).text
+    with svc.db.session() as conn:
+        assert len(wifimap.points(conn, "lora")) == 1
+
+
+def test_vlastni_obrazek_zrusi_gps(svc, monkeypatch):
+    c = client(svc)
+    monkeypatch.setattr(wifimap, "fetch_ortho", lambda lat, lon, side: _png(64, 64))
+    c.post("/mapa-wifi/ortofoto", data={"coords": "49.37, 15.39", "side": "400"})
+    assert wifimap.geo(svc.db) is not None
+    c.post("/mapa-wifi/obrazek", files={"file": ("pozemek.png", _png(), "image/png")})
+    assert wifimap.geo(svc.db) is None
+    page = c.get("/mapa-wifi").text
+    assert 'id="wm-coords"' not in page and "Ortofoto © ČÚZK" not in page
+    r = c.post("/mapa-wifi/bod", data={"coords": "49.37, 15.39", "source": "manual", "rssi": "-60"})
+    assert "jen u leteckého snímku" in r.text
+    with svc.db.session() as conn:
+        assert wifimap.points(conn) == []

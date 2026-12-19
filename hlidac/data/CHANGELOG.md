@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.30.0 – 19. 12. 2026
+
+- **Bod v Mapě Wi-Fi jde zadat podle GPS.** Když je jako podklad letecký snímek z ČÚZK, stačí do formuláře vložit
+  souřadnice místa z telefonu (třeba z Mapy.cz) a Hlídač bod sám umístí na snímek – bez klepání do mapy. Funguje
+  u obou vrstev (Wi-Fi i LoRa). Souřadnice mimo snímek se odmítnou a bod se neuloží.
+- Když nahraješ vlastní obrázek místo snímku z ČÚZK, souřadnice snímku se zapomenou (u vlastního obrázku by
+  GPS ukazovalo na špatné místo); popisek „Ortofoto © ČÚZK“ pod mapou tam už nezůstane.
+
 ## 1.29.0 – 19. 12. 2026
 
 - **Mapa Wi-Fi má druhou vrstvu pro LoRa (868 MHz).** Nahoře na stránce přepneš mezi *Wi-Fi* a *LoRa 868 MHz*.
