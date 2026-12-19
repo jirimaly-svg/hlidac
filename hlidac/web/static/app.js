@@ -443,7 +443,7 @@ function initRadarMap(lat, lon, place, tower, points) {
 }
 
 // Vlastní čidla: graf posledních 7 dní pro každou veličinu (data vložená do stránky)
-function drawSensor(canvasId, series, labels) {
+function drawSensor(canvasId, series, labels, outages) {
   if (!window.Chart) return;
   const el = document.getElementById(canvasId);
   if (!el) return;
@@ -469,7 +469,24 @@ function drawSensor(canvasId, series, labels) {
     scales[i === 0 ? "y" : "y" + i] = { display: i < 2, position: i === 0 ? "left" : "right",
       grid: { display: i === 0 }, title: { display: true, text: (labels[k] && labels[k][1]) || k } };
   });
-  new Chart(el, { data: { labels: all.map(fmt), datasets },
+  // výpadky proudu: šedý pruh od posledního měření před výpadkem po první po něm (v době výpadku data nejsou)
+  const pruhy = (outages || []).map((o) => {
+    if (all.length < 2 || o[1] < all[0] || o[0] > all[all.length - 1]) return null;
+    let l = -1, r = -1;
+    all.forEach((t, i) => { if (t < o[0]) l = i; if (r < 0 && t > o[1]) r = i; });
+    return [Math.max(l, 0), r < 0 ? all.length - 1 : r];
+  }).filter((x) => x && x[1] > x[0]);
+  const vypadky = { id: "vypadkyProudu", beforeDatasetsDraw(ch) {
+    const xs = ch.scales.x, a = ch.chartArea, c = ch.ctx;
+    c.save();
+    pruhy.forEach((p) => {
+      const x0 = xs.getPixelForValue(p[0]), x1 = xs.getPixelForValue(p[1]);
+      c.fillStyle = "rgba(134,142,150,0.22)"; c.fillRect(x0, a.top, Math.max(x1 - x0, 2), a.bottom - a.top);
+      if (x1 - x0 > 60) { c.fillStyle = "#495057"; c.font = "11px sans-serif"; c.fillText("výpadek proudu", x0 + 4, a.top + 12); }
+    });
+    c.restore();
+  } };
+  new Chart(el, { data: { labels: all.map(fmt), datasets }, plugins: [vypadky],
     options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
       plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } }, scales } });
 }

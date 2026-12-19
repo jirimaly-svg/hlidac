@@ -9,7 +9,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from .. import cause, fwcheck, lte, outbound, queries, routercheck, sms, traffic, weather, weather_deep, weather_path
+from .. import cause, fwcheck, health, lte, outbound, queries, routercheck, sms, traffic, weather, weather_deep, weather_path
 from .app import verify_password
 from .presun import z_stranky, zpet
 
@@ -278,6 +278,7 @@ def register(app: FastAPI, ctx) -> None:
         my_ip = netutil.local_ip()
         my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
         return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts, notes=notes,
+                      outages=health.outage_spans(db),
                       quick_notes=sensors.QUICK_NOTES, my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
 
     @app.get("/cidla/{sensor_id}/export.csv")
