@@ -152,7 +152,10 @@ def test_install_refuses_symlinks_in_service_dirs():
     assert 'as_svc find "$DATA_DIR"' in text and 'as_svc sed -i' in text
     assert 'as_svc "$NEWPY" -I - "$TOML"' in text and "O_EXCL" in text
     assert 'as_svc env HLIDAC_HOME="$DATA_DIR" "$NEWPY" -I -' in text
-    assert text.index('chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"') < text.index('as_svc "$NEWPY" -I - "$TOML"')
+    assert text.index('-execdir chown -h "$SVC_USER:$SVC_USER" {} +') < text.index('as_svc "$NEWPY" -I - "$TOML"')
+    assert 'chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"' not in text      # souboj se zanikajícími -shm/-wal (1.35.1)
+    assert 'Nepodařilo se nastavit vlastníka souborů' in text and "-print -quit" in text
+    assert "-ignore_readdir_race" in text and "Nepodařilo se ověřit vlastníka souborů" in text
     assert 'Konfiguraci Hlídače nejde načíst' in text                            # read nesmí tiše skončit
     on_exit = text[text.index("on_exit() {"):text.index("trap on_exit EXIT")]
     assert "restore_managed" in on_exit and 'declare -F restore_managed' in on_exit
@@ -275,3 +278,44 @@ def test_zamek_je_cisty_a_uplny_pro_tuto_platformu():
                 todo.append(n)
     missing = sorted(seen - pins)
     assert not missing, f"v requirements.lock chybí: {missing}"
+
+
+def _blok_vlastnika(text: str) -> str:
+    """Blok s kontrolou vlastníka z install.sh (od definice funkce `vlastnik` po konec `fi`)."""
+    od = text.index("vlastnik() {")
+    return text[od:text.index("\nfi\n", od) + 4]
+
+
+def test_blok_vlastnika_meni_jen_cizi_soubory_a_nesaha_pres_symlink(tmp_path):
+    """Skutečný běh bloku (jen jako root, jinak chown nejde): symlink se změní sám, jeho cíl ne."""
+    import os
+    import subprocess
+    if os.geteuid() != 0:
+        pytest.skip("potřebuje root (chown)")
+    import grp
+    import pwd
+    jmeno = None                      # uživatel služby má stejnojmennou skupinu (hlidac:hlidac)
+    for kandidat in ("daemon", "bin", "sys"):
+        try:
+            uid, gid = pwd.getpwnam(kandidat).pw_uid, grp.getgrnam(kandidat).gr_gid
+            jmeno = kandidat
+            break
+        except KeyError:
+            continue
+    if jmeno is None:
+        pytest.skip("není uživatel se stejnojmennou skupinou")
+    data, mimo = tmp_path / "data", tmp_path / "mimo"
+    (data / "sub").mkdir(parents=True)
+    mimo.mkdir()
+    (data / "a").write_text("x")
+    (data / "sub" / "b").write_text("x")
+    (mimo / "cizi").write_text("x")
+    os.symlink(mimo, data / "odkaz")
+    script = ("die() { echo \"$*\" >&2; exit 1; }\n"
+              f"DATA_DIR={data}\nSVC_USER={jmeno}\n" + _blok_vlastnika(
+                  (Path(__file__).resolve().parents[1] / "scripts/linux/install.sh").read_text(encoding="utf-8")))
+    r = subprocess.run(["bash", "-euo", "pipefail", "-c", script], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert os.lstat(data / "a").st_uid == uid and os.lstat(data / "sub" / "b").st_uid == uid
+    assert os.lstat(data / "odkaz").st_uid == uid                 # odkaz sám ano (chown -h)
+    assert os.stat(mimo / "cizi").st_uid == 0                     # cíl odkazu ne
