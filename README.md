@@ -30,7 +30,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **Meteostanice** – vlastní Ecowitt (WS69, GW2000, WH31) přímo po domácí síti: [Vlastní meteostanice Ecowitt](docs/PRIRUCKA.md#vlastní-meteostanice-ecowitt).
 - **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii: [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
 - **TV signál** – měření DVB-T2 přes USB tuner: [Televizní signál (DVB-T2)](docs/PRIRUCKA.md#televizní-signál-dvb-t2).
-- **Wi-Fi mapa** – síla Wi-Fi na pozemku a druhá vrstva pro dosah LoRa 868 MHz (včelí váha), přepínač nahoře na stránce Mapa Wi-Fi v menu.
+- **Wi-Fi mapa** – síla Wi-Fi na pozemku a druhá vrstva pro dosah LoRa 868 MHz (včelí váha), přepínač nahoře na stránce Mapa Wi-Fi v menu. Bod jde zadat i podle GPS souřadnic, ale jen když je podkladem snímek z ČÚZK (u vlastního obrázku ne).
 - **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), oddíl Hlídání webů na stránce [Upozornění do mobilu](docs/PRIRUCKA.md#hlídání-webů) (menu Ochrana).
 - **Blokování reklam a sledování** – volitelné, na stránce Blokování (menu Ochrana); při chybě se dotaz vždy přepošle beze změny.
 - **Wake-on-LAN** – zapnutí herního PC na dálku: [Wake-on-LAN](docs/PRIRUCKA.md#wake-on-lan-zapnutí-počítače-na-dálku).

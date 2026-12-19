@@ -507,9 +507,21 @@ function initWifiMap(imgUrl, points, repeaterIds, hasMeters, maxAge, band) {
       document.getElementById("wm-x").value = x.toFixed(4);
       document.getElementById("wm-y").value = y.toFixed(4);
       // výchozí ikona Leafletu potřebuje obrázky, které Hlídač nebalí - kroužek stačí
+      const gpsBox = document.getElementById("wm-coords");
+      if (gpsBox) gpsBox.value = "";             // klepnutí do mapy má přednost před dříve zadaným GPS
       if (pick) pick.setLatLng(e.latlng);
       else pick = L.circleMarker(e.latlng, { radius: 12, color: "#111", weight: 2, dashArray: "3 3", fillColor: "#fff", fillOpacity: 0.5 }).addTo(map);
       form.hidden = false;
+      form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    const gpsBtn = document.getElementById("wm-gps");
+    if (gpsBtn) gpsBtn.addEventListener("click", function () {
+      document.getElementById("wm-x").value = "";
+      document.getElementById("wm-y").value = "";
+      if (pick) { map.removeLayer(pick); pick = null; }
+      form.hidden = false;
+      const box = document.getElementById("wm-coords");
+      if (box) box.focus();
       form.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
     document.getElementById("wm-cancel").addEventListener("click", function () {

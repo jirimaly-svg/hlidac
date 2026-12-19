@@ -67,11 +67,20 @@
   <link rel="stylesheet" href="/static/leaflet.css">
   <script src="/static/leaflet.js"></script>
   <div id="wm-map" style="height:360px;border-radius:8px;margin-top:10px;background:var(--line)"></div>
-  {% if geo %}<div class="small muted" style="text-align:right">{{ geo.source }} · výřez {{ geo.side_m }} × {{ geo.side_m }} m</div>{% endif %}
+  {% if geo %}<div class="small muted" style="text-align:right">{{ geo.source }} · výřez {{ geo.side_m }} × {{ geo.side_m }} m</div>
+  <p class="small"><button type="button" class="btn small" id="wm-gps">Zadat místo podle GPS</button>
+    <span class="muted">Souřadnice místa, kde stojíš (v Mapy.cz podržet prst → Co je zde?), se přepočtou na bod v obrázku.
+    GPS v telefonu je přesná zhruba na 5–10 m; pro měření je rozumné klepnout i do mapy.</span></p>{% endif %}
 
   <form method="post" action="/mapa-wifi/bod" id="wm-form" class="panel" style="margin-top:10px" hidden>
     <input type="hidden" name="x" id="wm-x"><input type="hidden" name="y" id="wm-y">
     <input type="hidden" name="band" value="{{ m.band }}">
+    {% if geo %}
+    <div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <input name="coords" id="wm-coords" placeholder="GPS z telefonu: 49.37123, 15.39876" style="flex:1;min-width:220px"
+             aria-label="Souřadnice místa (volitelné, místo klepnutí do mapy)">
+    </div>
+    {% endif %}
     <div class="row" style="flex-wrap:wrap;gap:12px">
       <label><input type="radio" name="source" value="manual" {{ '' if m.meters else 'checked' }}> ručně</label>
       <input name="rssi" id="wm-rssi" inputmode="numeric" placeholder="{{ '−105' if lora else '−67' }}" style="width:90px" aria-label="Síla signálu v dBm"> dBm

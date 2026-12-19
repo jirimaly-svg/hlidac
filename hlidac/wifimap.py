@@ -330,6 +330,25 @@ def save_ortho(db, home: Path, lat: float, lon: float, side_m: float, fetch=None
     return ""
 
 
+def gps_to_xy(g: dict, lat: float, lon: float) -> tuple[float, float] | None:
+    """GPS → poloha v obrázku (zlomek šířky a výšky, 0–1), obrácením ortho_bbox uloženého výřezu.
+    Jde jen u ortofota z ČÚZK (g = uložené wifimap_geo). Mimo snímek vrací None."""
+    import math
+    try:
+        x0, y0, x1, y1 = ortho_bbox(float(g["lat"]), float(g["lon"]), float(g["side_m"]))
+        mx = _EARTH_R * math.radians(lon)
+        my = _EARTH_R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+    except (KeyError, TypeError, ValueError):
+        return None
+    x, y = (mx - x0) / (x1 - x0), (y1 - my) / (y1 - y0)       # obrázek má počátek vlevo nahoře
+    return (x, y) if 0 <= x <= 1 and 0 <= y <= 1 else None
+
+
+def forget_geo(db) -> None:
+    """Vlastní obrázek nemá známé souřadnice: uložený výřez ortofota k němu nepatří."""
+    db.set_setting(GEO_SETTING, "")
+
+
 def geo(db) -> dict | None:
     import json as _json
     try:
