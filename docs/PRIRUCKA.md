@@ -26,7 +26,7 @@ Připojení, SMS na stránce Router) jsou v řádku „Na stránce“ pod nadpis
 - [Přístup z mobilu mimo domov (Tailscale, volitelné)](#přístup-z-mobilu-mimo-domov-tailscale-volitelné)
 - [Upozornění do mobilu](#upozornění-do-mobilu): [Denní souhrn (volitelný)](#denní-souhrn-volitelný)
 - [SMS z routeru](#sms-z-routeru)
-- [API](#api)
+- [API](#api): [Přístup pro Hub](#přístup-pro-hub)
 - [Vývoj](#vývoj)
 
 Sekce, které zůstaly v README: [Nouzový postup](../README.md#nouzový-postup),
@@ -550,6 +550,21 @@ Zprávy v routeru zůstávají beze změny.
 Všechna data jsou dostupná i jako JSON (po přihlášení), dokumentace je na http://localhost:8080/api/docs.
 Na API se ve fázi 4 napojí lokální AI (Ollama + DeepSeek), např. `/api/devices/{id}/activity`
 pro otázku „Co dnes dělala moje televize?“.
+
+### Přístup pro Hub
+
+Hub (lokální AI na herním PC, nadstavba nad Raspberry Pi) smí Hlídač jen **číst** a jen cesty pod `/api/hub/`
+(např. `/api/hub/snapshot`). Dostane souhrny a čidla, ne obsah SMS, MAC adresy, poznámky ani nastavení.
+Hlídač běží a měří dál sám; na Hubu nezávisí.
+
+- **Vydání a zrušení:** **Nastavení → Přístup pro Hub** (`/settings#hub`). Vydání i zrušení chce heslo do Hlídače.
+  Nový token starý okamžitě zneplatní.
+- **Token se ukáže jen jednou.** Hlídač si pamatuje jen jeho otisk, takže ho nejde zobrazit znovu, jen vydat nový.
+  Ulož ho mimo repozitář Hubu (soubor mimo git nebo proměnná prostředí).
+- **Jak ho poslat:** v hlavičce `Authorization: Bearer <token>`. Do adresy (`?token=`) nepatří.
+- **Odkud:** jen z domácí sítě nebo přes Tailscale. Volitelně se dá token omezit jen na adresu herního PC
+  (pole „Adresa herního PC“ v tomtéž oddílu).
+- **Jak často:** Hub se má ptát nejvýš jednou za 5–15 minut. Špatný token se po opakovaných pokusech dočasně zablokuje.
 
 ## Vývoj
 

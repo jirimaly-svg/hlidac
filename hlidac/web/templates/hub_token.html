@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Token pro Hub{% endblock %}
+{% block content %}
+<h1>Token pro Hub</h1>
+<div class="sub">Zobrazí se jen teď. Hlídač si pamatuje jen jeho otisk, takže ho nejde zobrazit znovu (jen vydat nový).</div>
+<div class="panel">
+  <p><span class="mono" style="user-select:all;word-break:break-all">{{ token }}</span></p>
+  <p>V Hubu ho pošli v hlavičce <span class="mono">Authorization: Bearer …</span> na adresy
+    <span class="mono">/api/hub/…</span> (například <span class="mono">/api/hub/snapshot</span>, nejvýš jednou za 5–15 minut).
+    Do adresy (<span class="mono">?token=</span>) ho nikdy nedávej a nepatří do gitu ani do repozitáře Hubu:
+    ulož ho do souboru mimo repozitář nebo do proměnné prostředí.</p>
+  <p class="small muted">Starý token tímto přestal platit. Zrušit ho můžeš kdykoli v <a href="/settings#hub">Nastavení</a>.</p>
+  <p><a class="btn" href="/settings#hub">Hotovo</a></p>
+</div>
+{% endblock %}

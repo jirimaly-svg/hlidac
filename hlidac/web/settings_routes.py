@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 
-from .. import backup, fwcheck, notify, sifra, weby
+from .. import backup, fwcheck, hubtoken, notify, sifra, weby
 from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
 from . import kontext
@@ -35,7 +35,7 @@ def register(app: FastAPI, ctx) -> None:
     def settings_page(request: Request, msg: str | None = None, at: str | None = None):
         # 1.24.0: Stav -> /stav, Aktualizace -> /aktualizace, Zálohy -> /zalohy (presun.PRESUNUTO)
         blocker = getattr(svc, "blocker", None)
-        return render(request, "settings.html", cfg=svc.cfg, msg=msg,
+        return render(request, "settings.html", cfg=svc.cfg, msg=msg, hub=hubtoken.status(db),
                       msg_at=at if at == "notify" else None,
                       job=list_job, ns=notify.load_settings(db), notifier=svc.notifier,
                       health_url=db.get_setting("health_ping_url") or "", health=getattr(svc, "health", None),
@@ -620,6 +620,36 @@ def register(app: FastAPI, ctx) -> None:
     def scan_now():
         svc.discovery.scan_now()
         return zpet("/settings", "stav-hlidace", "Sken sítě spuštěn")     # 1.24.0: oddíl Stav na /stav
+
+    # ------------------------------------------------------------------ přístup pro Hub (1.31.0)
+    @app.post("/settings/hub/token")
+    def hub_token_new(request: Request, password: str = Form("")):
+        """Nový token pro Hub. Zobrazí se jen v téhle odpovědi (ne přes přesměrování, ať se
+        nedostane do adresy, historie prohlížeče ani logu) a uložený je jen jeho otisk."""
+        err = check_password(request, password)
+        if err:
+            return zpet("/settings", "hub", f"Token se nevytvořil: {err} Zadej heslo do Hlídače.")
+        resp = render(request, "hub_token.html", token=hubtoken.generate(db))
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    @app.post("/settings/hub/revoke")
+    def hub_token_revoke(request: Request, password: str = Form("")):
+        err = check_password(request, password)
+        if err:
+            return zpet("/settings", "hub", f"Token se nezrušil: {err} Zadej heslo do Hlídače.")
+        hubtoken.revoke(db)
+        return zpet("/settings", "hub", "Token Hubu je zrušen, Hub už Hlídač číst nemůže.")
+
+    @app.post("/settings/hub/ip")
+    def hub_token_ip(ip: str = Form("")):
+        ip = ip.strip()
+        parsed = hubtoken.parse_ip(ip) if ip else ""
+        if parsed is None:
+            return zpet("/settings", "hub", "Adresa není platná (příklad: 192.168.1.50).")
+        db.set_setting(hubtoken.KEY_IP, parsed)
+        return zpet("/settings", "hub", "Token se bude přijímat jen z adresy " + parsed + "." if parsed
+                    else "Token se přijímá z celé domácí sítě.")
 
     @app.post("/settings/password")
     def change_password(request: Request, old: str = Form(...), new: str = Form(...)):

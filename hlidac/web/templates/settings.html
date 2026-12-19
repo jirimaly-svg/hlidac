@@ -29,6 +29,29 @@
   </form>
 </div>
 
+<div class="panel" style="margin-top:16px" id="hub">
+  <h2>Přístup pro Hub</h2>
+  <p>Hub (lokální AI na herním PC) smí Hlídač jen <strong>číst</strong> a jen cesty pod <span class="mono">/api/hub/</span>.
+    Dostane souhrny a čidla, ne obsah SMS, MAC adresy, poznámky ani nastavení. Token platí jen z domácí sítě
+    (nebo Tailscale), uložený je jen jeho otisk a ukáže se jednou. Hlídač na Hubu nezávisí.</p>
+  <p>Stav: {% if hub.active %}<strong>token je vydaný</strong>{% if hub.last_used %}, naposledy použit {{ hub.last_used|ts }}{% else %}, zatím nepoužit{% endif %}{% else %}žádný token (Hub nemá přístup){% endif %}.</p>
+  <form method="post" action="/settings/hub/token" class="row">
+    <input type="password" name="password" placeholder="Heslo do Hlídače" required>
+    <button class="btn">{{ 'Vydat nový token (starý přestane platit)' if hub.active else 'Vydat token' }}</button>
+  </form>
+  {% if hub.active %}
+  <form method="post" action="/settings/hub/revoke" class="row" style="margin-top:8px">
+    <input type="password" name="password" placeholder="Heslo do Hlídače" required>
+    <button class="btn">Zrušit token</button>
+  </form>
+  {% endif %}
+  <form method="post" action="/settings/hub/ip" class="row" style="margin-top:8px">
+    <input name="ip" value="{{ hub.ip }}" placeholder="Adresa herního PC (volitelné)" maxlength="45">
+    <button class="btn">Uložit adresu</button>
+  </form>
+  <p class="small muted">Je-li adresa zadaná, token se přijme jen z ní (nejlépe s rezervací DHCP v routeru).</p>
+</div>
+
 <div class="panel" style="margin-top:16px" id="presunuto">
   <h2>Přesunuto</h2>
   <p>Blokování reklam a seznamy domén → <a href="/blokovani">Blokování</a> (v menu pod Ochrana).</p>
