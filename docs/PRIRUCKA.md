@@ -16,7 +16,7 @@ Připojení, SMS na stránce Router) jsou v řádku „Na stránce“ pod nadpis
   [Aktualizace a odinstalace](#aktualizace-a-odinstalace), [Přenos na jiný počítač](#přenos-na-jiný-počítač),
   [Co instalace na systému změní](#co-instalace-na-systému-změní)
 - [Upozornění](#upozornění)
-- [Kvalita připojení (LTE)](#kvalita-připojení-lte): [Stránka Router](#stránka-router), [Počasí a LTE](#počasí-a-lte),
+- [Kvalita připojení (LTE)](#kvalita-připojení-lte): [Mapa Kdy je LTE horší](#mapa-kdy-je-lte-horší), [Stránka Router](#stránka-router), [Počasí a LTE](#počasí-a-lte),
   [Učení z předpovědi a výhled internetu](#učení-z-předpovědi-a-výhled-internetu),
   [Vlastní meteostanice Ecowitt](#vlastní-meteostanice-ecowitt)
 - [Vlastní čidla](#vlastní-čidla): [Televizní signál (DVB-T2)](#televizní-signál-dvb-t2)
@@ -182,7 +182,7 @@ každou minutu:
 - **odezvu routeru**: když je vysoká, je problém ve Wi-Fi k počítači, ne v LTE,
 - **rychlost DNS** přes router a jednou za čas **rychlost stahování** (nastavitelné, výchozí 10 MB á 3 h ≈ 80 MB/den, 2,4 GB/měsíc).
 
-Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), seznam výpadků (oddíl Výpadky) a verdikty
+Výsledek: grafy v čase, profil podle hodiny dne (kdy je buňka přetížená), [mapa Kdy je LTE horší](#mapa-kdy-je-lte-horší), seznam výpadků (oddíl Výpadky) a verdikty
 OK / ZHORŠENÉ / POMALÉ / VÝPADEK (ZHORŠENÉ i při kolísání odezvy nad 50 ms, které vadí hovorům a hrám). Když neodpovídá ani router, měření se označí *BEZ SÍTĚ*
 a nepočítá se jako výpadek LTE.
 
@@ -193,6 +193,18 @@ po 5 neúspěšných přihlášeních zablokuje přihlášení i ručně. Čten�
 Měření je ve výchozím stavu **vypnuté**, zapíná se v **Nastavení měření** na stránce **Router**. Na stránce
 Připojení (oddíl Import) jde naimportovat `lte_log.csv` ze samostatného skriptu `lte_monitor.py` (stará i nová verze,
 duplicity se přeskočí).
+
+### Mapa Kdy je LTE horší
+
+Od verze 1.35.0 je na stránce **Připojení** (panel *Kdy je LTE horší*) barevná mřížka: řádky jsou dny v týdnu
+(Po–Ne), sloupce hodiny dne (místní čas), počítá se z měření za posledních 30 dní. Barva políčka ukazuje, jaký podíl
+měření v té hodině **nebyl v pořádku** (verdikt jiný než OK): zelená žádný, žlutá do 10 %, oranžová do 30 %,
+červená víc (od 10 % je v políčku číslo v procentech). Šedé políčko = v té hodině se neměřilo. Když najedeš myší
+na políčko, uvidíš počet měření a průměrnou odezvu. Měření označená *BEZ SÍTĚ* se nepočítají.
+
+Pod mřížkou jsou až tři nejhorší hodiny (jen ty, které mají aspoň 5 měření, aby je neurčila náhoda). Když se zhoršení
+opakuje ve stejnou hodinu týden co týden, jde nejspíš o přetíženou buňku operátora, ne o chybu u vás. Mřížka se plní
+postupně: pár dní po zapnutí měření bude většina políček šedá. Je to jen čtení dat, nic se nenastavuje.
 
 ### Stránka Router
 

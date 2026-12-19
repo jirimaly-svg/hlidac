@@ -39,7 +39,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `discovery.py`, `netutil.py` | sken sítě bez Npcap a bez práv správce (systém sám provede ARP dotaz) |
 | `categorize.py` | kategorie domén: ruční volba > nejspecifičtější shoda (pravidlo > seznam) > neznámé |
 | `lists.py` | stahování a parsování seznamů (hosts / prosté domény / Adblock), jen na pokyn uživatele |
-| `queries.py` | čtecí dotazy pro GUI, API a budoucí AI |
+| `queries.py` | čtecí dotazy pro GUI, API a budoucí AI; od 1.35.0 `lte_heatmap` (mřížka den × hodina, bez „bez sítě“, nejhorší buňky od 5 měření) |
 | `fwcheck.py` | volitelně 1× denně porovná firmware routeru s webem TP-Link a upozorní na novou verzi (nic neinstaluje) |
 | `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, s vlastní stanicí Ecowitt zůstává zálohou a zdrojem předpovědi) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu); vysílač a počasí na trase k němu v `weather_path.py`, hlubší rozbor (zpoždění po dešti, námraza, sezóna, přepínání buněk) v `weather_deep.py` |
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |

@@ -26,7 +26,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 
 - **DNS a zařízení** – inventář zařízení v síti, jejich DNS dotazy a kategorie (reklama, sledování, telemetrie, malware); viz [Jak to funguje](#jak-to-funguje).
 - **Upozornění** – nové zařízení, nová nebo škodlivá doména, neobvyklé odesílání dat, signál LTE horší než obvykle, IPv6 v síti, noční klid: [Upozornění](docs/PRIRUCKA.md#upozornění) a [do mobilu](docs/PRIRUCKA.md#upozornění-do-mobilu) (Telegram, ntfy, [denní souhrn](docs/PRIRUCKA.md#denní-souhrn-volitelný), [SMS z routeru](docs/PRIRUCKA.md#sms-z-routeru)).
-- **LTE a počasí** – signál, odezva, výpadky a vliv počasí na připojení, výhled na 48 h: [Kvalita připojení (LTE)](docs/PRIRUCKA.md#kvalita-připojení-lte), [Počasí a LTE](docs/PRIRUCKA.md#počasí-a-lte).
+- **LTE a počasí** – signál, odezva, výpadky, [mapa, kdy je LTE horší](docs/PRIRUCKA.md#mapa-kdy-je-lte-horší) (den × hodina) a vliv počasí na připojení, výhled na 48 h: [Kvalita připojení (LTE)](docs/PRIRUCKA.md#kvalita-připojení-lte), [Počasí a LTE](docs/PRIRUCKA.md#počasí-a-lte).
 - **Meteostanice** – vlastní Ecowitt (WS69, GW2000, WH31) přímo po domácí síti: [Vlastní meteostanice Ecowitt](docs/PRIRUCKA.md#vlastní-meteostanice-ecowitt).
 - **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii, stažení hodnot do Excelu (CSV), změny váhy úlů v [týdenním souhrnu](docs/PRIRUCKA.md#týdenní-souhrn), výpadky proudu jako šedé pruhy v grafech: [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
 - **TV signál** – měření DVB-T2 přes USB tuner: [Televizní signál (DVB-T2)](docs/PRIRUCKA.md#televizní-signál-dvb-t2).

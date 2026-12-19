@@ -256,6 +256,39 @@ def lte_by_hour(conn, days: int = 30) -> list[dict]:
     return out
 
 
+DNY = ("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
+
+
+def lte_heatmap(conn, days: int = 30, now_ts: float | None = None) -> dict:
+    """Kdy bývá LTE horší: mřížka den v týdnu (Po–Ne) × hodina (místní čas) za posledních `days` dní.
+    Buňka: počet měření, podíl problémových (verdikt jiný než OK, v %) a průměrná odezva. Bez měření = n 0.
+    „Bez sítě“ (počítač s Hlídačem odpojený) se nepočítá. Jen čte."""
+    since = int(now_ts or now()) - days * 86400
+    rows = conn.execute(
+        "SELECT CAST(strftime('%w', ts, 'unixepoch', 'localtime') AS INTEGER) AS d, "
+        "CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, COUNT(*) AS n, "
+        "100.0 * SUM(verdict != 'OK') / COUNT(*) AS bad_pct, AVG(latency_ms) AS latency_ms "
+        "FROM lte_measurements WHERE ts>=? AND verdict != 'BEZ SÍTĚ' GROUP BY d, h", (since,)).fetchall()
+    cells = {((r["d"] + 6) % 7, r["h"]): r for r in rows}        # %w: 0 = neděle -> 6; pondělí = 0
+    grid = []
+    for d in range(7):
+        row = []
+        for h in range(24):
+            r = cells.get((d, h))
+            row.append({"n": r["n"], "bad_pct": round(r["bad_pct"], 1),
+                        "latency_ms": None if r["latency_ms"] is None else round(r["latency_ms"])}
+                       if r else {"n": 0, "bad_pct": None, "latency_ms": None})
+        grid.append({"den": DNY[d], "hodiny": row})
+    worst = [(g["den"], h, c) for g in grid for h, c in enumerate(g["hodiny"]) if c["n"] >= MIN_MERENI_BUNKY]
+    worst.sort(key=lambda x: -x[2]["bad_pct"])
+    horsi = [{"den": d, "hodina": h, "bad_pct": c["bad_pct"], "n": c["n"]} for d, h, c in worst[:3] if c["bad_pct"] > 0]
+    return {"days": days, "grid": grid, "horsi": horsi, "total": sum(r["n"] for r in rows),
+            "min_n": MIN_MERENI_BUNKY}
+
+
+MIN_MERENI_BUNKY = 5       # buňka s méně měřeními se v „nejhorších“ nepočítá (náhoda)
+
+
 def lte_outages(conn, hours: int = 24 * 30, gap: int = 180, limit: int = 50) -> list[dict]:
     """Souvislé výpadky: po sobě jdoucí měření bez odezvy (mezera max. `gap` s)."""
     since = now() - hours * 3600

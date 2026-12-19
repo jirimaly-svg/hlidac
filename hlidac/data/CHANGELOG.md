@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.35.0 – 19. 12. 2026
+
+- **Mapa „Kdy je LTE horší“.** Na stránce *Připojení* přibyla barevná mřížka den v týdnu × hodina za posledních
+  30 dní. Zelená znamená, že všechna měření byla v pořádku, žlutá až červená podíl problémových (číslo = procenta),
+  šedá hodiny bez měření. Pod mřížkou jsou tři nejhorší hodiny. Když se zhoršení opakuje ve stejnou hodinu, jde
+  nejspíš o přetíženou buňku operátora, ne o chybu u vás.
+
 ## 1.34.0 – 19. 12. 2026
 
 - **Včelí váhy v týdenním souhrnu.** Pondělní zpráva do mobilu i stránka *Týdenní souhrny* teď ukazují u každého

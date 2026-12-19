@@ -107,6 +107,31 @@
   <div class="panel"><h2>Rychlost stahování</h2><div class="chart-box"><canvas id="lte-speed"></canvas></div></div>
 </div>
 
+<div class="panel" style="margin-top:16px" id="mapa-casu">
+  <h2>Kdy je LTE horší <span class="muted small">(den v týdnu × hodina, posledních {{ heat.days }} dní)</span></h2>
+  {% if heat.total %}
+  <div style="overflow-x:auto">
+  <table class="heat" style="border-collapse:separate;border-spacing:2px;font-size:11px">
+    <tr><th></th>{% for h in range(24) %}<th class="muted" style="font-weight:normal;min-width:22px">{{ h }}</th>{% endfor %}</tr>
+    {% for g in heat.grid %}
+    <tr><th class="muted" style="font-weight:normal;padding-right:6px">{{ g.den }}</th>
+      {% for c in g.hodiny %}
+      {% if c.n %}<td title="{{ g.den }} {{ loop.index0 }}:00 – problémových {{ c.bad_pct|string|replace('.', ',') }} % z {{ c.n }} měření{% if c.latency_ms is not none %}, odezva {{ c.latency_ms }} ms{% endif %}"
+          style="height:20px;border-radius:3px;text-align:center;color:#fff;background:{% if c.bad_pct >= 30 %}#c92a2a{% elif c.bad_pct >= 10 %}#e8590c{% elif c.bad_pct > 0 %}#f2b84b{% else %}#2b8a3e{% endif %}">{% if c.bad_pct >= 10 %}{{ c.bad_pct|round|int }}{% endif %}</td>
+      {% else %}<td title="bez měření" style="height:20px;border-radius:3px;background:rgba(134,142,150,0.18)"></td>{% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </table></div>
+  <p class="small muted">Barva = podíl měření, která nebyla v pořádku: <span style="color:#2b8a3e">zelená</span> žádná,
+    <span style="color:#d9a21b">žlutá</span> do 10 %, <span style="color:#e8590c">oranžová</span> do 30 %,
+    <span style="color:#c92a2a">červená</span> víc (číslo = procenta). Šedá = nic se v té hodině neměřilo.
+    Opakuje-li se zhoršení ve stejnou hodinu, jde nejspíš o přetíženou buňku operátora.</p>
+  {% if heat.horsi %}<p class="small">Nejhorší hodiny:
+    {% for w in heat.horsi %}<strong>{{ w.den }} {{ w.hodina }}:00</strong> ({{ w.bad_pct|string|replace('.', ',') }} %, {{ w.n }} měření){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  {% else %}<p class="muted">Zatím nejsou měření LTE.</p>{% endif %}
+</div>
+
 {% set c = causes %}
 <div class="panel" style="margin-top:16px" id="priciny">
   <h2>Proč to drhlo <span class="muted small">(problémová měření za zvolené období)</span></h2>
