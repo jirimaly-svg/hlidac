@@ -1,6 +1,7 @@
 // Testy formátu zprávy a podpisu (běží na PC: pio test -e native).
 #include <unity.h>
 #include "zprava.h"
+#include "telo.h"
 
 using namespace vv;
 
@@ -152,6 +153,22 @@ void test_ztraceno() {
   TEST_ASSERT_EQUAL(0, ztraceno(9, 10, false));
 }
 
+void test_lora_dbm() {
+  char b[32];
+  pole_lora_dbm(-97.4f, b, sizeof(b)); TEST_ASSERT_EQUAL_STRING("\"lora_dbm\":-97", b);
+  pole_lora_dbm(-97.5f, b, sizeof(b)); TEST_ASSERT_EQUAL_STRING("\"lora_dbm\":-98", b);
+  pole_lora_dbm(-110.0f, b, sizeof(b)); TEST_ASSERT_EQUAL_STRING("\"lora_dbm\":-110", b);
+  TEST_ASSERT_EQUAL(0, pole_lora_dbm(0, b, sizeof(b))); TEST_ASSERT_EQUAL_STRING("", b);
+  char m[8]; TEST_ASSERT_EQUAL(0, pole_lora_dbm(-97, m, sizeof(m)));   // krátký buffer: nic neusekne
+}
+
+void test_je_test_dosahu() {
+  int32_t a[3] = {CHYBA, CHYBA, CHYBA}, b[3] = {CHYBA, 5, CHYBA};
+  TEST_ASSERT_TRUE(je_test_dosahu(a, 3, CHYBA));
+  TEST_ASSERT_FALSE(je_test_dosahu(b, 3, CHYBA));
+  TEST_ASSERT_FALSE(je_test_dosahu(a, 0, CHYBA));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_odpoved);
@@ -164,5 +181,7 @@ int main() {
   RUN_TEST(test_okno_prijeti);
   RUN_TEST(test_fronta);
   RUN_TEST(test_jmena);
+  RUN_TEST(test_lora_dbm);
+  RUN_TEST(test_je_test_dosahu);
   return UNITY_END();
 }

@@ -16,6 +16,10 @@ Hlídač z nich dělá graf a upozornění: náhlý propad (roj), denní přír�
 slabá baterie, uzel nehlásí. Režim údržby (1/3/6 h) ztlumí upozornění při prohlídce a vytáčení medu.
 Kalibrace na kilogramy (tára, známé závaží), poznámky u úlů a řádek „Úly za 24 h“ v denním souhrnu jsou hotové.
 
+**Mapa dosahu LoRa:** v Testu dosahu přijímač posílá Hlídači čidlo `lora-test` a ke každému čidlu přidává
+metriku `lora_dbm` (síla signálu). Hlídač z ní kreslí vrstvu LoRa v Mapě Wi-Fi (směr uzel → dům). Postup a
+omezení: [README firmwaru](../firmware/vceli-vaha/README.md#test-dosahu-bez-tenzometrů-krok-za-krokem-pro-dva-heltecy).
+
 ```
 úl 1: tenzometr + HX711 ─┐
 úl 2: tenzometr + HX711 ─┼─ kabel ─► uzel u úlů (Heltec V4.3, Li-ion 18650)
