@@ -82,6 +82,7 @@ def register(app: FastAPI, ctx) -> None:
                 u_now=traffic.now_by_device(conn)[:6],
                 u_down=outbound.download_field(conn),
                 causes=cause.analyze(conn, hours),
+                heat=queries.lte_heatmap(conn),
             )
         with db.session() as conn:
             ctx["wx"] = weather.lte_effect(conn)
