@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.29.0 – 19. 12. 2026
+
+- **Mapa Wi-Fi má druhou vrstvu pro LoRa (868 MHz).** Nahoře na stránce přepneš mezi *Wi-Fi* a *LoRa 868 MHz*.
+  LoRa má vlastní stupnici (spolehlivé spojení je od −110 dBm, ne od −75 jako u Wi-Fi), vlastní body a vlastní
+  měřidlo – čidlo, které posílá `lora_dbm`. Body Wi-Fi zůstávají beze změny.
+- Při návratu na starší verzi Hlídače se body LoRa ukážou mezi body Wi-Fi (starší verze vrstvy nezná).
+
 ## 1.28.0 – 19. 12. 2026
 
 - **Graf čidla ukáže i jeho signál.** Čidlo, které zatím posílá jen sílu Wi-Fi, má na stránce Čidla graf

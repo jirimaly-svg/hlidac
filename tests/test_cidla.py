@@ -266,7 +266,7 @@ def test_migrace_prida_tabulky_a_nezmeni_pocasi(tmp_path):
     names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"sensors", "sensor_readings", "weather", "ecowitt_raw"} <= names
     assert c.execute("SELECT temp_c FROM weather").fetchone()[0] == 5.0
-    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 12
+    assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 13
 
 
 # ------------------------------------------------------------------ stránka

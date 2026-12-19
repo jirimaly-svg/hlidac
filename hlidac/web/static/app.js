@@ -450,12 +450,12 @@ function drawSensor(canvasId, series, labels) {
   const colors = ["#1c7ed6", "#e8590c", "#2b8a3e", "#862e9c", "#868e96", "#c92a2a"];
   const fmt = (ts) => { const d = new Date(ts * 1000); return `${d.getDate()}.${d.getMonth() + 1}. ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
   // hlavní osa: váha (u úlů), pak ostatní; signál a příznaky do grafu nepatří
-  const skip = ["rssi", "snr", "battery_low", "uptime_h", "wifi_dbm"];
+  const skip = ["rssi", "snr", "battery_low", "uptime_h", "wifi_dbm", "lora_dbm"];
   const order = ["weight_kg", "temp_chamber_c", "temp_meat_c", "temp_c"];
   const rank = (k) => (order.indexOf(k) < 0 ? order.length : order.indexOf(k));
   let keys = Object.keys(series).filter((k) => !skip.includes(k) && series[k].length);
   // čidlo, které měří jen Wi-Fi: ukáže se aspoň signál
-  if (!keys.length) keys = Object.keys(series).filter((k) => ["rssi", "wifi_dbm"].includes(k) && series[k].length);
+  if (!keys.length) keys = Object.keys(series).filter((k) => ["rssi", "wifi_dbm", "lora_dbm"].includes(k) && series[k].length);
   keys = keys.sort((a, b) => rank(a) - rank(b));
   const all = [...new Set(keys.flatMap((k) => series[k].map((p) => p[0])))].sort((a, b) => a - b);
   const datasets = keys.map((k, i) => {
@@ -476,7 +476,7 @@ function drawSensor(canvasId, series, labels) {
 
 // ---------------------------------------------------------------- mapa pokrytí Wi-Fi (/mapa-wifi)
 // Obrázek pozemku v Leafletu bez podkladu z internetu (CRS.Simple); poloha bodu = zlomek šířky/výšky.
-function initWifiMap(imgUrl, points, repeaterIds, hasMeters, maxAge) {
+function initWifiMap(imgUrl, points, repeaterIds, hasMeters, maxAge, band) {
   const el = document.getElementById("wm-map");
   if (!el || typeof L === "undefined") return;
   const img = new Image();
@@ -526,7 +526,7 @@ function initWifiMap(imgUrl, points, repeaterIds, hasMeters, maxAge) {
   if (!hasMeters) return;
   const live = document.getElementById("wm-live"), sel = document.getElementById("wm-meter");
   function refresh() {
-    fetch("/api/mapa-wifi/meridla", { credentials: "same-origin" }).then((r) => r.json()).then(function (d) {
+    fetch("/api/mapa-wifi/meridla?vrstva=" + encodeURIComponent(band || "wifi"), { credentials: "same-origin" }).then((r) => r.json()).then(function (d) {
       const m = (d.meters || []).find((x) => String(x.id) === sel.value);
       if (!m) { live.textContent = ""; return; }
       live.textContent = Math.round(m.rssi) + " dBm, před " + m.age + " s" + (m.fresh ? "" : " – čeká se na novou hodnotu");

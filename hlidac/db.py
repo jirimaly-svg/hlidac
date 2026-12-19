@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -320,9 +320,10 @@ CREATE TABLE IF NOT EXISTS wifi_map_points (  -- mapa pokrytí Wi-Fi na pozemku 
     ts            INTEGER NOT NULL,
     x             REAL NOT NULL,              -- zlomek šířky obrázku pozemku (0–1)
     y             REAL NOT NULL,              -- zlomek výšky (0–1, shora)
-    rssi          REAL NOT NULL,              -- síla signálu Wi-Fi v dBm
+    rssi          REAL NOT NULL,              -- síla signálu v dBm (Wi-Fi nebo LoRa podle layer)
     source        TEXT NOT NULL DEFAULT 'manual',   -- manual | meter:<jméno čidla>
-    note          TEXT
+    note          TEXT,
+    layer         TEXT NOT NULL DEFAULT 'wifi'      -- vrstva mapy: wifi | lora (od 1.29.0)
 );
 
 CREATE TABLE IF NOT EXISTS system_load (      -- vytížení počítače každých 5 min (vytizeni.py, od 1.15.0), drží se 30 dní
@@ -376,6 +377,7 @@ MIGRATIONS = [
     (10, "ecowitt_raw", "solar_wm2", "REAL", None),     # sluneční záření z WS69 (W/m2)
     # 11: jen nová tabulka system_load (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
     # 12: jen nová tabulka power_outages (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
+    (13, "wifi_map_points", "layer", "TEXT NOT NULL DEFAULT 'wifi'", None),   # vrstva mapy (wifi | lora)
 ]
 
 

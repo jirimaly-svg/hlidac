@@ -14,10 +14,21 @@
     se zkopírují; v Google Mapách podržet prst na místě. {% if from_weather %}Předvyplněná je poloha obce z Počasí –
     upravte ji na svůj dům. {% endif %}Úly 150 m od domu se vejdou do výřezu 400 m. Stáhne se jednou, asi 0,5–1,5 MB.</p>
 {% endmacro %}
-<h1>Mapa pokrytí Wi-Fi</h1>
+{% set lora = m.band == 'lora' %}
+<h1>Mapa pokrytí {{ 'LoRa' if lora else 'Wi-Fi' }}</h1>
+<div class="row" style="gap:8px;margin-top:6px">
+  <a class="btn small {{ '' if lora else 'primary' }}" href="/mapa-wifi">Wi-Fi</a>
+  <a class="btn small {{ 'primary' if lora else '' }}" href="/mapa-wifi?vrstva=lora">LoRa 868 MHz</a>
+</div>
+{% if lora %}
+<div class="sub">Kam na pozemku dosáhne rádiový spoj včelí váhy (868 MHz). Měří se stejným obrázkem pozemku, ale
+  vlastní stupnicí: LoRa je citlivá na úplně jiné hodnoty než Wi-Fi. Projděte pozemek s měřidlem, klepněte do obrázku
+  tam, kde stojíte, a uložte sílu signálu z displeje uzlu nebo přijímače (RSSI v dBm).</div>
+{% else %}
 <div class="sub">Kde na pozemku Wi-Fi stačí a kde bude potřeba opakovač. Projděte pozemek s mobilem, klepněte do
   obrázku tam, kde stojíte, a uložte sílu signálu. Hodnocení platí pro 2,4 GHz – na tom jezdí skoro všechna
   venkovní zařízení (čidla, sekačky, kamery, udírna).</div>
+{% endif %}
 {% if msg %}<div class="info-banner" style="margin-top:12px">{{ msg }}</div>{% endif %}
 
 {% if not m.has_image %}
@@ -38,6 +49,11 @@
   {% if s.total == 0 %}
   <p><strong>Klepněte do obrázku</strong> tam, kde právě stojíte. Začněte u routeru a pokračujte k místům, kam chcete
     dát zařízení (úly, plot s meteostanicí, zahrada pro sekačku).</p>
+  {% elif lora and s.need_repeater %}
+  <div class="alert-banner small">Na {{ s.weak }} {{ 'místě' if s.weak == 1 else 'místech' }} je signál LoRa slabší než −110 dBm.
+    Uzel tam nemusí spolehlivě dosáhnout – zkus jiné místo, výš položenou anténu nebo (u firmwaru) pomalejší nastavení rádia.</div>
+  {% elif lora %}
+  <div class="info-banner small">Na všech {{ s.total }} změřených místech je LoRa signál alespoň použitelný.</div>
   {% elif s.need_repeater %}
   <div class="alert-banner small">Na {{ s.weak }} {{ 'místě' if s.weak == 1 else 'místech' }} je signál slabší než −75 dBm.
     Kromě čidel tam Wi-Fi spolehlivě nepojede.
@@ -55,9 +71,10 @@
 
   <form method="post" action="/mapa-wifi/bod" id="wm-form" class="panel" style="margin-top:10px" hidden>
     <input type="hidden" name="x" id="wm-x"><input type="hidden" name="y" id="wm-y">
+    <input type="hidden" name="band" value="{{ m.band }}">
     <div class="row" style="flex-wrap:wrap;gap:12px">
       <label><input type="radio" name="source" value="manual" {{ '' if m.meters else 'checked' }}> ručně</label>
-      <input name="rssi" id="wm-rssi" inputmode="numeric" placeholder="−67" style="width:90px" aria-label="Síla signálu v dBm"> dBm
+      <input name="rssi" id="wm-rssi" inputmode="numeric" placeholder="{{ '−105' if lora else '−67' }}" style="width:90px" aria-label="Síla signálu v dBm"> dBm
       {% if m.meters %}
       <label><input type="radio" name="source" value="meter" checked> z měřidla</label>
       <select name="meter" id="wm-meter" aria-label="Měřidlo">
@@ -72,11 +89,16 @@
       <button class="btn" type="button" id="wm-cancel">Zrušit</button>
     </div>
   </form>
+  {% if lora %}
+  <p class="small muted" style="margin-top:6px">Síla signálu LoRa je na displeji uzlu a přijímače (řádky „Dum“ a „Uzel“, viz
+    README firmwaru). {% if not m.meters %}Měřidlo = přijaté čidlo, které posílá <span class="mono">lora_dbm</span>.{% endif %}</p>
+  {% else %}
   <p class="small muted" style="margin-top:6px">Číslo do ručního zadání ukáže v Androidu aplikace
     <strong>WiFiAnalyzer</strong> (zdarma na F-Droidu i Google Play) u vaší sítě – záložka Seznam přístupových bodů.
     {% if probe.supported %}Router sílu signálu zařízení vydává – měření přímo z routeru přibude v další verzi.{% endif %}
     {% if not m.meters %}Měřidlo = jakékoli přijaté čidlo, které posílá <span class="mono">wifi_dbm</span>
     (například přijímač včelí váhy na powerbance).{% endif %}</p>
+  {% endif %}
 </section>
 
 <section class="panel" style="margin-top:12px">
@@ -101,7 +123,7 @@
       <td class="num" style="white-space:nowrap">{{ p.rssi|num(0) }} dBm</td>
       <td><span class="status-dot" style="background:{{ p.rate.color }}"></span>{{ p.rate.label }}{% if p.id in s.repeater_ids %} · <strong>místo pro opakovač</strong>{% endif %}</td>
       <td class="small">{{ p.note or '' }}{% if p.source != 'manual' %} <span class="muted">({{ p.source[6:] }})</span>{% endif %}</td>
-      <td><form method="post" action="/mapa-wifi/bod/{{ p.id }}/smazat" class="inline"><button class="btn small" aria-label="Smazat bod">Smazat</button></form></td></tr>
+      <td><form method="post" action="/mapa-wifi/bod/{{ p.id }}/smazat" class="inline"><input type="hidden" name="band" value="{{ m.band }}"><button class="btn small" aria-label="Smazat bod">Smazat</button></form></td></tr>
     {% endfor %}
   </table>
 </section>
@@ -118,13 +140,14 @@
   {{ ortho_form('Stáhnout znovu') }}
   {% if m.points %}
   <form method="post" action="/mapa-wifi/vymazat" class="row" style="margin-top:8px">
-    <label class="small"><input type="checkbox" name="confirm" value="ano"> opravdu smazat všechny body</label>
+    <input type="hidden" name="band" value="{{ m.band }}">
+    <label class="small"><input type="checkbox" name="confirm" value="ano"> opravdu smazat všechny body vrstvy {{ m.band_label }}</label>
     <button class="btn">Smazat všechny body</button>
   </form>
   {% endif %}
 </section>
 
 <script>initWifiMap("/mapa-wifi/obrazek?v={{ m.image_v }}", {{ m.points_js|tojson }}, {{ s.repeater_ids|tojson }},
-  {{ (m.meters|length > 0)|tojson }}, {{ meter_max_age }});</script>
+  {{ (m.meters|length > 0)|tojson }}, {{ meter_max_age }}, {{ m.band|tojson }});</script>
 {% endif %}
 {% endblock %}
