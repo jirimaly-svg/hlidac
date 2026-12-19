@@ -258,9 +258,20 @@ fi
 step "Data v $DATA_DIR"
 [ -L "$DATA_DIR" ] && die "$DATA_DIR je symbolický odkaz – to instalace nepovoluje (bezpečnost)."
 install -d -o "$SVC_USER" -g "$SVC_USER" -m 0700 "$DATA_DIR"
-chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"     # -P (výchozí): symlinky nenásleduje
+# Vlastníka se mění jen u souborů, které ho mají jiného (find nenásleduje symlinky, chown -h taky). Za běhu
+# služby (aktualizace) SQLite zakládá a ruší soubory hlidac.db-shm a -wal: samotné `chown -R` na takový soubor
+# narazilo, až zmizel, a celá aktualizace skončila chybou (CI 19. 12. 2026). Soubory, které už patří službě
+# (včetně těch živých), se tak nedotkne vůbec. -execdir spouští chown přímo v adresáři souboru (jen ./jméno),
+# takže symlink podstrčený doprostřed cesty nemá kam svést (posudek S1); PATH je pevná, -execdir jinak odmítne
+# relativní položky. -ignore_readdir_race: soubor zmizelý za běhu není chyba.
+vlastnik() { PATH=/usr/sbin:/usr/bin:/sbin:/bin find "$DATA_DIR" -ignore_readdir_race \
+    \( ! -user "$SVC_USER" -o ! -group "$SVC_USER" \) "$@"; }
+if ! vlastnik -execdir chown -h "$SVC_USER:$SVC_USER" {} + && ! vlastnik -execdir chown -h "$SVC_USER:$SVC_USER" {} + ; then
+    zbylo=$(vlastnik -print -quit) || die "Nepodařilo se ověřit vlastníka souborů v $DATA_DIR – nic se nezměnilo."
+    [ -z "$zbylo" ] || die "Nepodařilo se nastavit vlastníka souborů v $DATA_DIR (např. ${zbylo@Q}) – nic se nezměnilo."
+fi
 chmod 0700 "$DATA_DIR"
-# Přípojný bod pro flashku se zálohami - mimo $DATA_DIR (chown -R výše by sahal na flashku).
+# Přípojný bod pro flashku se zálohami - mimo $DATA_DIR (chown výše by sahal na flashku).
 # Bez připojené flashky do něj služba nezapíše (adresář patří rootovi, Hlídač pozná i stejnou kartu).
 # Připojená flashka (mountpoint) se nechá, jak je: install -d by na FAT/exFAT chown neprovedl a skončil chybou.
 if [ -L "$BACKUP_USB_DIR" ]; then

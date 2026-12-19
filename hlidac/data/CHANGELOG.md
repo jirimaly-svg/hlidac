@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.35.1 – 19. 12. 2026
+
+- **Spolehlivější aktualizace.** Instalační skript při přípravě datové složky měnil vlastníka všech souborů najednou.
+  Když zrovna zmizel pomocný soubor databáze (`hlidac.db-shm`, SQLite je za běhu zakládá a ruší), aktualizace
+  skončila chybou a Hlídač zůstal na staré verzi. Teď se vlastník mění jen u souborů, které ho mají jiného,
+  a zmizelý soubor už aktualizaci nezastaví. Nic se nemění v datech ani v nastavení.
+
 ## 1.35.0 – 19. 12. 2026
 
 - **Mapa „Kdy je LTE horší“.** Na stránce *Připojení* přibyla barevná mřížka den v týdnu × hodina za posledních
