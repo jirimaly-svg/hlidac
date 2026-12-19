@@ -603,3 +603,19 @@ def test_doposlane_stare_mereni_neprepise_aktualni_hodnoty(svc):
         row = conn.execute("SELECT last_values, last_seen FROM sensors WHERE id=?", (sid,)).fetchone()
         n = conn.execute("SELECT COUNT(DISTINCT ts) FROM sensor_readings WHERE sensor_id=?", (sid,)).fetchone()[0]
     assert row[0] == now_vals and row[1] == T0 + 600 and n == 2
+
+
+def test_graf_cidla_jen_s_wifi_ukaze_signal(svc):
+    """Čidlo, které posílá jen sílu Wi-Fi, má mít v grafu signál (řada rssi / wifi_dbm)."""
+    db = svc.db
+    d = msg(values={"wifi_dbm": -61.0}, rssi=-60)
+    assert sensors.handle(db, d, IP, received=T0) == "pending"    # nové čidlo se ukládat začne až po přijetí
+    with db.session() as conn:
+        sid = conn.execute("SELECT id FROM sensors WHERE key=?", ("ul-1",)).fetchone()[0]
+    assert sensors.approve(db, sid, "Čidlo")
+    sensors.handle(db, dict(d, values={"wifi_dbm": -62.0}, rssi=-63), IP, received=T0 + 60)
+    with db.session() as conn:
+        series = sensors.chart_series(conn, sid, {"wifi_dbm": -62.0}, now=T0 + 120)
+    assert [v for _, v in series["wifi_dbm"]] == [-62.0]     # první zpráva čekala na přijetí, neuložila se
+    assert [v for _, v in series["rssi"]] == [-63.0]
+    assert "signál" in sensors.METRICS["rssi"][0]

@@ -274,9 +274,7 @@ def register(app: FastAPI, ctx) -> None:
             for r in rows:
                 if r["status"] == "ok":
                     notes[r["id"]] = sensors.notes(conn, r["id"])
-                    metrics = [m for m in r["values"]
-                                    if not (m == "raw" and "weight_kg" in r["values"])]   # kg místo surové hodnoty
-                    charts[r["id"]] = {m: sensors.history(conn, r["id"], m, 24 * 7) for m in metrics}
+                    charts[r["id"]] = sensors.chart_series(conn, r["id"], r["values"])
         my_ip = netutil.local_ip()
         my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
         return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts, notes=notes,
