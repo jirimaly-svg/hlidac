@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.34.0 – 19. 12. 2026
+
+- **Včelí váhy v týdenním souhrnu.** Pondělní zpráva do mobilu i stránka *Týdenní souhrny* teď ukazují u každého
+  úlu poslední váhu a změnu za týden (např. „Úl 1 41,5 kg (+1,2 kg)“) a poznámky z té doby (krmení, vytáčení).
+  V krátké zprávě jsou jen změny bez jmen úlů. Bez čidel s váhou se nic nemění.
+
 ## 1.33.0 – 19. 12. 2026
 
 - **Výpadky proudu v grafech čidel.** V grafu každého čidla (váha, teploty) je teď šedý pruh s popiskem

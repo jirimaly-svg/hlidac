@@ -14,7 +14,7 @@ Váží 4–6 úlů asi 150 m od domu (přímá viditelnost, bez elektřiny) jed
 LoRa (868 MHz) do domu. Přijímač doma data předá Hlídači na stránku **Čidla** (příjem čidel, fáze 5a).
 Hlídač z nich dělá graf a upozornění: náhlý propad (roj), denní přírůstek (snůška), zimní úbytek zásob,
 slabá baterie, uzel nehlásí. Režim údržby (1/3/6 h) ztlumí upozornění při prohlídce a vytáčení medu.
-Kalibrace na kilogramy (tára, známé závaží), poznámky u úlů a řádek „Úly za 24 h“ v denním souhrnu jsou hotové.
+Kalibrace na kilogramy (tára, známé závaží), poznámky u úlů a řádek „Úly za 24 h“ v denním souhrnu a „Úly za týden“ v [týdenním souhrnu](PRIRUCKA.md#týdenní-souhrn) (stránka Týdenní souhrny) jsou hotové.
 
 **Mapa dosahu LoRa:** v Testu dosahu přijímač posílá Hlídači čidlo `lora-test` a ke každému čidlu přidává
 metriku `lora_dbm` (síla signálu). Hlídač z ní kreslí vrstvu LoRa v Mapě Wi-Fi (směr uzel → dům). Postup a
