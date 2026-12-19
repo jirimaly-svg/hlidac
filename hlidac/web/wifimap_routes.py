@@ -14,13 +14,18 @@ def register(app: FastAPI, ctx) -> None:
     render = ctx.render
     home = ctx.svc.cfg.home
 
-    def back(msg: str = "") -> RedirectResponse:
-        return RedirectResponse("/mapa-wifi" + (f"?msg={quote(msg)}" if msg else ""), status_code=303)
+    def back(msg: str = "", band: str = "wifi") -> RedirectResponse:
+        q = []
+        if wifimap.band_of(band) != wifimap.DEFAULT_BAND:
+            q.append(f"vrstva={wifimap.band_of(band)}")
+        if msg:
+            q.append(f"msg={quote(msg)}")
+        return RedirectResponse("/mapa-wifi" + ("?" + "&".join(q) if q else ""), status_code=303)
 
     @app.get("/mapa-wifi", response_class=HTMLResponse)
-    def wifimap_page(request: Request, msg: str | None = None):
+    def wifimap_page(request: Request, msg: str | None = None, vrstva: str = "wifi"):
         with db.session() as conn:
-            data = wifimap.page_data(conn, home)
+            data = wifimap.page_data(conn, home, vrstva)
         try:
             import json
             probe = json.loads(db.get_setting("wifi_signal_probe") or "{}")
@@ -60,47 +65,50 @@ def register(app: FastAPI, ctx) -> None:
 
     @app.post("/mapa-wifi/bod")
     def wifimap_add(x: str = Form(""), y: str = Form(""), source: str = Form("manual"),
-                    rssi: str = Form(""), meter: str = Form(""), note: str = Form("")):
+                    rssi: str = Form(""), meter: str = Form(""), note: str = Form(""), band: str = Form("wifi")):
+        band = wifimap.band_of(band)
+        lo, hi = wifimap.BANDS[band]["min"], wifimap.BANDS[band]["max"]
         src = "manual"
         with db.session() as conn:
             if source == "meter":
                 try:
                     mid = int(meter)
                 except ValueError:
-                    return back("Vyber měřidlo.")
-                val, name = wifimap.meter_value(conn, mid)
+                    return back("Vyber měřidlo.", band)
+                val, name = wifimap.meter_value(conn, mid, band=band)
                 if val is None:
-                    return back(name)
+                    return back(name, band)
                 src = f"meter:{name}"
             else:
                 try:
                     val = float(rssi.replace(",", ".").replace("dBm", "").strip())
                 except ValueError:
-                    return back("Zadej sílu signálu v dBm, třeba −67.")
+                    return back("Zadej sílu signálu v dBm, třeba −67." if band == "wifi"
+                                else "Zadej sílu signálu v dBm, třeba −105.", band)
                 if val > 0:
                     val = -val                     # „67“ místo „−67“: na mobilu se mínus píše špatně
-            pid = wifimap.add_point(conn, x, y, val, source=src, note=note)
+            pid = wifimap.add_point(conn, x, y, val, source=src, note=note, band=band)
         if pid is None:
-            return back("Bod se neuložil: klepni do obrázku a zadej sílu signálu mezi −100 a −20 dBm.")
-        r = wifimap.rate(val)
-        return back(f"Uloženo: {val:.0f} dBm – {r['label']} ({r['works']}).")
+            return back(f"Bod se neuložil: klepni do obrázku a zadej sílu signálu mezi −{-lo} a −{-hi} dBm.", band)
+        r = wifimap.rate(val, band)
+        return back(f"Uloženo: {val:.0f} dBm – {r['label']} ({r['works']}).", band)
 
     @app.post("/mapa-wifi/bod/{point_id}/smazat")
-    def wifimap_delete(point_id: int):
+    def wifimap_delete(point_id: int, band: str = Form("wifi")):
         with db.session() as conn:
             wifimap.delete_point(conn, point_id)
-        return back("Bod smazán.")
+        return back("Bod smazán.", band)
 
     @app.post("/mapa-wifi/vymazat")
-    def wifimap_clear(confirm: str = Form("")):
+    def wifimap_clear(confirm: str = Form(""), band: str = Form("wifi")):
         if confirm != "ano":
-            return back("Pro smazání všech bodů zaškrtni potvrzení.")
+            return back("Pro smazání všech bodů zaškrtni potvrzení.", band)
         with db.session() as conn:
-            wifimap.clear(conn)
-        return back("Všechny body smazány.")
+            wifimap.clear(conn, band)
+        return back("Všechny body vrstvy smazány.", band)
 
     @app.get("/api/mapa-wifi/meridla")
-    def wifimap_meters():
+    def wifimap_meters(vrstva: str = "wifi"):
         """Pro stránku na mobilu: poslední hodnota z měřidel (obnovuje se každých pár sekund)."""
         with db.session() as conn:
-            return JSONResponse({"meters": wifimap.meters(conn), "max_age": wifimap.METER_MAX_AGE})
+            return JSONResponse({"meters": wifimap.meters(conn, band=vrstva), "max_age": wifimap.METER_MAX_AGE})

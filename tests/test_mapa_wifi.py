@@ -222,3 +222,94 @@ def test_stranka_stazeni_snimku(svc, monkeypatch):
     assert c.get("/mapa-wifi/obrazek").status_code == 200
     monkeypatch.setattr(wifimap, "fetch_ortho", lambda *a: (_ for _ in ()).throw(RuntimeError("Server ČÚZK odpověděl chybou 503. Zkus to později.")))
     assert "503" in c.post("/mapa-wifi/ortofoto", data={"coords": "49.37, 15.39", "side": "250"}).text
+
+
+# ---------------------------------------------------------------- vrstva LoRa (868 MHz)
+def _lora_meter(svc, rssi, age=5):
+    now = int(time.time())
+    with svc.db.session() as conn:
+        conn.execute("INSERT INTO sensors(key, name, token_hash, status, first_seen, last_seen) "
+                     "VALUES('lora-meridlo', 'Měřidlo LoRa', 'y', 'ok', ?, ?)", (now, now))
+        sid = conn.execute("SELECT id FROM sensors WHERE key='lora-meridlo'").fetchone()[0]
+        conn.execute("INSERT INTO sensor_readings(sensor_id, ts, metric, value) VALUES(?,?,?,?)",
+                     (sid, now - age, "lora_dbm", rssi))
+    return sid
+
+
+def test_lora_stupnice_je_jina_nez_wifi():
+    assert wifimap.rate(-105)["key"] == "nefunguje"                 # pro Wi-Fi by to bylo bez šance
+    assert wifimap.rate(-105, "lora")["key"] == "pouzitelny"
+    assert wifimap.rate(-85, "lora")["key"] == "vyborny"
+    assert wifimap.rate(-115, "lora")["key"] == "slaby"
+    assert wifimap.rate(-125, "lora")["key"] == "nefunguje"
+    assert wifimap.rate(-105, "neznama")["key"] == "nefunguje"      # neznámá vrstva = Wi-Fi
+    assert wifimap.legend("lora")[1]["range"] == "-100 až -91 dBm"
+
+
+def test_lora_body_jsou_oddelene_od_wifi(svc):
+    with svc.db.session() as conn:
+        assert wifimap.add_point(conn, 0.5, 0.5, -130) is None                    # Wi-Fi: mimo rozsah
+        assert wifimap.add_point(conn, 0.5, 0.5, -130, band="lora") is not None
+        assert wifimap.add_point(conn, 0.5, 0.5, -150, band="lora") is None       # pod citlivostí rádia
+        wifimap.add_point(conn, 0.2, 0.2, -60)
+        wifimap.add_point(conn, 0.3, 0.3, -112, band="lora")
+        assert [p["rssi"] for p in wifimap.points(conn)] == [-60]
+        lora = wifimap.points(conn, "lora")
+        assert [p["rssi"] for p in lora] == [-130, -112] and lora[1]["rate"]["key"] == "slaby"
+        s = wifimap.summary(lora, "lora")
+        assert s["weak"] == 2 and s["need_repeater"] and s["repeater_ids"] == []
+        wifimap.clear(conn, "lora")                                               # druhá vrstva zůstane
+        assert wifimap.points(conn, "lora") == [] and len(wifimap.points(conn)) == 1
+
+
+def test_lora_meridlo_je_jen_ve_sve_vrstve(svc):
+    sid = _lora_meter(svc, -104)
+    with svc.db.session() as conn:
+        assert wifimap.meters(conn) == []
+        m = wifimap.meters(conn, band="lora")
+        assert len(m) == 1 and m[0]["rssi"] == -104 and m[0]["fresh"]
+        assert wifimap.meter_value(conn, sid, band="lora") == (-104, "Měřidlo LoRa")
+        assert wifimap.meter_value(conn, sid)[0] is None and "wifi_dbm" in wifimap.meter_value(conn, sid)[1]
+
+
+def test_lora_stranka_a_formular(svc):
+    c = client(svc)
+    c.post("/mapa-wifi/obrazek", files={"file": ("pozemek.png", _png(), "image/png")})
+    assert "Mapa pokrytí LoRa" in c.get("/mapa-wifi?vrstva=lora").text
+    assert "Mapa pokrytí Wi-Fi" in c.get("/mapa-wifi?vrstva=nesmysl").text
+    r = c.post("/mapa-wifi/bod", data={"x": "0.5", "y": "0.5", "source": "manual", "rssi": "105", "band": "lora"})
+    assert "Uloženo: -105 dBm" in r.text and "použitelný" in r.text and "Mapa pokrytí LoRa" in r.text
+    r = c.post("/mapa-wifi/bod", data={"x": "0.9", "y": "0.9", "source": "manual", "rssi": "-120", "band": "lora"})
+    assert "slabší než −110" in r.text
+    r = c.post("/mapa-wifi/bod", data={"x": "0.5", "y": "0.5", "source": "manual", "rssi": "-10", "band": "lora"})
+    assert "neuložil" in r.text
+    assert "Mapa pokrytí Wi-Fi" in c.get("/mapa-wifi").text and "Uloženo" not in c.get("/mapa-wifi").text
+    with svc.db.session() as conn:
+        assert wifimap.points(conn) == [] and len(wifimap.points(conn, "lora")) == 2
+    sid = _lora_meter(svc, -99)
+    assert c.get("/api/mapa-wifi/meridla?vrstva=lora").json()["meters"][0]["rssi"] == -99
+    assert c.get("/api/mapa-wifi/meridla").json()["meters"] == []
+    r = c.post("/mapa-wifi/bod", data={"x": "0.2", "y": "0.3", "source": "meter", "meter": str(sid), "band": "lora"})
+    assert "Uloženo: -99 dBm" in r.text and "dobrý" in r.text
+    c.post("/mapa-wifi/vymazat", data={"confirm": "ano", "band": "lora"})
+    with svc.db.session() as conn:
+        assert wifimap.points(conn, "lora") == []
+
+
+def test_stara_databaze_dostane_sloupec_band(tmp_path):
+    """Migrace jen přidá sloupec; staré body jsou Wi-Fi."""
+    import sqlite3
+    from hlidac.db import Database
+    p = tmp_path / "stara.db"
+    d = Database(p)
+    d.init()
+    with d.session() as conn:
+        conn.execute("ALTER TABLE wifi_map_points RENAME TO nova")
+        conn.execute("CREATE TABLE wifi_map_points(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, x REAL NOT NULL, "
+                     "y REAL NOT NULL, rssi REAL NOT NULL, source TEXT NOT NULL DEFAULT 'manual', note TEXT)")
+        conn.execute("DROP TABLE nova")
+        conn.execute("INSERT INTO wifi_map_points(ts, x, y, rssi) VALUES(1, .1, .1, -70)")
+        conn.execute("PRAGMA user_version=12")
+    d.init()
+    with d.session() as conn:
+        assert wifimap.points(conn)[0]["rssi"] == -70 and wifimap.points(conn, "lora") == []

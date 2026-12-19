@@ -25,6 +25,18 @@ METER_MAX_AGE = 90               # s – starší hodnota z měřidla neodpovíd
 RSSI_MIN, RSSI_MAX = -100, -20
 NOTE_MAX = 80
 
+# Vrstvy mapy: Wi-Fi (2,4 GHz) a LoRa (868 MHz, spoj včelí váhy). Každá má vlastní měřidlo
+# (čidlo posílá wifi_dbm, resp. lora_dbm), rozsah hodnot a stupnici.
+BANDS = {
+    "wifi": {"label": "Wi-Fi", "metric": "wifi_dbm", "min": RSSI_MIN, "max": RSSI_MAX},
+    "lora": {"label": "LoRa 868 MHz", "metric": "lora_dbm", "min": -140, "max": -20},
+}
+DEFAULT_BAND = "wifi"
+
+
+def band_of(value) -> str:
+    return value if value in BANDS else DEFAULT_BAND
+
 # (od dBm včetně, úroveň, barva, popis, co tam pojede) – od nejlepší
 LEVELS = [
     (-60, "vyborny", "#1a9850", "výborný", "vše včetně kamery s videem"),
@@ -34,19 +46,30 @@ LEVELS = [
     (-999, "nefunguje", "#d73027", "nefunguje spolehlivě", "nic spolehlivě – je potřeba opakovač nebo venkovní přístupový bod"),
 ]
 
+# LoRa (SF7, 125 kHz – nastavení firmwaru včelí váhy): spolehlivé spojení je nad −110 dBm (README firmwaru),
+# citlivost přijímače je kolem −123 dBm. Hodnoty jsou pravidlo palce, ne měření.
+LORA_LEVELS = [
+    (-90, "vyborny", "#1a9850", "výborný", "velká rezerva – zvládne i horší počasí a listí"),
+    (-100, "dobry", "#91cf60", "dobrý", "spoj drží s rezervou"),
+    (-110, "pouzitelny", "#fee08b", "použitelný", "spolehlivé spojení (SF7); rezerva je malá"),
+    (-118, "slaby", "#fc8d59", "slabý", "na hraně; výpadky zpráv, uzel by musel posílat opakovaně"),
+    (-999, "nefunguje", "#d73027", "nefunguje spolehlivě", "uzel tam nedosáhne – jiné místo, výš položená anténa nebo pomalejší nastavení rádia"),
+]
+LEVEL_SETS = {"wifi": LEVELS, "lora": LORA_LEVELS}
 
-def rate(rssi: float | None) -> dict | None:
+
+def rate(rssi: float | None, band: str = DEFAULT_BAND) -> dict | None:
     if rssi is None:
         return None
-    for floor, key, color, label, works in LEVELS:
+    for floor, key, color, label, works in LEVEL_SETS[band_of(band)]:
         if rssi >= floor:
             return {"key": key, "color": color, "label": label, "works": works}
     return None
 
 
-def legend() -> list[dict]:
+def legend(band: str = DEFAULT_BAND) -> list[dict]:
     out, upper = [], None
-    for floor, key, color, label, works in LEVELS:
+    for floor, key, color, label, works in LEVEL_SETS[band_of(band)]:
         rng = (f"od {floor} dBm" if upper is None else
                f"{floor} až {upper - 1} dBm" if floor > -999 else f"pod {upper} dBm")
         out.append({"key": key, "color": color, "label": label, "works": works, "range": rng})
@@ -117,40 +140,42 @@ def image_version(home: Path) -> int:
 
 
 # ---------------------------------------------------------------- měřidlo
-def meters(conn, now: float | None = None) -> list[dict]:
-    """Přijatá čidla, která někdy poslala sílu Wi-Fi (wifi_dbm), s poslední hodnotou a jejím stářím."""
+def meters(conn, now: float | None = None, band: str = DEFAULT_BAND) -> list[dict]:
+    """Přijatá čidla, která někdy poslala sílu signálu vrstvy (wifi_dbm / lora_dbm), s poslední hodnotou a stářím."""
     now = time.time() if now is None else now
+    metric = BANDS[band_of(band)]["metric"]
     rows = conn.execute(
         "SELECT s.id, s.key, s.name, r.ts, r.value FROM sensors s "
         "JOIN sensor_readings r ON r.sensor_id = s.id AND r.metric = ? "
         "WHERE s.status = 'ok' AND r.ts = (SELECT MAX(ts) FROM sensor_readings "
-        "WHERE sensor_id = s.id AND metric = ?) ORDER BY s.name, s.key", (METER_METRIC, METER_METRIC)).fetchall()
+        "WHERE sensor_id = s.id AND metric = ?) ORDER BY s.name, s.key", (metric, metric)).fetchall()
     return [{"id": r["id"], "name": r["name"] or r["key"], "ts": r["ts"], "rssi": r["value"],
              "age": max(0, int(now - r["ts"])), "fresh": now - r["ts"] <= METER_MAX_AGE} for r in rows]
 
 
-def meter_value(conn, sensor_id: int, now: float | None = None) -> tuple[float | None, str]:
-    for m in meters(conn, now):
+def meter_value(conn, sensor_id: int, now: float | None = None, band: str = DEFAULT_BAND) -> tuple[float | None, str]:
+    for m in meters(conn, now, band):
         if m["id"] == sensor_id:
             if not m["fresh"]:
                 return None, (f"Měřidlo {m['name']} naposledy poslalo signál před {m['age']} s – "
                               "počkej na novou hodnotu (posílá ji zhruba co 20–60 s).")
             return m["rssi"], m["name"]
-    return None, "Měřidlo nenalezeno (musí být přijaté v Čidla a posílat wifi_dbm)."
+    return None, f"Měřidlo nenalezeno (musí být přijaté v Čidla a posílat {BANDS[band_of(band)]['metric']})."
 
 
 # ---------------------------------------------------------------- body
 def add_point(conn, x: float, y: float, rssi: float, source: str = "manual", note: str = "",
-              ts: int | None = None) -> int | None:
-    """Uloží bod. x, y = zlomek šířky a výšky obrázku. Vrací id, nebo None pro nesmyslné hodnoty."""
+              ts: int | None = None, band: str = DEFAULT_BAND) -> int | None:
+    """Uloží bod vrstvy ``band``. x, y = zlomek šířky a výšky obrázku. Vrací id, nebo None pro nesmyslné hodnoty."""
+    band = band_of(band)
     try:
         x, y, rssi = float(x), float(y), float(rssi)
     except (TypeError, ValueError):
         return None
-    if not (0 <= x <= 1 and 0 <= y <= 1) or not (RSSI_MIN <= rssi <= RSSI_MAX):
+    if not (0 <= x <= 1 and 0 <= y <= 1) or not (BANDS[band]["min"] <= rssi <= BANDS[band]["max"]):
         return None
-    cur = conn.execute("INSERT INTO wifi_map_points(ts, x, y, rssi, source, note) VALUES(?,?,?,?,?,?)",
-                       (int(ts or time.time()), x, y, round(rssi, 1), source[:40], (note or "").strip()[:NOTE_MAX]))
+    cur = conn.execute("INSERT INTO wifi_map_points(ts, x, y, rssi, source, note, layer) VALUES(?,?,?,?,?,?,?)",
+                       (int(ts or time.time()), x, y, round(rssi, 1), source[:40], (note or "").strip()[:NOTE_MAX], band))
     return cur.lastrowid
 
 
@@ -158,28 +183,35 @@ def delete_point(conn, point_id: int) -> None:
     conn.execute("DELETE FROM wifi_map_points WHERE id=?", (point_id,))
 
 
-def clear(conn) -> None:
-    conn.execute("DELETE FROM wifi_map_points")
+def clear(conn, band: str = DEFAULT_BAND) -> None:
+    """Smaže body jedné vrstvy (druhá zůstane)."""
+    conn.execute("DELETE FROM wifi_map_points WHERE layer=?", (band_of(band),))
 
 
-def points(conn) -> list[dict]:
+def points(conn, band: str = DEFAULT_BAND) -> list[dict]:
+    band = band_of(band)
     out = []
-    for r in conn.execute("SELECT * FROM wifi_map_points ORDER BY ts, id"):
+    for r in conn.execute("SELECT * FROM wifi_map_points WHERE layer=? ORDER BY ts, id", (band,)):
         p = dict(r)
-        p["rate"] = rate(p["rssi"])
+        p["rate"] = rate(p["rssi"], band)
         out.append(p)
     return out
 
 
-def summary(pts: list[dict]) -> dict:
+def summary(pts: list[dict], band: str = DEFAULT_BAND) -> dict:
     """Počty podle úrovní a místa vhodná pro opakovač.
 
     Opakovač potřebuje sám dobrý signál od routeru a má stát co nejblíž slabým místům. Kandidáti
     jsou proto body s dobrým signálem (−55 až −67 dBm; silnější bývá u routeru) nejblíž ke slabým (pod −75 dBm)."""
-    counts = {lv[1]: 0 for lv in LEVELS}
+    band = band_of(band)
+    counts = {lv[1]: 0 for lv in LEVEL_SETS[band]}
     for p in pts:
         if p.get("rate"):
             counts[p["rate"]["key"]] += 1
+    if band == "lora":      # u LoRa se opakovač nenavrhuje: špatná místa jen označit
+        weak = [p for p in pts if p["rssi"] < -110]
+        return {"total": len(pts), "counts": counts, "weak": len(weak), "repeater_ids": [],
+                "need_repeater": bool(weak)}
     weak = [p for p in pts if p["rssi"] < -75]
     good = [p for p in pts if -67 <= p["rssi"] < -55]
     cands = []
@@ -192,9 +224,12 @@ def summary(pts: list[dict]) -> dict:
             "need_repeater": bool(weak)}
 
 
-def page_data(conn, home: Path) -> dict:
-    pts = points(conn)
-    return {"points": pts, "summary": summary(pts), "legend": legend(), "meters": meters(conn),
+def page_data(conn, home: Path, band: str = DEFAULT_BAND) -> dict:
+    band = band_of(band)
+    pts = points(conn, band)
+    return {"band": band, "band_label": BANDS[band]["label"], "metric": BANDS[band]["metric"],
+            "rssi_min": BANDS[band]["min"],
+            "points": pts, "summary": summary(pts, band), "legend": legend(band), "meters": meters(conn, band=band),
             "has_image": image(home) is not None, "image_v": image_version(home),
             # do šablony přes |tojson (poznámka je text od uživatele)
             "points_js": [{k: p[k] for k in ("id", "x", "y", "rssi", "note", "ts")}
