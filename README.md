@@ -28,7 +28,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **Upozornění** – nové zařízení, nová nebo škodlivá doména, neobvyklé odesílání dat, signál LTE horší než obvykle, IPv6 v síti, noční klid: [Upozornění](docs/PRIRUCKA.md#upozornění) a [do mobilu](docs/PRIRUCKA.md#upozornění-do-mobilu) (Telegram, ntfy, [denní souhrn](docs/PRIRUCKA.md#denní-souhrn-volitelný), [SMS z routeru](docs/PRIRUCKA.md#sms-z-routeru)).
 - **LTE a počasí** – signál, odezva, výpadky a vliv počasí na připojení, výhled na 48 h: [Kvalita připojení (LTE)](docs/PRIRUCKA.md#kvalita-připojení-lte), [Počasí a LTE](docs/PRIRUCKA.md#počasí-a-lte).
 - **Meteostanice** – vlastní Ecowitt (WS69, GW2000, WH31) přímo po domácí síti: [Vlastní meteostanice Ecowitt](docs/PRIRUCKA.md#vlastní-meteostanice-ecowitt).
-- **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii: [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
+- **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii, stažení hodnot do Excelu (CSV): [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
 - **TV signál** – měření DVB-T2 přes USB tuner: [Televizní signál (DVB-T2)](docs/PRIRUCKA.md#televizní-signál-dvb-t2).
 - **Wi-Fi mapa** – síla Wi-Fi na pozemku a druhá vrstva pro dosah LoRa 868 MHz (včelí váha), přepínač nahoře na stránce Mapa Wi-Fi v menu. Bod jde zadat i podle GPS souřadnic, ale jen když je podkladem snímek z ČÚZK (u vlastního obrázku ne).
 - **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), oddíl Hlídání webů na stránce [Upozornění do mobilu](docs/PRIRUCKA.md#hlídání-webů) (menu Ochrana).

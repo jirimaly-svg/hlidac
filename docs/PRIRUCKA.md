@@ -342,6 +342,8 @@ tokenu; data s jiným tokenem ignoruje. Příjem bere data jen z místní sítě
 U každého čidla nastavíš upozornění: nehlásí déle než N minut, slabá baterie, hodnota mimo rozsah a náhlá změna
 (u včelí váhy propad o kilogramy = možný roj). Tlačítko **Údržba 1/3/6 h** ztlumí upozornění na hodnoty, třeba
 při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlídač čidla jen čte, nic neovládá.
+Hodnoty jednoho čidla si stáhneš do Excelu: pod grafem je odkaz na CSV za 24 hodin, týden, 30 dní nebo rok
+(česky, desetinná čárka, jeden řádek na čas, sloupec na každou veličinu). Stažení chce přihlášení do Hlídače.
 Včelí váha (uzel u úlů + přijímač doma, LoRa): [VCELI_VAHA.md](VCELI_VAHA.md).
 Zapojení a montáž hardwaru (včelí váha, meteostanice) jsou v [ZAPOJENI.md](ZAPOJENI.md).
 

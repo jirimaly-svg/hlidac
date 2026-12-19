@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.32.0 – 19. 12. 2026
+
+- **Stažení hodnot čidel do Excelu.** Na stránce *Čidla* je pod grafem každého čidla (třeba včelí váhy) odkaz
+  na CSV za 24 hodin, týden, 30 dní nebo rok. Soubor jde otevřít v Excelu: čeština, desetinná čárka, jeden řádek
+  na čas a sloupec na každou veličinu (váha, teplota, vlhkost, signál…). Nic se nemění v datech, jen se čtou.
+
 ## 1.31.0 – 19. 12. 2026
 
 - **Přístup pro Hub (jen čtení).** V Nastavení přibyl oddíl *Přístup pro Hub*. Vydáš v něm token (chce heslo do

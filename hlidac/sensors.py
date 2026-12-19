@@ -396,6 +396,36 @@ def chart_series(conn, sensor_id: int, values: dict, hours: int = 24 * 7, now: f
     return out
 
 
+def export_csv(conn, sensor_id: int, hours: int = 24 * 7, now: float | None = None) -> str:
+    """Naměřené hodnoty čidla jako CSV pro Excel: oddělovač „;“, desetinná čárka, jeden řádek na čas.
+
+    Sloupce jsou veličiny, které čidlo v daném období poslalo (hlavička česky + jednotka). Čas je místní.
+    Jen čte tabulku ``sensor_readings`` jednoho čidla; za posledních ``hours`` hodin (nejvýš rok)."""
+    from datetime import datetime
+    now = int(now or time.time())
+    hours = max(1, min(int(hours), 24 * 365))
+    rows = conn.execute(
+        "SELECT ts, metric, value FROM sensor_readings WHERE sensor_id=? AND ts>=? ORDER BY ts, metric",
+        (sensor_id, now - hours * 3600)).fetchall()
+    metrics = sorted({r[1] for r in rows}, key=lambda m: (m == "rssi", m))
+    by_ts: dict[int, dict] = {}
+    for ts, metric, value in rows:
+        by_ts.setdefault(ts, {})[metric] = value
+
+    def cell(v) -> str:
+        return "" if v is None else format(float(v), "g").replace(".", ",")
+
+    def head(m: str) -> str:
+        name, unit = METRICS.get(m, (m, ""))
+        return f"{name} ({unit})" if unit else name
+
+    lines = [";".join(["čas"] + [head(m) for m in metrics])]
+    for ts, vals in by_ts.items():
+        lines.append(";".join([datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")]
+                              + [cell(vals.get(m)) for m in metrics]))
+    return "\r\n".join(lines) + "\r\n"
+
+
 def status(db) -> dict:
     return {"enabled": enabled(db), "port": port(db), "path": PATH,
             "error": db.get_setting("sensors_error") or ""}

@@ -7,7 +7,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .. import cause, fwcheck, lte, outbound, queries, routercheck, sms, traffic, weather, weather_deep, weather_path
 from .app import verify_password
@@ -279,6 +279,17 @@ def register(app: FastAPI, ctx) -> None:
         my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
         return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts, notes=notes,
                       quick_notes=sensors.QUICK_NOTES, my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
+
+    @app.get("/cidla/{sensor_id}/export.csv")
+    def sensors_export(sensor_id: int, hours: int = 24 * 7):
+        from .. import sensors
+        with db.session() as conn:
+            if not conn.execute("SELECT 1 FROM sensors WHERE id=? AND status='ok'", (sensor_id,)).fetchone():
+                return Response("Čidlo neexistuje.", status_code=404, media_type="text/plain; charset=utf-8")
+            text = sensors.export_csv(conn, sensor_id, hours)
+        return Response("\ufeff" + text, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="cidlo-{sensor_id}.csv"',
+                                 "Cache-Control": "no-store"})
 
     @app.post("/cidla")
     def sensors_action(action: str = Form("save"), enabled: str = Form(""), port: str = Form(""),

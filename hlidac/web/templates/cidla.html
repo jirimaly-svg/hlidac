@@ -39,6 +39,11 @@
   <div class="chart-box"><canvas id="sensor-chart-{{ r.id }}"></canvas></div>
   <script>drawSensor("sensor-chart-{{ r.id }}", {{ charts[r.id]|tojson }}, {{ metrics|tojson }});</script>
   {% endif %}
+  <p class="small muted" style="margin-top:8px">Stáhnout hodnoty do Excelu (CSV):
+    <a href="/cidla/{{ r.id }}/export.csv?hours=24">24 hodin</a> ·
+    <a href="/cidla/{{ r.id }}/export.csv?hours=168">týden</a> ·
+    <a href="/cidla/{{ r.id }}/export.csv?hours=720">30 dní</a> ·
+    <a href="/cidla/{{ r.id }}/export.csv?hours=8760">rok</a></p>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
     <span class="small muted">Údržba (ztlumí upozornění na hodnoty, např. při prohlídce úlů):</span>
     {% for h in (1, 3, 6) %}
