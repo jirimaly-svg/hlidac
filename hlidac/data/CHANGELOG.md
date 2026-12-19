@@ -3,6 +3,17 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.31.0 – 19. 12. 2026
+
+- **Přístup pro Hub (jen čtení).** V Nastavení přibyl oddíl *Přístup pro Hub*. Vydáš v něm token (chce heslo do
+  Hlídače), který se ukáže jen jednou. Hub (lokální AI na herním PC) s ním smí číst souhrny z adres
+  `/api/hub/…`: stav, LTE, přenesená data, zařízení, upozornění, čidla (i včelí váhu), počasí a výpadky proudu.
+  Dostane jen to, co potřebuje k vyhodnocení: žádný obsah SMS, MAC adresy, poznámky, texty chyb ani nastavení.
+- Token funguje jen z domácí sítě (a Tailscale), jen pro čtení a jen pro `/api/hub/`. Volitelně ho jde omezit na
+  adresu herního PC. Špatné tokeny se počítají zvlášť, takže Hub nikdy nezablokuje přihlášení do Hlídače.
+  Token jde kdykoli zrušit. Hlídač na Hubu nezávisí: bez tokenu se Hubu jen odpovídá chybou 401.
+- Po návratu na starší verzi Hub dostane chybu 401; po nové aktualizaci token zase platí (nic se nemusí nastavovat).
+
 ## 1.30.0 – 19. 12. 2026
 
 - **Bod v Mapě Wi-Fi jde zadat podle GPS.** Když je jako podklad letecký snímek z ČÚZK, stačí do formuláře vložit

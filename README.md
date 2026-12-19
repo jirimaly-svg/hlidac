@@ -38,6 +38,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **Zálohy** – denní záloha databáze, stažení šifrované zálohy, šifrovaná kopie na flashku, připomínka zálohy mimo SD kartu, ověření a obnova: [Zálohy databáze](docs/PRIRUCKA.md#zálohy-databáze).
 - **Aktualizace** – tlačítkem s návratem na předchozí verzi a kontrolou po aktualizaci: [Aktualizace a odinstalace](docs/PRIRUCKA.md#aktualizace-a-odinstalace), [docs/VYDANI.md](docs/VYDANI.md).
 - **Vzdálený přístup** – z mobilu mimo domov přes Tailscale: [Přístup z mobilu mimo domov](docs/PRIRUCKA.md#přístup-z-mobilu-mimo-domov-tailscale-volitelné).
+- **Přístup pro Hub** – token jen pro čtení a `/api/hub/*` pro lokální AI na herním PC (nadstavba, Hlídač na ní nezávisí): [Přístup pro Hub](docs/PRIRUCKA.md#přístup-pro-hub).
 
 ## Jak to funguje
 

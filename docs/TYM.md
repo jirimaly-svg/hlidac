@@ -34,4 +34,8 @@ Pořadí podle architekta. Každý úkol = jeden malý PR.
 4. **architekt – po zapojení AP na půdě (5j):** mapa Wi-Fi se zdrojem, pásmem a podmínkami, rychlý zápis v terénu,
    AP v `power_related`, zkouška čtení signálu z AP.
 
+5. **Hub – klient (strana Hubu):** strana Hlídače je hotová v 1.31.0 (token jen pro čtení a `/api/hub/*`, vydání v Nastavení →
+   Přístup pro Hub). Další krok je na straně Hubu: klient, který se ptá nejvýš jednou za 5–15 minut (nejlépe `/api/hub/snapshot`)
+   a data vyhodnocuje. Token patří mimo repozitář Hubu. Rozhodnuto 19. 12. 2026: Hlídač běží dál na Raspberry Pi, Hub je nadstavba.
+
 Návrhy dalšího vývoje: připravuje architekt.

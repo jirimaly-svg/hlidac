@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, version_label, lte, traffic, wifi
+from .. import __version__, hubtoken, version_label, lte, traffic, wifi
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 
 WEB_DIR = Path(__file__).parent
@@ -131,6 +131,15 @@ class LoginLimiter:
 
 def client_addr(request: Request) -> str:
     return request.client.host if request.client else "?"
+
+
+def _bearer(request: Request) -> str | None:
+    """Token z hlavičky Authorization: Bearer ..., nebo None, když ji požadavek nemá.
+    Token se nikdy nepřijímá z adresy (?token=), ta by skončila v historii a v logu."""
+    auth = request.headers.get("authorization", "")
+    if auth[:7].lower() != "bearer ":
+        return None
+    return auth[7:].strip()
 
 
 def _host_name(host: str) -> str:
@@ -346,6 +355,9 @@ def create_app(svc) -> FastAPI:
                 "</ul><p>Záložku v prohlížeči si pak ulož na novou adresu.</p></body>", status_code=400)
         if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request):
             return JSONResponse({"detail": "Požadavek nepřišel ze stránky Hlídače"}, status_code=403)
+        bearer = _bearer(request)
+        if bearer is not None and not path.startswith(PUBLIC_PATHS):
+            return await hub_token_guard(request, call_next, bearer)
         if not path.startswith(PUBLIC_PATHS):
             if not db.get_setting("password_hash"):
                 return RedirectResponse("/setup", status_code=303)
@@ -354,6 +366,32 @@ def create_app(svc) -> FastAPI:
                 if path.startswith("/api/"):
                     return JSONResponse({"detail": "Nepřihlášen"}, status_code=401)
                 return RedirectResponse("/login", status_code=303)
+        return await call_next(request)
+
+    hub_limiter = LoginLimiter()      # samostatné počítadlo: Hub se špatným tokenem nezablokuje přihlášení do GUI
+
+    async def hub_token_guard(request: Request, call_next, token: str):
+        """Token Hubu (hlavička Authorization: Bearer): jen GET/HEAD na /api/hub/ z domácí sítě.
+        Cokoli jiného s tokenem je zamítnuto; session se tu nikdy nevytváří ani nečte."""
+        client = client_addr(request)
+        try:
+            wait = hub_limiter.wait_seconds(client)
+            if wait:
+                return JSONResponse({"detail": "Příliš mnoho chybných pokusů"}, status_code=429,
+                                    headers={"Retry-After": str(wait)})
+            if not hubtoken.client_ok(db, client):
+                log.warning("Token Hubu odmítnut: adresa %s není z domácí sítě", client)
+                return JSONResponse({"detail": "Z této adresy token neplatí"}, status_code=403)
+            if not hubtoken.verify(db, token):
+                hub_limiter.failed(client)
+                log.warning("Neplatný token Hubu z adresy %s", client)
+                return JSONResponse({"detail": "Neplatný token"}, status_code=401)
+            if request.method not in ("GET", "HEAD") or not request.url.path.startswith("/api/hub/"):
+                return JSONResponse({"detail": "Token Hubu dovoluje jen čtení z /api/hub/"}, status_code=403)
+            hubtoken.touch(db)
+        except Exception:                     # chyba v ověření nikdy nesmí skončit výjimkou v middleware
+            log.exception("Ověření tokenu Hubu selhalo")
+            return JSONResponse({"detail": "Ověření tokenu se nepodařilo"}, status_code=503)
         return await call_next(request)
 
     # Přidáno až po auth_guard => SessionMiddleware je vnější vrstva a session je k dispozici
@@ -453,10 +491,10 @@ def create_app(svc) -> FastAPI:
         return RedirectResponse("/login", status_code=303)
 
     from types import SimpleNamespace
-    from . import api, connection_routes, pages, settings_routes, wifimap_routes
+    from . import api, connection_routes, hub_api, pages, settings_routes, wifimap_routes
     # Cesty jsou rozdělené do modulů podle stránek; sdílejí jen tento stav.
     ctx = SimpleNamespace(svc=svc, db=db, render=render, check_password=check_password,
                           sessions=sessions, trial=trial)
-    for module in (pages, settings_routes, connection_routes, wifimap_routes, api):
+    for module in (pages, settings_routes, connection_routes, wifimap_routes, api, hub_api):
         module.register(app, ctx)
     return app
