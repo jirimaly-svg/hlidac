@@ -17,6 +17,8 @@ Co programy dělají:
   Hlídače (běží na Raspberry Pi) jako čidlo (`ul-1` … `ul-6`, stránka **Čidla**). Každých 10 minut navíc hlásí
   sám sebe jako čidlo `vaha-prijimac` – když nehlásí jen úly, je problém u úlů; když nehlásí i přijímač,
   je problém doma.
+  Ke každému čidlu přidává metriku `lora_dbm` (síla signálu pro mapu dosahu). V Testu dosahu místo `ul-N`
+  posílá čidlo `lora-test` (viz [Mapa dosahu LoRa](#test-dosahu-bez-tenzometrů-krok-za-krokem-pro-dva-heltecy)).
 
 Přehled a rozhodnutí: [docs/VCELI_VAHA.md](../../docs/VCELI_VAHA.md). Zapojení vodičů, kusovník a montáž:
 [docs/ZAPOJENI.md](../../docs/ZAPOJENI.md).
@@ -78,7 +80,7 @@ funguje, ještě než se koupí a zapojí tenzometry.
    (postup výše). Hned je označ (štítek, lepicí páska): „přijímač“ a „uzel“.
 3. **Přijímač** nastav z mobilu (hotspot `VceliVaha-prijimac`): domácí Wi-Fi, adresa Hlídače
    `192.168.1.101:8092` a klíč. Wi-Fi a adresu musíš vyplnit i pro test, jinak se hotspot po uložení
-   znovu spustí; do Hlídače se při testu nic neposílá (viz níže). Zapoj ho na USB nabíječku doma
+   znovu spustí; při testu se Hlídači posílá jen čidlo `lora-test` (viz Mapa dosahu LoRa). Zapoj ho na USB nabíječku doma
    a antenu nech svisle. Po startu ukáže displej `Cekam na uzel...` a IP adresu (nebo `Wi-Fi se pripojuje`).
 4. **Uzel** nastav (hotspot `VceliVaha-uzel`): **stejný klíč**, číslo uzlu 1, počet úlů 1 a
    **Test dosahu = 1**. Po uložení se uzel restartuje; zatím ho nech u přijímače.
@@ -115,7 +117,24 @@ spolehlivé spojení. Demodulační mez SF7 je podle výrobce čipu kolem −7,5
 a horším se zprávy začnou ztrácet. Úspěšnost by u úlů měla být skoro 100 %. Oba směry (`Dum` i `Uzel`)
 by měly být podobné; velký rozdíl značí problém s jednou anténou nebo jejím umístěním.
 
-**Po testu:** V testu uzel neváží, takže do Hlídače nejde nic (jen přijímač dál hlásí `vaha-prijimac`).
+**Mapa dosahu LoRa v Hlídači** (volitelné; podmínka: Hlídač 1.29.0 nebo novější)
+
+Přijímač přidává ke každému čidlu, které posílá Hlídači, metriku `lora_dbm` (RSSI poslední zprávy,
+celé dBm; čerstvá je 90 s). Hlídač z ní umí kreslit dosah do Mapy Wi-Fi. Postup:
+
+1. Zapni **Test dosahu = 1** a uzel napájej z powerbanky (viz kroky výše); přijímač nech doma zapnutý.
+2. Jdi s uzlem (anténa svisle) po pozemku. Zpráva odchází každých 10 s, takže na každém místě chvíli postůj.
+3. V Hlídači: **Mapa Wi-Fi → LoRa 868 MHz**, jako měřidlo vyber čidlo `lora-test`, klepni do mapy na místo,
+   kde stojíš (nebo zadej GPS), a ulož. Hodnotu vidí přijímač doma, takže mapa ukazuje směr
+   **uzel → dům**. Nad −110 dBm je spojení spolehlivé.
+
+V Testu dosahu uzel neváží, a přijímač proto místo `ul-N` pošle Hlídači čidlo **`lora-test`** (jen
+`lora_dbm`, `snr`, `rssi`). Stejně se pošle i zpráva, kde selžou všechna měření HX711 (např. odpojený
+kabel k tenzometrům). Při prvním testu se v Hlídači objeví jako čekající: v **Čidla** ho jednou
+přijmi. Hlídač bere data od jednoho čidla nejvýš jednou za 20 s, takže ze zpráv po 10 s projde každá druhá
+(firmware nic neopakuje). Jako měřidlo v mapě vyber `lora-test`. Neověřeno na hardwaru.
+
+**Po testu:** V testu uzel neváží, takže do Hlídače jde jen `lora-test` a `vaha-prijimac`, žádné `ul-N`.
 Podrž při zapnutí uzlu **PRG**, nastav **Test dosahu = 0** a pak uzel normálně váží a spí.
 
 Co dělat, když by na 150 m nestačil: nejdřív změnit umístění a výšku antén. Další možnosti vyžadují změnu

@@ -139,6 +139,9 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
    - **5d – včelí váha (firmware hotový, na hardwaru neověřeno):** 4–6 úlů cca 150 m od domu, stavba vlastní.
      Uzel u úlů a přijímač doma jsou Heltec WiFi LoRa 32 V4.3 (od 12. 12. 2026, původně XIAO ESP32S3 + Wio-SX1262),
      napájení jeden Li-ion 18650, bez soláru. Přijímač posílá HTTP do 5a, zprávy LoRa jsou podepsané (HMAC).
+     Přijímač přidává ke každému čidlu metriku `lora_dbm` (RSSI) a v Testu dosahu posílá čidlo `lora-test`
+     (snr, lora_dbm, rssi), ze kterého Hlídač kreslí vrstvu LoRa v Mapě Wi-Fi (kvůli limitu 20 s na čidlo projde
+     každá druhá zpráva z 10s intervalu; na hardwaru neověřeno).
      V GUI hotové: kalibrace raw → kg, režim údržby, poznámky. Přehled: [VCELI_VAHA.md](VCELI_VAHA.md),
      firmware: [firmware/vceli-vaha](../firmware/vceli-vaha/README.md). Začít 1–2 úly.
    - **5b – vzdálený přístup přes Tailscale (hotovo):** jméno z MagicDNS do `allowed_hosts`, pravidlo ufw pro `tailscale0`

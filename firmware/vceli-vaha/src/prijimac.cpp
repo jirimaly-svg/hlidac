@@ -14,6 +14,7 @@
 #include "displej.h"
 #include "lora.h"
 #include "portal.h"
+#include "telo.h"
 #include "zprava.h"
 
 using namespace vv;
@@ -64,7 +65,12 @@ static String novy_token() {
 // Vrací HTTP kód (200 = uloženo, 429 = omezení, záporné = chyba spojení).
 static int posli(const char* cidlo, const String& hodnoty, float baterie_v, float rssi) {
   if (WiFi.status() != WL_CONNECTED) return -1;
-  String body = String("{\"sensor\":\"") + cidlo + "\",\"token\":\"" + token + "\",\"values\":{" + hodnoty + "}";
+  // lora_dbm = totéž co rssi, ale jako metrika čidla (mapa dosahu LoRa v Hlídači); celkem max. 6 metrik z 16.
+  char lora[32];
+  pole_lora_dbm(rssi, lora, sizeof(lora));
+  String hv = hodnoty;
+  if (lora[0]) hv += (hv.length() ? "," : "") + String(lora);
+  String body = String("{\"sensor\":\"") + cidlo + "\",\"token\":\"" + token + "\",\"values\":{" + hv + "}";
   if (baterie_v > 0) body += ",\"battery_v\":" + String(baterie_v, 2);
   if (rssi != 0) body += ",\"rssi\":" + String(rssi, 0);
   body += "}";
@@ -106,11 +112,24 @@ static void posli_ul(const Cekajici& c, uint8_t i) {
   }
 }
 
+// Test dosahu: uzel neváží, takže čidlo ul-N nevznikne. Pošle se čidlo „lora-test“ (jen snr + RSSI jako
+// lora_dbm), aby šlo mapovat dosah. Bez opakování: Hlídač bere čidlo nejvýš jednou za 20 s, zbytek zahodí.
+static void posli_test(const Cekajici& c) {
+  posli("lora-test", "\"snr\":" + String(c.snr, 1), c.m.bat_mv / 1000.0f, c.rssi);
+}
+
 // Jeden krok odesílání do Hlídače: jeden úl nejstarší čekající zprávy (nezměřené úly se přeskočí).
 // Hotovou zprávu zahodí z fronty. Voláno z loop() jen když nepřišlo nic nového, takže příjem jde první.
 static void preposli_krok() {
   if (!cekajici_n) return;
   const Cekajici& c = cekajici[0];
+  if (cekajici_ul == 0 && je_test_dosahu(c.m.raw, c.m.n, CHYBA)) {
+    posli_test(c);
+    delay(300);
+    for (uint8_t i = 1; i < cekajici_n; i++) cekajici[i - 1] = cekajici[i];
+    cekajici_n--;
+    return;
+  }
   while (cekajici_ul < c.m.n && c.m.raw[cekajici_ul] == CHYBA) cekajici_ul++;   // úl nezměřen
   if (cekajici_ul < c.m.n) {
     posli_ul(c, cekajici_ul++);
