@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.28.0 – 19. 12. 2026
+
+- **Graf čidla ukáže i jeho signál.** Čidlo, které zatím posílá jen sílu Wi-Fi, má na stránce Čidla graf
+  signálu za poslední týden. U čidel s dalšími veličinami se signál přidá do grafu jen tehdy, když je v datech.
+
 ## 1.27.0 – 14. 12. 2026
 
 - **Včelí váha neztratí měření, když vypadne proud doma.** Uzel u úlů čeká na potvrzení od přijímače.

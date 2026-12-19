@@ -453,8 +453,10 @@ function drawSensor(canvasId, series, labels) {
   const skip = ["rssi", "snr", "battery_low", "uptime_h", "wifi_dbm"];
   const order = ["weight_kg", "temp_chamber_c", "temp_meat_c", "temp_c"];
   const rank = (k) => (order.indexOf(k) < 0 ? order.length : order.indexOf(k));
-  const keys = Object.keys(series).filter((k) => !skip.includes(k) && series[k].length)
-    .sort((a, b) => rank(a) - rank(b));
+  let keys = Object.keys(series).filter((k) => !skip.includes(k) && series[k].length);
+  // čidlo, které měří jen Wi-Fi: ukáže se aspoň signál
+  if (!keys.length) keys = Object.keys(series).filter((k) => ["rssi", "wifi_dbm"].includes(k) && series[k].length);
+  keys = keys.sort((a, b) => rank(a) - rank(b));
   const all = [...new Set(keys.flatMap((k) => series[k].map((p) => p[0])))].sort((a, b) => a - b);
   const datasets = keys.map((k, i) => {
     const m = new Map(series[k]);

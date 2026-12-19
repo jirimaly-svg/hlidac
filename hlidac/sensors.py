@@ -385,6 +385,17 @@ def history(conn, sensor_id: int, metric: str, hours: int = 24 * 7, now: float |
         (sensor_id, metric, now - hours * 3600))]
 
 
+def chart_series(conn, sensor_id: int, values: dict, hours: int = 24 * 7, now: float | None = None) -> dict:
+    """Řady pro graf čidla: jeho veličiny a signál (rssi), i když posílá jen Wi-Fi."""
+    metrics = [m for m in values if not (m == "raw" and "weight_kg" in values)]   # kg místo surové hodnoty
+    out = {m: history(conn, sensor_id, m, hours, now=now) for m in metrics}
+    if "rssi" not in out:
+        signal = history(conn, sensor_id, "rssi", hours, now=now)
+        if signal:
+            out["rssi"] = signal
+    return out
+
+
 def status(db) -> dict:
     return {"enabled": enabled(db), "port": port(db), "path": PATH,
             "error": db.get_setting("sensors_error") or ""}
