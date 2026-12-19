@@ -185,6 +185,20 @@ def power_outages(db: Database, limit: int = 10) -> list[dict]:
     return out
 
 
+def outage_spans(db: Database, hours: int = 24 * 7, now: float | None = None) -> list[list[int]]:
+    """Výpadky proudu za posledních `hours` hodin jako [[od, do], …] (unixový čas) pro popisek v grafech čidel.
+    Chyba čtení = prázdný seznam: graf se jen nakreslí bez pruhů."""
+    since = int(now or time.time()) - hours * 3600
+    try:
+        with db.session() as conn:
+            rows = conn.execute("SELECT start_ts, end_ts FROM power_outages WHERE end_ts>=? ORDER BY start_ts",
+                                (since,)).fetchall()
+        return [[int(a), int(b)] for a, b in rows]
+    except Exception:       # graf nesmí spadnout kvůli pomocnému údaji
+        log.exception("výpadky proudu pro graf se nepodařilo načíst")
+        return []
+
+
 def check_startup_gap(db: Database, ts: int | None = None, btime: int | None = None,
                       boot: str | None = None, synced: bool | None = None) -> int | None:
     """Volá se při startu. Vrací délku mezery (s), pokud se kvůli ní vytvořilo upozornění

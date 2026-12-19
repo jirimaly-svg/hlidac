@@ -37,7 +37,7 @@
   </div>
   {% if charts.get(r.id) %}
   <div class="chart-box"><canvas id="sensor-chart-{{ r.id }}"></canvas></div>
-  <script>drawSensor("sensor-chart-{{ r.id }}", {{ charts[r.id]|tojson }}, {{ metrics|tojson }});</script>
+  <script>drawSensor("sensor-chart-{{ r.id }}", {{ charts[r.id]|tojson }}, {{ metrics|tojson }}, {{ outages|tojson }});</script>
   {% endif %}
   <p class="small muted" style="margin-top:8px">Stáhnout hodnoty do Excelu (CSV):
     <a href="/cidla/{{ r.id }}/export.csv?hours=24">24 hodin</a> ·

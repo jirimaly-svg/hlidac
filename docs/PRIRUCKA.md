@@ -344,6 +344,9 @@ U každého čidla nastavíš upozornění: nehlásí déle než N minut, slabá
 při prohlídce úlů nebo vytáčení medu. Měření se drží 400 dní. Hlídač čidla jen čte, nic neovládá.
 Hodnoty jednoho čidla si stáhneš do Excelu: pod grafem je odkaz na CSV za 24 hodin, týden, 30 dní nebo rok
 (česky, desetinná čárka, jeden řádek na čas, sloupec na každou veličinu). Stažení chce přihlášení do Hlídače.
+V grafu každého čidla jsou výpadky proudu z posledních 7 dní vidět jako šedé pruhy s popiskem *výpadek proudu*:
+mezera v datech v té době znamená, že Hlídač doma neběžel kvůli proudu, ne že je čidlo rozbité. Když se záznam
+výpadků nepodaří přečíst, graf se nakreslí bez pruhů.
 Včelí váha (uzel u úlů + přijímač doma, LoRa): [VCELI_VAHA.md](VCELI_VAHA.md).
 Zapojení a montáž hardwaru (včelí váha, meteostanice) jsou v [ZAPOJENI.md](ZAPOJENI.md).
 

@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.33.0 – 19. 12. 2026
+
+- **Výpadky proudu v grafech čidel.** V grafu každého čidla (váha, teploty) je teď šedý pruh s popiskem
+  *výpadek proudu* všude tam, kde Hlídač zaznamenal výpadek. Mezera v datech tak není záhadou: hned vidíš,
+  že se v té době neměřilo kvůli proudu, a ne kvůli čidlu. Zobrazují se výpadky z posledních 7 dní.
+
 ## 1.32.0 – 19. 12. 2026
 
 - **Stažení hodnot čidel do Excelu.** Na stránce *Čidla* je pod grafem každého čidla (třeba včelí váhy) odkaz
