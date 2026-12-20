@@ -19,7 +19,7 @@ inline size_t pole_lora_dbm(float rssi, char* out, size_t n) {
 }
 
 // Zpráva, ve které nebyl změřen žádný úl (všechna raw == CHYBA), je test dosahu (uzel neváží).
-// Přijímač ji pošle Hlídači jako čidlo „lora-test“ jen s lora_dbm, snr a rssi.
+// Přijímač ji pošle Hlídači jako čidlo „lora-test“ jen s lora_dbm, snr, temp_c a rssi.
 // Pozn.: stejně se tváří zpráva, kde selhaly všechny HX711 – i tu přijímač vezme jako „lora-test“.
 inline bool je_test_dosahu(const int32_t* raw, uint8_t n, int32_t chyba) {
   if (n == 0) return false;
