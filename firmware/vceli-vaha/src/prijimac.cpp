@@ -112,10 +112,11 @@ static void posli_ul(const Cekajici& c, uint8_t i) {
   }
 }
 
-// Test dosahu: uzel neváží, takže čidlo ul-N nevznikne. Pošle se čidlo „lora-test“ (jen snr + RSSI jako
-// lora_dbm), aby šlo mapovat dosah. Bez opakování: Hlídač bere čidlo nejvýš jednou za 20 s, zbytek zahodí.
+// Test dosahu: uzel neváží, takže čidlo ul-N nevznikne. Pošle se čidlo „lora-test“ (snr, temp_c – teplota
+// čipu uzlu, RSSI jako lora_dbm), aby šlo mapovat dosah. Bez opakování: Hlídač bere čidlo nejvýš jednou za 20 s, zbytek zahodí.
 static void posli_test(const Cekajici& c) {
-  posli("lora-test", "\"snr\":" + String(c.snr, 1), c.m.bat_mv / 1000.0f, c.rssi);
+  posli("lora-test", "\"snr\":" + String(c.snr, 1) + ",\"temp_c\":" + String(c.m.teplota_x10 / 10.0f, 1),
+        c.m.bat_mv / 1000.0f, c.rssi);
 }
 
 // Jeden krok odesílání do Hlídače: jeden úl nejstarší čekající zprávy (nezměřené úly se přeskočí).
