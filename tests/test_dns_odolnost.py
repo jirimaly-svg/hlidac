@@ -136,6 +136,7 @@ def real_recorder(tmp_path):
     db = Database(tmp_path / "hlidac.db")
     db.init()
     rec = Recorder(db, Config(home=tmp_path), Categorizer())
+    rec.FLUSH_SECONDS = 0.1   # v testech zapisovat hned; produkce sbírá dávky FLUSH_SECONDS (15 s)
     rec.start()
     yield rec
     rec.stop()

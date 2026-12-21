@@ -271,15 +271,32 @@ class Recorder:
         self._arp_ts = time.monotonic()
 
     # -- vnitřek
+    # Události se sbírají FLUSH_SECONDS a zapíšou najednou. Dřív se zapisovalo každou sekundu, a každý
+    # zápis do SQLite přepíše celé stránky na SD kartu (3,2 GB za den). DNS odpovědi to nezdrží.
+    FLUSH_SECONDS = 15.0
+    MAX_BATCH = 5000
+
+    def _next_batch(self) -> list[QueryEvent]:
+        """Čeká na první událost a pak sbírá další až FLUSH_SECONDS nebo MAX_BATCH. Prázdný seznam = nic."""
+        try:
+            first = self.queue.get(timeout=1.0)
+        except queue.Empty:
+            return []
+        batch = [first]
+        deadline = time.monotonic() + self.FLUSH_SECONDS
+        while len(batch) < self.MAX_BATCH:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                batch.append(self.queue.get(timeout=remaining))
+            except queue.Empty:
+                break
+        return batch
+
     def _run(self) -> None:
         while not self._stop.is_set():
-            batch: list[QueryEvent] = []
-            try:
-                batch.append(self.queue.get(timeout=1.0))
-                while len(batch) < 5000:
-                    batch.append(self.queue.get_nowait())
-            except queue.Empty:
-                pass
+            batch = self._next_batch()
             if batch:
                 self._write(batch)
 

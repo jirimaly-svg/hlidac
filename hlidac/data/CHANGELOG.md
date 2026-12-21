@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.36.3 – 21. 12. 2026
+
+- Zápisy na SD kartu: DNS události se ukládají po dávkách každých 15 sekund místo každou sekundu. Zápisů je výrazně méně, karta se méně opotřebovává. Cena: poslední události (nejvýš 15 s) by se při výpadku proudu ztratily. DNS odpovědi se tím nezdrží.
+
 ## 1.36.2 – 21. 12. 2026
 
 - Přehled „Teď“ upozorní, když jsou data ze stanice stará, a kanály WH31 nejsou označené jako „venku“.
