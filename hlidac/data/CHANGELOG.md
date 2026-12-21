@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.37.0 – 22. 12. 2026
+
+- Upozornění na nové domény chodí jednou denně jako souhrn: jedno upozornění na zařízení se seznamem domén. Dřív přišlo upozornění za každou doménu a tvořila skoro 90 % všech upozornění.
+- Škodlivé domény se dál hlásí hned a samostatně.
+- Nepřečtená upozornění starší 30 dní se sama označí jako přečtená. Při první aktualizaci se jako přečtená označí i dřívější jednotlivá upozornění na nové domény (zůstávají v seznamu).
+
 ## 1.36.5 – 21. 12. 2026
 
 - Oprava k 1.36.3: při restartu nebo aktualizaci Hlídače se rozpracovaná dávka DNS událostí zapíše hned a nečeká se do konce 15 s, takže se nic neztratí. Ztráta posledních sekund hrozí už jen při náhlém výpadku proudu.

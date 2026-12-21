@@ -434,17 +434,11 @@ class Recorder:
         dev = conn.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
         learning = ts - dev["first_seen"] < self.cfg.learning_days * 86400
         if category == "malware":
-            severity = "high"            # škodlivé hlásíme vždy, i v době učení
-        elif learning:
-            return
-        elif category in ("ads", "tracking", "telemetry"):
-            if not self.cfg.notify_ads_tracking:
-                return
-            severity = "info"
-        elif category == "unknown":
-            severity = "warn"
+            severity = "high"            # škodlivé hlásíme vždy a hned, i v době učení
         else:
-            severity = "info"
+            # ostatní nové domény jdou do denního souhrnu (domain_digest.py), ne jednotlivě:
+            # jednotlivá upozornění tvořila 88 % všech upozornění (hlavně CDN a služby aplikací)
+            return
 
         hour = ts // 3600
         budget_key = (device_id, hour)

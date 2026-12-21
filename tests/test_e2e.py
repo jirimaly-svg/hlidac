@@ -80,12 +80,17 @@ def test_full_flow(svc):
         cats = dict(conn.execute("SELECT name, category FROM domains").fetchall())
         assert cats["log-config.samsungacr.com"] == "telemetry"
         assert cats["adservice.google.com"] == "ads"
-        titles = [r[0] for r in conn.execute("SELECT title FROM alerts WHERE type='new_domain'")]
-        # learning_days=0 -> upozorní na nové domény; reklama/telemetrie ve výchozím stavu ne
-        assert any("seznam.cz" in t for t in titles)
-        assert any("brand-new-domain.example" in t for t in titles)
-        assert not any("samsungacr.com" in t for t in titles)
-        assert sum("seznam.cz" in t for t in titles) == 1   # opakovaný dotaz neupozorní znovu
+        # nové domény se už nehlásí jednotlivě (jen škodlivé), ale v denním souhrnu
+        assert conn.execute("SELECT COUNT(*) FROM alerts WHERE type='new_domain'").fetchone()[0] == 0
+    import time as _t
+    from hlidac import domain_digest
+    assert domain_digest.digest(svc.db, svc.cfg, _t.time() + 1) == 1
+    with svc.db.session() as conn:
+        det = conn.execute("SELECT detail FROM alerts WHERE type='new_domain_digest'").fetchone()[0]
+        # learning_days=0 -> souhrn obsahuje nové domény; reklama/telemetrie ve výchozím stavu ne
+        assert "seznam.cz" in det and "brand-new-domain.example" in det
+        assert "samsungacr.com" not in det
+        assert det.count("seznam.cz") == 1   # opakovaný dotaz se nepočítá znovu
 
     from hlidac.web.app import create_app
     client = TestClient(create_app(svc))
