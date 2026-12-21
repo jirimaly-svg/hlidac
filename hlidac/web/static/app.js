@@ -465,9 +465,22 @@ function drawSensor(canvasId, series, labels, outages) {
       borderWidth: 1.5, spanGaps: true, yAxisID: i === 0 ? "y" : "y" + i };
   });
   const scales = { x: { ticks: { maxTicksLimit: 10 }, grid: { display: false } } };
+  // nejmenší rozsah osy: bez něj graf roztáhne skok o rozlišení čidla (vlhkost 60 ↔ 61 %) přes celou výšku
+  const MIN_SPAN = { humidity: 10, temp_c: 2, temp_chamber_c: 5, temp_meat_c: 5, pressure_hpa: 10, weight_kg: 2 };
   keys.forEach((k, i) => {
-    scales[i === 0 ? "y" : "y" + i] = { display: i < 2, position: i === 0 ? "left" : "right",
+    const sc = { display: i < 2, position: i === 0 ? "left" : "right",
       grid: { display: i === 0 }, title: { display: true, text: (labels[k] && labels[k][1]) || k } };
+    const vals = series[k].map((p) => p[1]).filter((v) => v !== null && v !== undefined);
+    if (MIN_SPAN[k] && vals.length) {
+      const lo = Math.min(...vals), hi = Math.max(...vals);
+      if (hi - lo < MIN_SPAN[k]) {
+        const mid = (lo + hi) / 2;
+        sc.suggestedMin = mid - MIN_SPAN[k] / 2;
+        sc.suggestedMax = mid + MIN_SPAN[k] / 2;
+        if (k === "humidity") { sc.suggestedMin = Math.max(0, sc.suggestedMin); sc.suggestedMax = Math.min(100, sc.suggestedMax); }
+      }
+    }
+    scales[i === 0 ? "y" : "y" + i] = sc;
   });
   // výpadky proudu: šedý pruh od posledního měření před výpadkem po první po něm (v době výpadku data nejsou)
   const pruhy = (outages || []).map((o) => {
