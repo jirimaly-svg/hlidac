@@ -424,6 +424,10 @@ def _merge_by_ts(rows) -> dict[int, dict]:
             for k, v in other.items():
                 if k not in ("ts", "source") and out.get(k) is None and v is not None:
                     out[k] = v
+        # srážky: nevyhřátý srážkoměr v mrazu ukáže 0 i tehdy, když model hlásí déšť nebo sníh -> vezmi vyšší hodnotu
+        precips = [c.get("precip_mm") for c in cands if c.get("precip_mm") is not None]
+        if precips:
+            out["precip_mm"] = max(precips)
         merged[ts] = out
     return merged
 

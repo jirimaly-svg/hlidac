@@ -45,3 +45,10 @@ def test_vnitrni_cidlo_a_kanaly_jsou_v_posledním_měření():
                        "baromrelin": "29.98"})
     assert m["indoor"] == {"temp_c": 15.3, "humidity": 61.0}
     assert m["kanaly"] == {"2": {"temp_c": 2.0, "humidity": 90.0}}
+
+
+def test_srazky_nevyhrate_stanice_se_nepreprsi_nulou():
+    rows = [_row(400, "open-meteo", precip_mm=1.8), _row(400, "ecowitt", precip_mm=0.0, temp_c=-2.0)]
+    merged = weather._merge_by_ts(rows)[400]
+    assert merged["precip_mm"] == 1.8
+    assert merged["temp_c"] == -2.0

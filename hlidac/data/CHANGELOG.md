@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.36.2 – 21. 12. 2026
+
+- Přehled „Teď“ upozorní, když jsou data ze stanice stará, a kanály WH31 nejsou označené jako „venku“.
+- Srážky v hodinových souhrnech: nulová hodnota z vlastního srážkoměru už nepřebije srážky z modelu (nevyhřátý srážkoměr v mrazu ukazuje nulu).
+- U srážek je popsané, že stanice udává intenzitu (mm/h) a model úhrn, takže se přímo nesrovnávají.
+
 ## 1.36.1 – 21. 12. 2026
 
 - Oprava: přehled „Teď: dům a předpověď“ ukazuje vnitřní čidlo brány a teploměry WH31 (kanály 1–8), ne jen venkovní jednotku WS69.
