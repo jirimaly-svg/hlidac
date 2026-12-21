@@ -109,7 +109,7 @@ def parse(form: dict, received: float | None = None) -> dict:
     """Formulář protokolu Ecowitt -> měření v metrických jednotkách."""
     received = received or time.time()
     tf = _f(form, "tempf")
-    baro = _f(form, "baromrelin", "baromabsin")
+    baro = _f(form, "baromrelin")       # relativní tlak (na hladinu moře); absolutní se nebere jako relativní
     rate = _f(form, "rainratein", "rrain_piezo")
     total = _f(form, "totalrainin", "train_piezo", "yearlyrainin", "yrain_piezo")
     hour = _f(form, "hourlyrainin", "hrain_piezo")
@@ -277,7 +277,7 @@ def handle(db, form: dict, client_ip: str, received: float | None = None, state:
     (PASSKEY je jen MD5 z MAC adresy stanice, v síti ho zná kdokoli)."""
     received = received or time.time()
     passkey = (form.get("PASSKEY") or form.get("passkey") or "").strip()[:64]
-    if not passkey or (_f(form, "tempf") is None and _f(form, "baromrelin", "baromabsin") is None):
+    if not passkey or not _has_measurement(form):
         return "bad"
     approved = db.get_setting("ecowitt_passkey") or ""
     approved_ip = db.get_setting("ecowitt_ip") or ""
@@ -303,6 +303,13 @@ def handle(db, form: dict, client_ip: str, received: float | None = None, state:
     store_raw(db, parse(form, received), client_ip)
     to_sensors(db, form, client_ip, received)
     return "ok"
+
+
+def _has_measurement(form: dict) -> bool:
+    """Formulář má aspoň jednu měřenou hodnotu: venkovní, vnitřní nebo kanálové teploty, nebo tlak."""
+    if any(_f(form, k) is not None for k in ("tempf", "tempinf", "baromrelin", "baromabsin")):
+        return True
+    return any(k.startswith("temp") and k.endswith("f") and _f(form, k) is not None for k in form)
 
 
 def approve(db, fp: str = "") -> bool:
@@ -344,6 +351,7 @@ def status(db, now: float | None = None) -> dict:
             "approved": bool(db.get_setting("ecowitt_passkey")),
             "pending": pending, "last": last, "approved_ip": db.get_setting("ecowitt_ip") or "",
             "fresh": bool(last and now - last.get("ts", 0) <= STALE),
+            "venku": bool(last and last.get("temp_c") is not None),
             "station_ip": db.get_setting("ecowitt_station_ip") or "",
             "error": db.get_setting("ecowitt_error") or ""}
 

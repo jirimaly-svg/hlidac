@@ -204,6 +204,7 @@
     <span class="mono">{{ my_ip or 'adresa Raspberry Pi (např. 192.168.1.101)' }}</span>, Path <span class="mono">{{ e.path }}</span>, Port
     <span class="mono">{{ e.port }}</span>, Upload Interval 60 s. Data jdou přímo sem, ne přes cloud.
     Hlídač přijímá jen z místní sítě a jen od stanice, kterou přijmeš.
+    {% if e.approved and e.fresh and not e.venku %}<strong>Venkovní jednotka WS69 zatím nehlásí</strong> (teplota a vítr chybí). Zkontroluj, že je spárovaná (Čidla / Sensors ID v bráně, baterie, frekvence 868 MHz).{% endif %}
     {% if e.enabled and not e.running %}<strong>Příjem teď neběží</strong> (viz chyba výše, případně restartuj Hlídač).{% endif %}
     Na Linuxu instalace Hlídače povolí ve firewallu ufw výchozí port 8091; {% if e.port != 8091 %}pro port {{ e.port }} spusť: <span class="mono">sudo ufw allow from {{ my_net }} to any port {{ e.port }} proto tcp</span>{% else %}nic dalšího není potřeba{% endif %}.
     Stanici doporučuji v routeru rezervovat pevnou IP – data se přijímají jen ze schválené adresy.</p>
