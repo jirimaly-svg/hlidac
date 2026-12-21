@@ -128,10 +128,12 @@ Když Hlídač neběží, zařízení samo použije router (záložní DNS). Vr�
 ## Upozornění
 
 - **Nové zařízení v síti**: hlásí se od druhého skenu sítě (při prvním skenu je nové všechno).
-- **Nová doména**: zařízení se poprvé ptá na novou registrovatelnou doménu (`*.samsungacr.com` = jedna doména).
-  Během prvních 3 dnů od objevení zařízení se jeho domény jen „učí“ a neupozorňuje se na ně.
-  Domény ze seznamů reklamy, sledování a telemetrie se ve výchozím stavu nehlásí (bylo by jich moc),
-  ve statistikách ale jsou. Škodlivé domény (malware) se hlásí vždy.
+- **Nové domény za den** (od 1.37.0): jednou denně jedno upozornění na zařízení se seznamem registrovatelných
+  domén, na které se zařízení ptalo poprvé (`*.samsungacr.com` = jedna doména). Dřív se hlásila každá
+  doména zvlášť a tvořila skoro 90 % všech upozornění. Během prvních 3 dnů od objevení zařízení se jeho
+  domény jen „učí“. Domény ze seznamů reklamy, sledování a telemetrie se ve výchozím stavu nehlásí,
+  ve statistikách ale jsou. **Škodlivé domény (malware) se hlásí hned a samostatně.**
+- Nepřečtená upozornění starší 30 dní se sama označí jako přečtená, aby číslo v menu ukazovalo jen aktuální.
 - **Neobvyklé odesílání dat** (zařízení pošle ven mnohem víc než dřív, neznámé zařízení hned): upozornění
   říká i to, na které domény (a jakého druhu) se zařízení v té hodině ptalo nejvíc, v mobilu i na stránce
   Upozornění a v detailu zařízení. Když z té hodiny žádné dotazy nejsou, zařízení asi nepoužívá Hlídač

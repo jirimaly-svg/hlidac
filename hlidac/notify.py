@@ -181,6 +181,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.new_device and alert["severity"] != "info"   # síť pro hosty jen v seznamu
     if t == "new_domain":
         return st.malware if alert["severity"] == "high" else st.domains
+    if t == "new_domain_digest":
+        return st.domains     # souhrn nových domén do mobilu jen podle volby „nové domény“
     if t == "lte_outage":
         return st.outage_min > 0
     if t == "data_usage":
@@ -217,6 +219,7 @@ SENSOR_TYPES = ("sensor_silent", "sensor_back", "sensor_battery", "sensor_range"
 SHORT_TITLES = {
     "new_device": "Nové zařízení v síti",
     "new_domain": "Nová doména",
+    "new_domain_digest": "Nové domény za den",
     "lte_outage": "Výpadek internetu",
     "data_usage": "Spotřeba dat",
     "router_config": "Změna nastavení routeru",

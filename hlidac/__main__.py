@@ -216,6 +216,12 @@ class Services:
                 except Exception:
                     log.exception("Připomínka zálohy mimo kartu selhala")
             try:
+                from . import domain_digest
+                domain_digest.digest(self.db, self.cfg)
+                domain_digest.ack_stale(self.db)
+            except Exception:
+                log.exception("Souhrn nových domén selhal")
+            try:
                 from .health import hourly as health_hourly
                 health_hourly(self.db, list(self.cfg.dns_upstream), float(self.cfg.dns_timeout))
             except Exception:
