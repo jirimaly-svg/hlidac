@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.36.0 – 21. 12. 2026
+
+- Nová: na stránce Počasí přehled „Teď: dům a předpověď“ – aktuální hodnoty z vlastní stanice vedle modelu Open-Meteo pro obec (teplota, vlhkost, tlak, vítr, nárazy, srážky).
+
 ## 1.35.3 – 21. 12. 2026
 
 - Oprava: relativní tlak se už nedoplňuje absolutním tlakem (rozdíl je desítky hPa podle výšky).
