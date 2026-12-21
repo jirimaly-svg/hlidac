@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.35.2 – 21. 12. 2026
+
+- Oprava: hodina, ze které meteostanice poslala jen některé údaje (třeba jen tlak), už nepřebije předpověď Open-Meteo. Chybějící teplota, srážky a vítr se doplní z Open-Meteo, hodnoty stanice zůstávají přednostní.
+- Hodina jen s tlakem se nezapisuje do počasí a nepočítá se jako „den stanice“ při učení předpovědi.
+
 ## 1.35.1 – 19. 12. 2026
 
 - **Spolehlivější aktualizace.** Instalační skript při přípravě datové složky měnil vlastníka všech souborů najednou.
