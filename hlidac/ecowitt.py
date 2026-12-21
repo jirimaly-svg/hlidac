@@ -132,6 +132,10 @@ def parse(form: dict, received: float | None = None) -> dict:
     for k, (lo, hi) in RANGES.items():
         if m[k] is not None and not lo <= m[k] <= hi:
             m[k] = None
+    # vnitřní čidlo brány a teploměry WH31 (kanály 1–8), aby přehled Počasí ukázal všechna čidla
+    m["indoor"] = {"temp_c": _c(form, "tempinf"), "humidity": _f(form, "humidityin")}
+    m["kanaly"] = {str(n): {"temp_c": _c(form, f"temp{n}f"), "humidity": _f(form, f"humidity{n}")}
+                   for n in range(1, 9) if _f(form, f"temp{n}f") is not None}
     return m
 
 

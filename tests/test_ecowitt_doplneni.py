@@ -38,3 +38,10 @@ def test_formular_s_jen_vnitrni_teplotou_nebo_kanalem_se_prijme():
     assert ecowitt._has_measurement({"tempinf": "72"})
     assert ecowitt._has_measurement({"temp2f": "68"})
     assert not ecowitt._has_measurement({"PASSKEY": "x", "model": "GW2000A"})
+
+
+def test_vnitrni_cidlo_a_kanaly_jsou_v_posledním_měření():
+    m = ecowitt.parse({"PASSKEY": "x", "tempinf": "59.5", "humidityin": "61", "temp2f": "35.6", "humidity2": "90",
+                       "baromrelin": "29.98"})
+    assert m["indoor"] == {"temp_c": 15.3, "humidity": 61.0}
+    assert m["kanaly"] == {"2": {"temp_c": 2.0, "humidity": 90.0}}

@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.36.1 – 21. 12. 2026
+
+- Oprava: přehled „Teď: dům a předpověď“ ukazuje vnitřní čidlo brány a teploměry WH31 (kanály 1–8), ne jen venkovní jednotku WS69.
+
 ## 1.36.0 – 21. 12. 2026
 
 - Nová: na stránce Počasí přehled „Teď: dům a předpověď“ – aktuální hodnoty z vlastní stanice vedle modelu Open-Meteo pro obec (teplota, vlhkost, tlak, vítr, nárazy, srážky).
