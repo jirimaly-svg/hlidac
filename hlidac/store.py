@@ -286,12 +286,12 @@ class Recorder:
         deadline = time.monotonic() + self.FLUSH_SECONDS
         while len(batch) < self.MAX_BATCH:
             remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
+            if remaining <= 0 or self._stop.is_set():
+                break       # při vypínání dávku hned zapsat, ne čekat do konce intervalu
             try:
-                batch.append(self.queue.get(timeout=remaining))
+                batch.append(self.queue.get(timeout=min(remaining, 0.5)))
             except queue.Empty:
-                break
+                continue
         return batch
 
     def _run(self) -> None:
@@ -299,6 +299,15 @@ class Recorder:
             batch = self._next_batch()
             if batch:
                 self._write(batch)
+        # vypnutí (restart, aktualizace): zapsat, co zbylo ve frontě
+        rest: list[QueryEvent] = []
+        while True:
+            try:
+                rest.append(self.queue.get_nowait())
+            except queue.Empty:
+                break
+        if rest:
+            self._write(rest)
 
     # Zamčená databáze (záloha, údržba, jiný proces) bývá jen chvilková: dávku zkusit znovu,
     # než se zahodí. Čeká jen zapisovací vlákno - DNS odpovídá dál, nové dotazy čekají ve frontě.
