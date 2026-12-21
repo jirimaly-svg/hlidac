@@ -29,14 +29,16 @@
   <h3 style="margin:0 0 8px">Teď: dům a předpověď</h3>
   <table style="width:100%;border-collapse:collapse">
     <tr><th style="text-align:left"></th><th style="text-align:right">dům (stanice)</th><th style="text-align:right">Open-Meteo (obec)</th></tr>
-    <tr><td>teplota</td><td style="text-align:right">{{ L.get('temp_c')|num(1) }} °C</td><td style="text-align:right">{{ now.temperature_2m|num(1) if now else '—' }} °C</td></tr>
+    <tr><td>uvnitř (brána)</td><td style="text-align:right">{{ (L.get('indoor') or {}).get('temp_c')|num(1) }} °C · {{ (L.get('indoor') or {}).get('humidity')|num(0) }} %</td><td style="text-align:right">—</td></tr>
+    {% for k, v in (L.get('kanaly') or {}).items() %}<tr><td>venku – kanál {{ k }} (WH31)</td><td style="text-align:right">{{ v.get('temp_c')|num(1) }} °C · {{ v.get('humidity')|num(0) }} %</td><td style="text-align:right">—</td></tr>{% endfor %}
+    <tr><td>venku – WS69 teplota</td><td style="text-align:right">{{ L.get('temp_c')|num(1) }} °C</td><td style="text-align:right">{{ now.temperature_2m|num(1) if now else '—' }} °C</td></tr>
     <tr><td>vlhkost</td><td style="text-align:right">{{ L.get('humidity')|num(0) }} %</td><td style="text-align:right">{{ now.relative_humidity_2m|num(0) if now else '—' }} %</td></tr>
     <tr><td>tlak (hladina moře)</td><td style="text-align:right">{{ L.get('pressure_hpa')|num(1) }} hPa</td><td style="text-align:right">—</td></tr>
     <tr><td>vítr</td><td style="text-align:right">{{ L.get('wind_kmh')|num(0) }} km/h</td><td style="text-align:right">{{ now.wind_speed_10m|num(0) if now else '—' }} km/h</td></tr>
     <tr><td>nárazy</td><td style="text-align:right">{{ L.get('gust_kmh')|num(0) }} km/h</td><td style="text-align:right">{{ now.wind_gusts_10m|num(0) if now else '—' }} km/h</td></tr>
     <tr><td>srážky</td><td style="text-align:right">{{ L.get('rain_rate_mm')|num(1) }} mm/h</td><td style="text-align:right">{{ now.precipitation|num(1) if now else '—' }} mm</td></tr>
   </table>
-  <p class="small muted" style="margin:8px 0 0">Dům = měření brány (WS69 chybí, pak jsou větrem a srážkami pomlčky). Open-Meteo = model pro obec. Níže je předpověď.</p>
+  <p class="small muted" style="margin:8px 0 0">Dům = měření brány a jejích čidel; WS69 chybí, pak jsou venkovní vítr a srážky pomlčky. Open-Meteo = model pro obec. Níže je předpověď.</p>
 </div>
 {% endif %}
 
