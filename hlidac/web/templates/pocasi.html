@@ -23,6 +23,23 @@
 <div class="info-banner"><strong>Stahování počasí je vypnuté.</strong> Zapni ho a zadej obec dole na této stránce.</div>
 {% endif %}
 
+{% set L = (eco.last or {}) %}
+{% if now or L %}
+<div class="panel" id="dum-vs-predpoved" style="margin-bottom:16px">
+  <h3 style="margin:0 0 8px">Teď: dům a předpověď</h3>
+  <table style="width:100%;border-collapse:collapse">
+    <tr><th style="text-align:left"></th><th style="text-align:right">dům (stanice)</th><th style="text-align:right">Open-Meteo (obec)</th></tr>
+    <tr><td>teplota</td><td style="text-align:right">{{ L.get('temp_c')|num(1) }} °C</td><td style="text-align:right">{{ now.temperature_2m|num(1) if now else '—' }} °C</td></tr>
+    <tr><td>vlhkost</td><td style="text-align:right">{{ L.get('humidity')|num(0) }} %</td><td style="text-align:right">{{ now.relative_humidity_2m|num(0) if now else '—' }} %</td></tr>
+    <tr><td>tlak (hladina moře)</td><td style="text-align:right">{{ L.get('pressure_hpa')|num(1) }} hPa</td><td style="text-align:right">—</td></tr>
+    <tr><td>vítr</td><td style="text-align:right">{{ L.get('wind_kmh')|num(0) }} km/h</td><td style="text-align:right">{{ now.wind_speed_10m|num(0) if now else '—' }} km/h</td></tr>
+    <tr><td>nárazy</td><td style="text-align:right">{{ L.get('gust_kmh')|num(0) }} km/h</td><td style="text-align:right">{{ now.wind_gusts_10m|num(0) if now else '—' }} km/h</td></tr>
+    <tr><td>srážky</td><td style="text-align:right">{{ L.get('rain_rate_mm')|num(1) }} mm/h</td><td style="text-align:right">{{ now.precipitation|num(1) if now else '—' }} mm</td></tr>
+  </table>
+  <p class="small muted" style="margin:8px 0 0">Dům = měření brány (WS69 chybí, pak jsou větrem a srážkami pomlčky). Open-Meteo = model pro obec. Níže je předpověď.</p>
+</div>
+{% endif %}
+
 {% if now %}
 <div class="grid g4" style="margin-bottom:16px">
   <div class="panel stat"><div class="v">{{ now.temperature_2m|num(1) }}<span class="unit"> °C</span></div>
