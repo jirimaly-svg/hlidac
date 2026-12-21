@@ -6,10 +6,12 @@ from hlidac import store
 
 
 class _Rec:
-    FLUSH_SECONDS = store.Recorder.FLUSH_SECONDS
+    FLUSH_SECONDS = 15.0
     MAX_BATCH = store.Recorder.MAX_BATCH
 
     def __init__(self, items):
+        import threading
+        self._stop = threading.Event()
         self.queue = queue.Queue()
         for it in items:
             self.queue.put(it)
@@ -35,3 +37,19 @@ def test_davka_se_ukonci_i_bez_cekani_na_celou_dobu():
     t = time.monotonic()
     assert store.Recorder._next_batch(r) == [1]
     assert time.monotonic() - t < 5
+
+
+def test_pri_vypinani_se_davka_zapise_hned():
+    r = _Rec([1, 2])
+    r.FLUSH_SECONDS = 60.0
+    r._stop.set()
+    t = time.monotonic()
+    assert store.Recorder._next_batch(r) == [1]       # nečeká 60 s, vrátí hned
+    assert time.monotonic() - t < 2
+
+
+def test_vychozi_interval_v_produkci_je_15_s():
+    import importlib
+    import hlidac.store as st
+    src = (importlib.util.find_spec("hlidac.store").origin)
+    assert "FLUSH_SECONDS = 15.0" in open(src, encoding="utf-8").read()
