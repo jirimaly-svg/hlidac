@@ -25,3 +25,16 @@ def test_hodnota_stanice_se_nepřepisuje():
 
 def test_neznamy_zdroj_se_ignoruje():
     assert weather._merge_by_ts([_row(300, "jiny", temp_c=1.0)]) == {}
+
+
+def test_absolutni_tlak_se_nebere_jako_relativni():
+    m = ecowitt.parse({"tempf": "50", "baromabsin": "29.50"})
+    assert m["pressure_hpa"] is None
+    m2 = ecowitt.parse({"tempf": "50", "baromrelin": "29.92"})
+    assert m2["pressure_hpa"] == 1013.2
+
+
+def test_formular_s_jen_vnitrni_teplotou_nebo_kanalem_se_prijme():
+    assert ecowitt._has_measurement({"tempinf": "72"})
+    assert ecowitt._has_measurement({"temp2f": "68"})
+    assert not ecowitt._has_measurement({"PASSKEY": "x", "model": "GW2000A"})

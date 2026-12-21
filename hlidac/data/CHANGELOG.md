@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.35.3 – 21. 12. 2026
+
+- Oprava: relativní tlak se už nedoplňuje absolutním tlakem (rozdíl je desítky hPa podle výšky).
+- Příjem přijme i formulář, který má jen vnitřní teplotu nebo teploměr na kanálu (WH31), a ne jen venkovní jednotku.
+- Na stránce Počasí se ukáže, když venkovní jednotka WS69 nehlásí teplotu a vítr.
+
 ## 1.35.2 – 21. 12. 2026
 
 - Oprava: hodina, ze které meteostanice poslala jen některé údaje (třeba jen tlak), už nepřebije předpověď Open-Meteo. Chybějící teplota, srážky a vítr se doplní z Open-Meteo, hodnoty stanice zůstávají přednostní.
