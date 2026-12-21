@@ -406,6 +406,9 @@ def aggregate(db, now: float | None = None, hours_back: int = 48) -> int:
                 hourly = [r["rain_hour_mm"] for r in g if r["rain_hour_mm"] is not None]
                 precip = hourly[-1] if hourly else None
             gusts = [r["gust_kmh"] for r in g if r["gust_kmh"] is not None]
+            if all(v is None for v in (_avg(r["temp_c"] for r in g), _avg(r["humidity"] for r in g),
+                                       precip, _avg(r["wind_kmh"] for r in g))):
+                continue                    # hodina jen s tlakem: nic k zapsání, počasí zůstane z Open-Meteo
             conn.execute(
                 "INSERT INTO weather(ts, source, temp_c, humidity, precip_mm, snow_cm, code, wind_kmh, gust_kmh, "
                 "pressure_hpa) VALUES(?, 'ecowitt', ?, ?, ?, NULL, NULL, ?, ?, ?) ON CONFLICT(ts, source) DO UPDATE SET "

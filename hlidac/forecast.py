@@ -72,7 +72,8 @@ def archive(conn, rows: list[tuple], now: float) -> int:
 
 
 def _station_hours(conn, since: int) -> int:
-    return conn.execute("SELECT COUNT(*) FROM weather WHERE source='ecowitt' AND ts>=?", (since,)).fetchone()[0]
+    return conn.execute("SELECT COUNT(*) FROM weather WHERE source='ecowitt' AND temp_c IS NOT NULL AND ts>=?",
+                        (since,)).fetchone()[0]
 
 
 def _pairs(conn, since: int, until: int, source: str) -> list[dict]:
@@ -127,7 +128,7 @@ def learn(db, now: float | None = None, days: int = 120) -> dict:
         conn.execute("DELETE FROM weather_forecast_archive WHERE ts < ?", (now - ARCHIVE_DAYS * 86400,))
         station_days = conn.execute(
             "SELECT COUNT(DISTINCT date(ts, 'unixepoch', 'localtime')) FROM weather "
-            "WHERE source='ecowitt' AND ts>=?", (since,)).fetchone()[0]
+            "WHERE source='ecowitt' AND temp_c IS NOT NULL AND ts>=?", (since,)).fetchone()[0]
         pairs = _pairs(conn, since, now, "ecowitt") if station_days >= MIN_STATION_DAYS else []
     model = {"computed": now, "station_days": station_days, "ready": False,
              "temp": {}, "gust": {}, "precip": {}, "pairs": len(pairs)}

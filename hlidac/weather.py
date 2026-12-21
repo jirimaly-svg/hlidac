@@ -408,16 +408,29 @@ class _M:
         return getattr(self, key, default)
 
 
+def _merge_by_ts(rows) -> dict[int, dict]:
+    """Jeden řádek na hodinu: vlastní stanice má přednost, ale prázdná pole (třeba teplota, když stanice
+    poslala jen tlak) se doplní z dalšího zdroje. Bez toho by částečný řádek stanice přebil celou hodinu."""
+    by_ts: dict[int, list] = {}
+    for r in rows:
+        r = dict(r)
+        if r["source"] in SOURCE_PRIORITY:
+            by_ts.setdefault(r["ts"], []).append(r)
+    merged: dict[int, dict] = {}
+    for ts, cands in by_ts.items():
+        cands.sort(key=lambda r: SOURCE_PRIORITY.index(r["source"]))
+        out = dict(cands[0])
+        for other in cands[1:]:
+            for k, v in other.items():
+                if k not in ("ts", "source") and out.get(k) is None and v is not None:
+                    out[k] = v
+        merged[ts] = out
+    return merged
+
+
 def weather_hours(conn, since: int) -> tuple[dict[int, dict], dict[int, dict]]:
     """Počasí po hodinách od ``since`` (vlastní stanice má přednost) a srážky na trase k vysílači."""
-    weather: dict[int, dict] = {}
-    for r in conn.execute("SELECT * FROM weather WHERE ts>=? ORDER BY ts", (since - 86400,)):
-        r = dict(r)
-        if r["source"] not in SOURCE_PRIORITY:
-            continue
-        cur = weather.get(r["ts"])
-        if cur is None or SOURCE_PRIORITY.index(r["source"]) < SOURCE_PRIORITY.index(cur["source"]):
-            weather[r["ts"]] = r
+    weather = _merge_by_ts(conn.execute("SELECT * FROM weather WHERE ts>=? ORDER BY ts", (since - 86400,)))
     paths = {r["ts"]: dict(r) for r in conn.execute("SELECT * FROM weather_path WHERE ts>=?", (since - 86400,))}
     return weather, paths
 
@@ -724,14 +737,7 @@ def history(conn, days: int = 7, now: float | None = None) -> dict:
     (medián SNR, podíl problémových měření) - pro graf na stránce Počasí."""
     now = int(now or time.time())
     since = now - days * 86400
-    wx: dict[int, dict] = {}
-    for r in conn.execute("SELECT * FROM weather WHERE ts>? ORDER BY ts", (since,)):
-        r = dict(r)
-        if r["source"] not in SOURCE_PRIORITY:
-            continue
-        cur = wx.get(r["ts"])
-        if cur is None or SOURCE_PRIORITY.index(r["source"]) < SOURCE_PRIORITY.index(cur["source"]):
-            wx[r["ts"]] = r
+    wx = _merge_by_ts(conn.execute("SELECT * FROM weather WHERE ts>? ORDER BY ts", (since,)))
     lte: dict[int, list] = {}
     for m in conn.execute("SELECT ts, snr, verdict FROM lte_measurements WHERE ts>? AND verdict != 'BEZ SÍTĚ'",
                           (since - 3600,)):
