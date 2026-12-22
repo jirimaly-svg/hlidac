@@ -129,6 +129,7 @@ def test_weather_page(svc, net):
     c.post("/setup", data={"password": "tajneheslo", "password2": "tajneheslo"})
     page = c.get("/pocasi").text
     assert "Stahování počasí je vypnuté" in page and 'href="/pocasi"' in page
+    assert "Slunce a Měsíc" not in page          # bez polohy se nepočítá
     net["forecast"] = _forecast(int(__import__("time").time()) // H * H)
     r = c.post("/connection/weather", data={"enabled": "1", "warn": "1", "place": "Kamenice", "back": "pocasi"})
     assert r.url.path == "/pocasi" and weather.warnings_enabled(svc.db)
@@ -136,6 +137,7 @@ def test_weather_page(svc, net):
     page = c.get("/pocasi?days=3").text
     assert "Předpověď" in page and "slabý déšť" in page and "drawWeather(3)" in page
     assert "upozornit na bouřku" in page
+    assert "Slunce a Měsíc" in page and "Příští úplňky" in page and "východ slunce" in page
     # uložení z Připojení drží varování (formulář je stejný)
     c.post("/connection/weather", data={"enabled": "1", "warn": "1", "place": weather.location(svc.db)["place"],
                                         "back": "connection"})

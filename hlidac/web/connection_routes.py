@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from datetime import datetime
 from urllib.parse import quote
@@ -12,6 +13,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from .. import cause, fwcheck, health, lte, outbound, queries, routercheck, sms, traffic, weather, weather_deep, weather_path
 from .app import verify_password
 from .presun import z_stranky, zpet
+
+log = logging.getLogger(__name__)
 
 # „Pustit mě do routeru“ se vrací na stránku, ze které tlačítko přišlo. Jen pevné hodnoty,
 # žádná volná adresa (nešlo by z toho udělat přesměrování jinam); cokoli jiného = /connection.
@@ -220,6 +223,15 @@ def register(app: FastAPI, ctx) -> None:
         with db.session() as conn:
             ctx["cell"] = weather_path.current_cell(conn)
         ctx["fmodel"] = forecast.load_model(db)
+        ctx["astro"] = None
+        wx_status = weather.status(db)           # jednou: poloha pro Slunce a Měsíc i pro šablonu
+        loc = wx_status["location"]
+        if loc:
+            try:
+                from .. import astro
+                ctx["astro"] = astro.today(loc["lat"], loc["lon"])
+            except Exception:
+                log.exception("Výpočet slunce a Měsíce selhal")
         ctx["eco"] = ecowitt.status(db)
         ctx["eco"]["running"] = bool(getattr(svc, "ecowitt", None) and svc.ecowitt.running)
         from .. import netutil
@@ -229,7 +241,7 @@ def register(app: FastAPI, ctx) -> None:
         ctx["deep"] = weather_deep.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
         ctx["deep_verdicts"] = weather_deep.DEEP_VERDICTS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
-                      wx_status=weather.status(db), wx_verdicts=weather.VERDICTS, tv_verdicts=weather.TV_VERDICTS,
+                      wx_status=wx_status, wx_verdicts=weather.VERDICTS, tv_verdicts=weather.TV_VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
 
     @app.post("/pocasi/ecowitt")
