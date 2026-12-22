@@ -29,6 +29,7 @@ Podrobnosti ke každé funkci jsou v [uživatelské příručce](docs/PRIRUCKA.m
 - **LTE a počasí** – signál, odezva, výpadky, [mapa, kdy je LTE horší](docs/PRIRUCKA.md#mapa-kdy-je-lte-horší) (den × hodina) a vliv počasí na připojení, výhled na 48 h: [Kvalita připojení (LTE)](docs/PRIRUCKA.md#kvalita-připojení-lte), [Počasí a LTE](docs/PRIRUCKA.md#počasí-a-lte).
 - **Meteostanice** – vlastní Ecowitt (WS69, GW2000, WH31) přímo po domácí síti: [Vlastní meteostanice Ecowitt](docs/PRIRUCKA.md#vlastní-meteostanice-ecowitt).
 - **Čidla a včelí váha** – příjem měření z vlastních zařízení, upozornění na roj a slabou baterii, stažení hodnot do Excelu (CSV), změny váhy úlů v [týdenním souhrnu](docs/PRIRUCKA.md#týdenní-souhrn), výpadky proudu jako šedé pruhy v grafech: [Vlastní čidla](docs/PRIRUCKA.md#vlastní-čidla), [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md).
+- **Zahrada a včelín** – víkendová okna pro prohlídku úlů, kdy sít a sázet (podle předpovědi a teploty půdy), připomínky řezu a česneku, deník prací a volitelné upozornění; prahy jsou zatím neověřený návrh: [Zahrada a včelín](docs/PRIRUCKA.md#zahrada-a-včelín).
 - **TV signál** – měření DVB-T2 přes USB tuner: [Televizní signál (DVB-T2)](docs/PRIRUCKA.md#televizní-signál-dvb-t2).
 - **Wi-Fi mapa** – síla Wi-Fi na pozemku a druhá vrstva pro dosah LoRa 868 MHz (včelí váha), přepínač nahoře na stránce Mapa Wi-Fi v menu. Bod jde zadat i podle GPS souřadnic, ale jen když je podkladem snímek z ČÚZK (u vlastního obrázku ne).
 - **Hlídání webů** – dostupnost vlastních webů (Správa SSZ, StockWatcher), oddíl Hlídání webů na stránce [Upozornění do mobilu](docs/PRIRUCKA.md#hlídání-webů) (menu Ochrana).
@@ -154,10 +155,11 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 | Dokument | Co v něm je |
 |---|---|
 | stránka **Kde co najdu** (`/kde`, menu Systém) | rejstřík všeho, co Hlídač umí, s odkazy na stránky a oddíly; stejné funkce najde i hledání nahoře (např. „heslo k routeru“, „Telegram“, „Výpadky“, „Spotřeba dat“) |
-| [docs/PRIRUCKA.md](docs/PRIRUCKA.md) | uživatelská příručka: upozornění, LTE a počasí, meteostanice, čidla, TV, zálohy, aktualizace, Tailscale, API, vývoj |
+| [docs/PRIRUCKA.md](docs/PRIRUCKA.md) | uživatelská příručka: upozornění, LTE a počasí, meteostanice, zahrada a včelín, čidla, TV, zálohy, aktualizace, Tailscale, API, vývoj |
 | [docs/VYDANI.md](docs/VYDANI.md) | vydání ověřené verze, aktualizace a kontrola po ní (`overit`), návrat při chybě |
 | [docs/PRECHOD_NA_RASPBERRY.md](docs/PRECHOD_NA_RASPBERRY.md) | reinstalace Raspberry Pi od nuly, náhradní karta, obnova ze zálohy |
 | [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) | architektura, tabulka modulů, plán fází |
+| [docs/ZAHRADA_VCELY.md](docs/ZAHRADA_VCELY.md) | zahrada a včelín: pravidla, prahy plodin, rozhodnutí |
 | [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md) | včelí váha: co dělá, schéma, rozhodnutí |
 | [docs/ZAPOJENI.md](docs/ZAPOJENI.md) | zapojení, kusovník a montáž hardwaru (včelí váha, meteostanice) |
 | [firmware/vceli-vaha/README.md](firmware/vceli-vaha/README.md) | firmware včelí váhy: nahrání, nastavení, rádio, piny |

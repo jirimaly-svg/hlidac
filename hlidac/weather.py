@@ -43,7 +43,8 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 HOURLY = ("temperature_2m", "relative_humidity_2m", "precipitation", "snowfall",
           "weather_code", "wind_speed_10m", "wind_gusts_10m")
-FORECAST_EXTRA = ("precipitation_probability",)
+# Půda (od 1.39.0, pro zahradu): přidáno NA KONEC, aby se nezměnilo pořadí hodnot, které čte archiv předpovědí.
+FORECAST_EXTRA = ("precipitation_probability", "soil_temperature_6cm", "soil_moisture_3_to_9cm")
 CURRENT = ("temperature_2m", "relative_humidity_2m", "precipitation", "snowfall", "weather_code",
            "wind_speed_10m", "wind_gusts_10m")
 FORECAST_DAYS = 3
@@ -210,7 +211,8 @@ def parse_hourly(data: dict, now: float) -> list[tuple]:
 
 
 def parse_forecast(data: dict, now: float) -> list[tuple]:
-    """Hodiny po „teď“: (ts, temp, vlhkost, srážky, sníh, kód, vítr, nárazy, pravděpodobnost srážek)."""
+    """Hodiny po „teď“: (ts, temp, vlhkost, srážky, sníh, kód, vítr, nárazy, pravděpodobnost srážek,
+    teplota půdy v 6 cm, vlhkost půdy 3–9 cm v m³/m³). Nové hodnoty vždy jen na konec n-tice."""
     h = data.get("hourly")
     if not isinstance(h, dict) or not isinstance(h.get("time"), list):
         return []
@@ -223,8 +225,9 @@ def parse_forecast(data: dict, now: float) -> list[tuple]:
     for i, t in enumerate(h["time"]):
         if not isinstance(t, int) or isinstance(t, bool) or t % 3600 or t <= now:
             continue
-        temp, hum, precip, snow, code, wind, gust, prob = (_num(c[i]) for c in cols)
-        rows.append((t, temp, hum, precip, snow, int(code) if code is not None else None, wind, gust, prob))
+        temp, hum, precip, snow, code, wind, gust, prob, soil_t, soil_m = (_num(c[i]) for c in cols)
+        rows.append((t, temp, hum, precip, snow, int(code) if code is not None else None, wind, gust, prob,
+                     soil_t, soil_m))
     return rows
 
 
@@ -243,7 +246,8 @@ def store_forecast(conn, rows: list[tuple], fetched: int) -> None:
     conn.execute("DELETE FROM weather_forecast")
     conn.executemany(
         "INSERT INTO weather_forecast(ts, temp_c, humidity, precip_mm, snow_cm, code, wind_kmh, gust_kmh, "
-        "precip_prob, fetched) VALUES(?,?,?,?,?,?,?,?,?,?)", [(*r, fetched) for r in rows])
+        "precip_prob, soil_temp_c, soil_moisture, fetched) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        [(*r[:11], *([None] * (11 - len(r))), fetched) for r in rows])
 
 
 def store(conn, rows: list[tuple], source: str = "open-meteo") -> int:

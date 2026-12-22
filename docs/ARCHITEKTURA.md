@@ -44,6 +44,8 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, s vlastní stanicí Ecowitt zůstává zálohou a zdrojem předpovědi) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu); vysílač a počasí na trase k němu v `weather_path.py`, hlubší rozbor (zpoždění po dešti, námraza, sezóna, přepínání buněk) v `weather_deep.py` |
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |
 | `astro.py` | východ a západ slunce, délka dne, fáze Měsíce a úplňky pro polohu z nastavení počasí; místní výpočet bez internetu (NOAA, Meeus) |
+| `garden.py` | zahrada a včelín: víkendová okna pro úly a dny pro výsev podle nočních minim z předpovědi; zimní připomínky; deník prací (`garden_log`) |
+| `garden_notify.py` | denní upozornění na zahradu a včelín přes `notify.py` (zapíná se `garden_enabled`, nejvýš jednou denně) |
 | `domain_digest.py` | denní souhrn nových domén (jedno upozornění na zařízení a den, z `device_domains.first_seen`); škodlivé domény hlásí hned `store.py`; nepřečtená upozornění starší 30 dní označí jako přečtená |
 | `ecowitt.py` | volitelný HTTP příjem z meteostanice Ecowitt (protokol Customized/Ecowitt), jen z LAN a jen od schválené stanice; hodinové souhrny do `weather` (`source='ecowitt'`), trend tlaku |
 | `sensors.py` | volitelný HTTP příjem z vlastních čidel (JSON, port 8092, jen z LAN, přijetí čidla a otisk tokenu), tabulky `sensors` a `sensor_readings`, upozornění (nehlásí, baterie, rozsah, náhlá změna, údržba), od 1.32.0 `export_csv` (CSV pro Excel, route `GET /cidla/{id}/export.csv`, za přihlášením) |
@@ -82,8 +84,9 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
 - **upozornění a seznamy:** `alerts`, `list_sources`, `list_entries`,
 - **router a LTE:** `lte_measurements`, `lte_cells`, `lte_traffic`, `router_clients`, `wifi_events`,
   `traffic_counters`, `device_traffic`, `sms`,
-- **počasí:** `weather`, `weather_path`, `weather_forecast`, `weather_forecast_archive`, `ecowitt_raw`,
+- **počasí:** `weather`, `weather_path`, `weather_forecast` (od schématu 14 sloupce `soil_temp_c`, `soil_moisture`), `weather_forecast_archive`, `ecowitt_raw`,
 - **čidla:** `sensors`, `sensor_readings`, `sensor_notes`, mapa Wi-Fi `wifi_map_points` (od schématu 13 sloupec `layer`, výchozí `wifi`; `band` v plánu 5j je pásmo Wi-Fi, ne vrstva),
+- **zahrada a včelín:** `garden_log` (deník prací, od schématu 14, jen přidávání),
 - **vytížení počítače:** `system_load` (od schématu 11, drží se 30 dní),
 - **nastavení:** `settings`.
 
@@ -127,7 +130,7 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
      kartě; šifrované jsou zálohy, které kartu opouštějí (`sifra.py`).
      Na 3B+ nepatří lokální AI a režim brány. Slabé místo je SD karta → týdenní stažení zálohy a náhradní karta;
      po dostavbě PC automatické kopírování záloh na PC.
-   - **5a – příjem čidel (hotovo):** `hlidac/sensors.py`, JSON `{sensor, metrics, battery_v, rssi}`, jen z LAN,
+   - **5a – příjem čidel (hotovo):** `hlidac/sensors.py`, JSON `{sensor, token, values, battery_v, rssi}`, jen z LAN,
      schválení čidla a token jen v DB; upozornění mimo rozsah, náhlá změna, nehlásí, slabá baterie (viz tabulka modulů).
    - **5e – Ecowitt GW2000 (kód hotový, na hardwaru neověřeno):** venkovní WS69 na plotě (~1,5 m) + brána GW2000 + WH31
      jsou objednané. Venkovní stanice jde přes `ecowitt.py`, přídavná čidla (WN31/WH31, WN34, půda) a baterie přes

@@ -13,6 +13,9 @@ definice agentů v `.claude/agents/`. Tenhle soubor drží přehled rolí a otev
 | `zapojeni` | Opus | zapojení a montáž hardwaru, kusovníky, postupy | `docs/ZAPOJENI.md`, zapojení v README firmwaru, „Hlavní díly“ ve `VCELI_VAHA.md` |
 | `dokumentace` | Sonnet | soulad dokumentace s kódem a rozhodnutími v obou repozitářích | jen `*.md` |
 | `poradce` | Opus | rizikové změny (DNS, aktualizace, tajemství) | nic, jen radí |
+| `zahrada` | Sonnet | pravidla pro výsevy a výsadby z předpovědi, kalendář plodin | `garden.py`, `garden.toml` (až vznikne), testy zahrady |
+| `vcely` | Sonnet | pravidla pro prohlídky úlů (jen víkendy) a deník prohlídek | `bees.py` (až vznikne; pravidla jsou zatím v `garden.py`), testy včel |
+| `upozorneni` | Sonnet | text a plán denního souhrnu pro zahradu a včelín | `garden_notify.py`, testy upozornění |
 | `mapovac`, `logy` | Haiku | hledání v kódu, čtení logů | nic |
 
 Rozhoduje uživatel: velká změna směru, nákup dílů, sloučení PR („slouč“).

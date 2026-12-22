@@ -35,6 +35,9 @@ Specialisté (mění jen soubory své oblasti, nic necommitují):
 - **`lora` (Sonnet)** – LoRa spoj a firmware včelí váhy (Heltec V4.3), rádio, spotřeba, předání do příjmu čidel.
 - **`zapojeni` (Opus)** – návrh zapojení a montáže hardwaru, schémata, kusovníky, montážní postupy.
 - **`dokumentace` (Sonnet)** – kontrola a sjednocení dokumentace Hlídače i Hubu podle kódu a rozhodnutí.
+- **`zahrada` (Sonnet)** – pravidla pro výsevy a výsadby podle nočních minim z předpovědi (`garden.py`, kalendář plodin).
+- **`vcely` (Sonnet)** – pravidla pro prohlídky úlů jen o víkendu a deník prohlídek (`bees.py`, až vznikne).
+- **`upozorneni` (Sonnet)** – text a plán denního souhrnu pro zahradu a včelín (`garden_notify.py`).
 
 Pravidla týmu:
 - Jedna oblast = jeden specialista. Sdílené soubory (`sensors.py`, `db.py`, `config.py`, `notify.py`,

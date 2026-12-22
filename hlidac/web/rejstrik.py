@@ -107,6 +107,8 @@ POLOZKY: tuple[Polozka, ...] = (
     # Počasí a čidla
     _p(P, "Počasí", "/pocasi", aliasy=("předpověď", "meteostanice")),
     _p(P, "Předpověď počasí", "/pocasi", "predpoved", aliasy=("předpověď na dny",)),
+    _p(P, "Zahrada a včelín", "/pocasi", "zahrada", "kdy k úlům, kdy sázet, deník prací",
+       aliasy=("včely", "úly", "výsev", "sázení", "deník")),
     _p(P, "Mapa srážek", "/pocasi", "mapa", aliasy=("radar", "srážky", "déšť")),
     _p(P, "Počasí a LTE v čase", "/pocasi", "historie", "počasí a kvalita LTE po hodinách",
        aliasy=("historie počasí",)),
