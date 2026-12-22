@@ -43,12 +43,12 @@ včelaře a zahrádkáře (prohlídky úlů, výsevy, sklizně), aby se dalo zp�
 - `pytest -q` v GitHub Actions (testy pravidel a víkendového filtru, testy migrace, testy výpisu panelu).
 - Ruční ověření na Raspberry Pi až po nasazení; do té doby se hardwarové chování nehlásí jako ověřené.
 
-## Otevřené otázky pro uživatele
-1. **Prahy:** jaká teplota a vítr jsou pro včely OK? (Výchozí návrh: od 15 °C, vítr do 5 m/s, bez deště.)
-2. **Plodiny:** které výsevy a výsadby se mají sledovat? (Výchozí návrh: rajčata, papriky, okurky, cukety.)
-3. **Upozornění:** stačí jedno denní souhrnné, nebo chcete i okamžitá (např. když přijde vhodné víkendové okno)?
-4. **Počet úlů:** kvůli deníku a evidenci prohlídek.
+## Rozhodnutí uživatele (22. 12. 2026)
+- **Počet úlů:** cca 3. Po zimě se uvidí, jestli přibudou.
+- **Plodiny:** rajčata, papriky, cesnek, cibule, řepa, brambory, bylinky.
+- **Zimní práce v zahradě:** řez jabloní a vinné révy. Do modulu přidat jako sezónní připomínky, ne jako výsev.
+- Prahy pro včely (výchozí návrh 15 °C, vítr do 5 m/s, bez deště) a počet upozornění (výchozí návrh: jedno denní souhrnné) zatím nepotvrzeny. Do doby potvrzení se používají výchozí návrhy.
 
 ## Poznámky k repozitáři
-- Agenti: v této větvi jsou odstraněni všichni kromě `poradce` (volba 1). Odkazy na ně v `CLAUDE.md`, `docs/TYM.md`
+- Agenti: větev obsahuje všech sedm původních agentů a tři nové (`zahrada`, `vcely`, `upozorneni`). Odkazy na ně v `CLAUDE.md`, `docs/TYM.md`
   a v `AI-Agent-Hub` je potřeba v samostatném PR sladit.
