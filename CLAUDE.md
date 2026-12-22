@@ -14,6 +14,12 @@ architektura a plán fází v `docs/ARCHITEKTURA.md`.
   Číslo je jen informativní: aktualizace se řídí commitem na větvi `stabilni`, ne číslem verze.
 - **Databáze:** migrace jen přidávají (pravidlo u `MIGRATIONS` v `db.py`) – návrat na předchozí verzi musí
   fungovat se stejnou DB. Nevratná změna dat ani ruční krok uživatele při aktualizaci nejsou povolené.
+- **Šetřit kredity (rozhodl uživatel 22. 12. 2026):** drobné opravy nesloučovat každou zvlášť. Sbírat je do jedné
+  větve a jednoho PR a sloučit najednou, až je jich víc nebo když uživatel napíše „slouč“. Samostatný PR jen
+  pro opravu, která doma něco rozbíjí (internet, DNS, ztráta dat). Agenty a poradce volat jen tam, kde to
+  pravidla výslovně vyžadují, nebo když o to uživatel požádá.
+- Systém tvoří jen Hlídač (Raspberry Pi) a herní PC s Hubem, který data čte, vyhodnocuje a navrhuje změny.
+  Home Assistant ne. Rozhoduje uživatel.
 - Před dokončením úlohy: `pytest -q` (v cloudové relaci spustit, když to jde) a nový test ke každé opravě nebo funkci v `tests/`.
 
 ## Hlavní architekt a tým
