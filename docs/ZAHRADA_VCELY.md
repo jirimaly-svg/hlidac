@@ -1,6 +1,9 @@
 # Zahrada a včelín: plán modulu
 
-Stav: **návrh k odsouhlasení** (větev `feature/zahrada-vcely`, bez kódu). Cílová verze po implementaci: MINOR (1.39.0).
+Stav: **jádro implementováno** ve verzi 1.39.0 (větev `feature/zahrada-vcely`, zatím nepushnuto, bez PR).
+Hotovo: `garden.py` (pravidla, deník), `garden_notify.py` (denní upozornění), tabulka `garden_log`, testy.
+Zbývá: `bees.py` a agent `vcely` (zatím jen pravidla v `garden.py`), panel na stránce Počasí, přepínač v nastavení,
+konfigurace plodin v `garden.toml` (zatím v kódu jako `CROPS`), ověření na skutečných datech.
 
 ## Cíl
 Hlídač z předpovědi počasí navrhne, kdy jít k včelám a co zasít, a pošle o tom upozornění. Zároveň vede deník

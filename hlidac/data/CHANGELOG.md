@@ -3,6 +3,13 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.39.0 – 22. 12. 2026
+
+- Nová: zahrada a včelín. Hlídač z předpovědi počasí navrhuje víkendová okna pro prohlídku úlů (od 15 °C, vítr do 5 m/s, bez deště) a dny, kdy noční minimum dovolí výsev nebo výsadbu rajčat, paprik, okurek, cibule, řepy, brambor a bylinek. Zimní připomínky: řez jabloní a vinné révy, výsadba česneku.
+- Nové: deník zahrady a včelína (prohlídky úlů, výsevy, výsadby, sklizně, řez). Záznamy se přidávají jen, nic se nemaže.
+- Upozornění na zahradu se zapíná v nastavení (výchozí je vypnuto) a chodí nejvýš jednou denně, po ránu a mimo noční klid. Každé upozornění říká, že jde o předpověď.
+- Prahy jsou zatím výchozí návrh a nejsou ověřené na skutečném včelíně ani na zahradě.
+
 ## 1.38.0 – 22. 12. 2026
 
 - Nová: na stránce Počasí panel „Slunce a Měsíc“ – východ a západ slunce dnes i zítra, délka dne, fáze Měsíce s osvětlením a tři příští úplňky. Počítá se přímo v Hlídači z polohy obce, bez internetu.

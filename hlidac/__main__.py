@@ -243,6 +243,11 @@ class Services:
                 except Exception:
                     log.exception("Stažení počasí selhalo")
                 try:
+                    from . import garden_notify
+                    garden_notify.daily(self.db)
+                except Exception:
+                    log.exception("Upozornění na zahradu selhalo")
+                try:
                     from . import ecowitt, forecast
                     if ecowitt.enabled(self.db):
                         ecowitt.aggregate(self.db)
