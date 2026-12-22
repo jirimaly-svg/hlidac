@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.38.0 – 22. 12. 2026
+
+- Nová: na stránce Počasí panel „Slunce a Měsíc“ – východ a západ slunce dnes i zítra, délka dne, fáze Měsíce s osvětlením a tři příští úplňky. Počítá se přímo v Hlídači z polohy obce, bez internetu.
+
 ## 1.37.0 – 22. 12. 2026
 
 - Upozornění na nové domény chodí jednou denně jako souhrn: jedno upozornění na zařízení se seznamem domén. Dřív přišlo upozornění za každou doménu a tvořila skoro 90 % všech upozornění.

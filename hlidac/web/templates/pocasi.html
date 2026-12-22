@@ -23,6 +23,21 @@
 <div class="info-banner"><strong>Stahování počasí je vypnuté.</strong> Zapni ho a zadej obec dole na této stránce.</div>
 {% endif %}
 
+{% if astro %}{% set S = astro.sun %}{% set M = astro.moon %}
+<div class="panel" id="slunce-mesic" style="margin-bottom:16px">
+  <h3 style="margin:0 0 8px">Slunce a Měsíc</h3>
+  <div class="grid g4">
+    <div><div class="small muted">východ slunce</div><strong>{{ S.sunrise.strftime('%H:%M') if S.sunrise else '—' }}</strong>
+      <span class="small muted">· zítra {{ astro.sun_tomorrow.sunrise.strftime('%H:%M') if astro.sun_tomorrow.sunrise else '—' }}</span></div>
+    <div><div class="small muted">západ slunce</div><strong>{{ S.sunset.strftime('%H:%M') if S.sunset else '—' }}</strong>
+      <span class="small muted">· zítra {{ astro.sun_tomorrow.sunset.strftime('%H:%M') if astro.sun_tomorrow.sunset else '—' }}</span></div>
+    <div><div class="small muted">délka dne</div><strong>{% if S.day_length_s %}{{ (S.day_length_s // 3600)|int }} h {{ ((S.day_length_s % 3600) // 60)|int }} min{% else %}—{% endif %}</strong></div>
+    <div><div class="small muted">Měsíc</div><strong>{{ M.name }}</strong> <span class="small muted">· osvětlení {{ M.illumination }} %</span></div>
+  </div>
+  <p class="small muted" style="margin:8px 0 0">Příští úplňky: {% for t in astro.full_moons %}{{ t.strftime('%d. %m. %Y %H:%M') }}{% if not loop.last %} · {% endif %}{% endfor %}.
+    Počítáno v Hlídači z polohy obce, bez internetu (přesnost řádově minuty).</p>
+</div>
+{% endif %}
 {% set L = (eco.last or {}) %}
 {% if now or L %}
 <div class="panel" id="dum-vs-predpoved" style="margin-bottom:16px">
