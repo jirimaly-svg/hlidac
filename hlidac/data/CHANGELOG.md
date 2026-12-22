@@ -5,10 +5,12 @@ Nejnovější verze je nahoře.
 
 ## 1.39.0 – 22. 12. 2026
 
-- Nová: zahrada a včelín. Hlídač z předpovědi počasí navrhuje víkendová okna pro prohlídku úlů (od 15 °C, vítr do 5 m/s, bez deště) a dny, kdy noční minimum dovolí výsev nebo výsadbu rajčat, paprik, okurek, cibule, řepy, brambor a bylinek. Zimní připomínky: řez jabloní a vinné révy, výsadba česneku.
-- Nové: deník zahrady a včelína (prohlídky úlů, výsevy, výsadby, sklizně, řez). Záznamy se přidávají jen, nic se nemaže.
-- Upozornění na zahradu se zapíná v nastavení (výchozí je vypnuto) a chodí nejvýš jednou denně, po ránu a mimo noční klid. Každé upozornění říká, že jde o předpověď.
-- Prahy jsou zatím výchozí návrh a nejsou ověřené na skutečném včelíně ani na zahradě.
+- Nová: na stránce Počasí panel **Zahrada a včelín**. Z předpovědi navrhuje víkendová okna pro prohlídku úlů (duben–září, od 15 °C, vítr do 5 m/s, bez deště, bouřky a silných nárazů) a kdy lze vysazovat nebo sít: cibule, bylinky, brambory, řepa, rajčata, papriky, bazalka a okurky. Každá plodina má svou sezónu, práh teploty půdy a nočních minim; počítají se jen úplné noci po výsadbě.
+- Teplota půdy se bere z vlastního čidla (veličina `soil_temp_c`), a když žádné není, z předpovědi Open-Meteo v hloubce 6 cm. Stahuje se i vlhkost půdy, zatím jen pro přehled.
+- Připomínky: řez jabloní a vinné révy, výsadba česneku.
+- Deník zahrady a včelína (prohlídky úlů, výsevy, výsadby, sklizně, řez) přímo na stránce Počasí. Záznamy se jen přidávají.
+- Upozornění do mobilu se zapíná zaškrtnutím v panelu (výchozí vypnuto). Chodí nejvýš jednou denně, po ránu a mimo noční klid, a jen s novinkami: změněné okno pro včely, plodina, kterou nově lze vysadit, připomínka jednou za sezónu. Se starou předpovědí se doporučení nepočítají.
+- Prahy jsou výchozí návrh a nejsou ověřené na skutečném včelíně ani zahradě. Předpověď platí pro 2 m nad zemí, přízemní mrazík může přijít i při kladné teplotě.
 
 ## 1.38.0 – 22. 12. 2026
 

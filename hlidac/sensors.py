@@ -82,7 +82,7 @@ METRICS = {
     "temp_in_c": ("teplota uvnitř", "°C"), "temp_meat_c": ("teplota masa", "°C"),
     "temp_chamber_c": ("teplota v komoře", "°C"), "pressure_hpa": ("tlak", "hPa"),
     "battery_v": ("baterie", "V"), "rssi": ("signál", "dBm"),
-    "soil_moisture": ("vlhkost půdy", "%"), "pm25": ("PM2,5", "µg/m³"), "pm10": ("PM10", "µg/m³"),
+    "soil_moisture": ("vlhkost půdy", "%"), "soil_temp_c": ("teplota půdy", "°C"), "pm25": ("PM2,5", "µg/m³"), "pm10": ("PM10", "µg/m³"),
     "co2": ("CO₂", "ppm"), "leak": ("únik vody", ""), "lightning_km": ("blesk – vzdálenost", "km"),
     "lightning_count": ("blesky dnes", ""), "battery_low": ("slabá baterie", ""),
     "raw": ("surová hodnota", ""), "snr": ("odstup signálu", "dB"), "uptime_h": ("běží", "h"),

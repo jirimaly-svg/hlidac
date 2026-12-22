@@ -1,57 +1,50 @@
-# Zahrada a včelín: plán modulu
+# Zahrada a včelín
 
-Stav: **jádro implementováno** ve verzi 1.39.0 (větev `feature/zahrada-vcely`, zatím nepushnuto, bez PR).
-Hotovo: `garden.py` (pravidla, deník), `garden_notify.py` (denní upozornění), tabulka `garden_log`, testy.
-Zbývá: `bees.py` a agent `vcely` (zatím jen pravidla v `garden.py`), panel na stránce Počasí, přepínač v nastavení,
-konfigurace plodin v `garden.toml` (zatím v kódu jako `CROPS`), ověření na skutečných datech.
+Stav: **verze 1.39.0** (větev `feature/zahrada-vcely`). Postup podle posudku poradce, potvrzený uživatelem 22. 12. 2026.
 
-## Cíl
-Hlídač z předpovědi počasí navrhne, kdy jít k včelám a co zasít, a pošle o tom upozornění. Zároveň vede deník
-včelaře a zahrádkáře (prohlídky úlů, výsevy, sklizně), aby se dalo zpětně vidět, co se u kterého počasí dělalo.
+## Co modul dělá
+- **Včely:** jen víkend, duben–září, hodiny 9–18. Okno = aspoň 2 hodiny po sobě s teplotou od 15 °C, větrem do 18 km/h
+  (5 m/s), nárazy do 36 km/h, bez srážek, bez bouřky (kód 95/96/99) a s pravděpodobností srážek do 30 %.
+  Okno dál než 48 h je jen orientační.
+- **Plodiny:** jen v sezóně plodiny. Den D se doporučí, když teplota půdy je nad prahem a všechny úplné noci od D do konce
+  předpovědi (aspoň dvě) jsou nad prahem. Noc dne D = místní hodiny 0–6 dne D+1 (noc PO výsadbě); úplná noc má aspoň 5 hodin.
+  Předpověď má 3 dny, doporučení tedy vychází jen na dnes nebo zítra.
+- **Teplota půdy:** čidlo `soil_temp_c` (schválené, poslední měření nejvýš 3 h staré, aspoň 6 měření za 24 h, průměr za 24 h)
+  má přednost. Jinak průměr předpovědi Open-Meteo v 6 cm za příštích 48 h (aspoň 36 hodin). Jinak se výsev nedoporučí.
+- **Připomínky:** řez jabloní (1.–3. měsíc), řez révy (2.–3.), výsadba česneku (9.–11.).
+- **Deník:** tabulka `garden_log`, jen přidávání; formulář a posledních 20 záznamů na stránce Počasí.
+- **Upozornění:** `garden_enabled` (přepínač v panelu, výchozí vypnuto). Nejvýš jednou denně od 8 h, mimo noční klid,
+  jen s nastaveným kanálem. Jen novinky (stav v `settings.garden_state`): změněné okno pro včely, přechod plodiny na „lze“
+  (nejvýš jednou za 7 dní), připomínka jednou za sezónu a rok. Bez čerstvé předpovědi (zapnuté počasí, staženo do 6 h)
+  jen připomínky.
 
-## Co je v první verzi (MVP)
-1. **Předpověď:** použije se stávající `weather.py` (Open-Meteo, poloha obce) a archiv z `forecast.py`. Žádné nové spojení ven.
-2. **Pravidla pro včely:** navrhuje jen víkendy (sobota, neděle). Podmínky: teplota nad orientačním prahem, slabý vítr,
-   bez srážek v okně prohlídky. Prahy jsou v konfiguraci, ne napevno v kódu, a před použitím se doladí.
-3. **Pravidla pro sázení:** kalendář plodin v konfiguraci (např. rajčata až po ledových svatých, podle nočních minim).
-   Hlídač upozorní, až předpověď nočních teplot dovolí výsev nebo výsadbu.
-4. **Upozornění:** jedno souhrnné denní upozornění přes stávající `notify.py`. Vyhodnocení běží v hodinové údržbě na Raspberry Pi
-   (výpočet je zanedbatelný, Pi už počasí stahuje). PC není potřeba.
-5. **Deník:** tabulka prohlídek úlů a výsevů/sklizní, s odkazem na počasí v daný den (z archivu). Migrace jen přidávají
-   (pravidlo `MIGRATIONS` v `db.py`).
-6. **Stránka:** panel na stránce Počasí (dnešní doporučení, příštích 7 dní, deník). Bez JavaScriptu nad rámec stávajících stránek.
+## Prahy plodin (návrh poradce, potvrdil uživatel)
+| Plodina | Úkon | Od–do | Půda od | Noc od |
+|---|---|---|---|---|
+| cibule (sazečka) | výsadba | 15. 3.–30. 4. | 5 °C | −2 °C |
+| bylinky otužilé | výsev | 1. 4.–31. 5. | 5 °C | 0 °C |
+| brambory | sázení | 10. 4.–31. 5. | 8 °C | 2 °C |
+| řepa | výsev | 15. 4.–15. 6. | 8 °C | 3 °C |
+| rajčata | výsadba ven | 16. 5.–15. 6. | 12 °C | 10 °C |
+| papriky | výsadba ven | 16. 5.–15. 6. | 13 °C | 10 °C |
+| bazalka | výsadba | 16. 5.–30. 6. | 12 °C | 10 °C |
+| okurky | výsev nebo výsadba ven | 16. 5.–30. 6. | 15 °C | 12 °C |
 
-## Co v MVP není
-- Chov králíků a slepic (zatím jen poznámka do budoucna).
-- Vazba na včelí váhu (vstup z `sensors_vaha.py` až ve druhé fázi, např. váha jako důkaz o nektaru).
-- Jakákoli změna DNS cesty, aktualizací nebo tokenů. Poradce proto není povinný.
+Česnek jen jako podzimní připomínka. Vlhkost půdy se zatím jen zobrazuje.
 
-## Dotčené soubory (odhad)
-- nový `hlidac/garden.py` (pravidla a výpočet doporučení, čistá funkce nad předpovědí)
-- `hlidac/db.py` (nová tabulka deníku, jen přidání)
-- `hlidac/maintenance` nebo místo, kde běží hodinová údržba počasí (volání vyhodnocení a upozornění)
-- `hlidac/notify.py` (použití stávající funkce, bez změny)
-- `hlidac/web/` (panel na stránce Počasí)
-- `hlidac/data/garden.toml` nebo podobný config (kalendář plodin, prahy)
-- `tests/test_garden.py` (pravidla na syntetických předpovědích; víkendový filtr, prahy, mezní případy)
-- `hlidac/__init__.py` a `hlidac/data/CHANGELOG.md` (verze 1.39.0, česky)
-
-## Rizika a ošetření
-- **Falešné poplachy z předpovědi:** upozornění jsou doporučení, ne příkaz. Text bude říkat „předpověď“ a jistota se sníží na 48 h.
-- **Zdraví včel:** pravidla jsou jen orientační pomůcka; konečné rozhodnutí je na včelaři. Prohlídky se neplánují za deště a chladu.
-- **Paměť a výkon na Raspberry Pi 3B+:** výpočet je jednoduchý a běží jednou za hodinu; deník je malá tabulka.
-- **Žádná změna dat:** migrace jen přidává, návrat na starou verzi s touž DB musí fungovat.
-
-## Ověření
-- `pytest -q` v GitHub Actions (testy pravidel a víkendového filtru, testy migrace, testy výpisu panelu).
-- Ruční ověření na Raspberry Pi až po nasazení; do té doby se hardwarové chování nehlásí jako ověřené.
+## Data a databáze
+- Předpověď stahuje navíc `soil_temperature_6cm` a `soil_moisture_3_to_9cm` (na konec n-tice; archiv předpovědí beze změny).
+- `weather_forecast` má nové sloupce `soil_temp_c`, `soil_moisture` (MIGRATIONS 14), nová tabulka `garden_log`.
+  Návrat na 1.38.0 se stejnou DB funguje.
 
 ## Rozhodnutí uživatele (22. 12. 2026)
-- **Počet úlů:** cca 3. Po zimě se uvidí, jestli přibudou.
-- **Plodiny:** rajčata, papriky, okurky, cesnek, cibule, řepa, brambory, bylinky.
-- **Zimní práce v zahradě:** řez jabloní a vinné révy. Do modulu přidat jako sezónní připomínky, ne jako výsev.
-- Prahy pro včely (výchozí návrh 15 °C, vítr do 5 m/s, bez deště) a počet upozornění (výchozí návrh: jedno denní souhrnné) zatím nepotvrzeny. Do doby potvrzení se používají výchozí návrhy.
+- Úly: cca 3, po zimě se uvidí.
+- Plodiny: rajčata, papriky, okurky, cesnek, cibule, řepa, brambory, bylinky. Zimní práce: řez jabloní a vinné révy.
+- Teplota půdy z dalšího čidla, do té doby z předpovědi. Název veličiny čidla `soil_temp_c` (stejně ve firmwaru čidla).
 
-## Poznámky k repozitáři
-- Agenti: větev obsahuje všech sedm původních agentů a tři nové (`zahrada`, `vcely`, `upozorneni`). Odkazy na ně v `CLAUDE.md`, `docs/TYM.md`
-  a v `AI-Agent-Hub` je potřeba v samostatném PR sladit.
+## Na další verzi
+Úprava a mazání záznamů deníku, vazba deníku na počasí dne, `garden.toml`, oprava předpovědi půdy podle čidla,
+vazba na včelí váhu, `bees.py`.
+
+## Ověření
+`pytest -q` (tests/test_garden.py). Na skutečném včelíně, zahradě a čidle zatím neověřeno.

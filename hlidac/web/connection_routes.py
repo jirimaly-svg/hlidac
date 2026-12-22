@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from datetime import datetime
 from urllib.parse import quote
 
@@ -240,9 +241,40 @@ def register(app: FastAPI, ctx) -> None:
         ctx["wpath"] = weather_path.path_status(db)
         ctx["deep"] = weather_deep.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
         ctx["deep_verdicts"] = weather_deep.DEEP_VERDICTS
+        from .. import garden
+        try:
+            now_ts = time.time()
+            ctx["garden"] = garden.evaluate(db, now_ts, fresh=garden.is_fresh(
+                wx_status["enabled"], wx_status["fetched"], now_ts))
+        except Exception:
+            log.exception("Vyhodnocení zahrady selhalo")
+            ctx["garden"] = None
+        ctx["garden_on"] = db.get_setting("garden_enabled") == "1"
+        ctx["garden_log"] = garden.log_list(db)
+        ctx["garden_kinds"] = garden.KIND_LABELS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=wx_status, wx_verdicts=weather.VERDICTS, tv_verdicts=weather.TV_VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
+
+    @app.post("/pocasi/zahrada")
+    def weather_garden(enabled: str = Form("")):
+        """Zapnutí upozornění na zahradu a včelín."""
+        from urllib.parse import quote
+        db.set_setting("garden_enabled", "1" if enabled else "0")
+        msg = "Upozornění na zahradu a včelín zapnuto." if enabled else "Upozornění na zahradu a včelín vypnuto."
+        return RedirectResponse("/pocasi?msg=" + quote(msg) + "#zahrada", status_code=303)
+
+    @app.post("/pocasi/denik")
+    def weather_garden_log(kind: str = Form(""), subject: str = Form(""), note: str = Form("")):
+        """Nový záznam do deníku zahrady a včelína (jen přidání)."""
+        from urllib.parse import quote
+        from .. import garden
+        try:
+            garden.log_add(db, kind, subject, note)
+            msg = "Záznam přidán do deníku."
+        except ValueError:
+            msg = "Neznámý druh záznamu."
+        return RedirectResponse("/pocasi?msg=" + quote(msg) + "#zahrada", status_code=303)
 
     @app.post("/pocasi/ecowitt")
     def weather_ecowitt(action: str = Form("save"), enabled: str = Form(""), port: str = Form(""),

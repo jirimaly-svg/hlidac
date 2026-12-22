@@ -20,7 +20,7 @@ def test_vsechny_cesty_jsou_zaregistrovane(svc):
                      ("GET", "/blokovani"), ("GET", "/router"), ("GET", "/mobil"), ("GET", "/zalohy"),
                      ("GET", "/aktualizace")]:
         assert expected in paths, expected
-    assert len(paths) == 119         # 78 před rozdělením + /stav + router-break + /zmeny + wake + weby + 3× blokování + 2× porovnání + 8× mapa Wi-Fi + 2× zálohy (ověření, kopie) + /overit + /kde (1.19.0) + /blokovani (1.21.0) + /router (1.22.0) + /mobil (1.23.0) + /zalohy a /aktualizace (1.24.0) + 10× /api/hub a 3× /settings/hub (1.31.0) + export čidel do CSV (1.32.0)
+    assert len(paths) == 121         # + zahrada a deník (1.39.0) + 78 před rozdělením + /stav + router-break + /zmeny + wake + weby + 3× blokování + 2× porovnání + 8× mapa Wi-Fi + 2× zálohy (ověření, kopie) + /overit + /kde (1.19.0) + /blokovani (1.21.0) + /router (1.22.0) + /mobil (1.23.0) + /zalohy a /aktualizace (1.24.0) + 10× /api/hub a 3× /settings/hub (1.31.0) + export čidel do CSV (1.32.0)
 
 
 def test_zadna_cesta_neni_dvakrat(svc):

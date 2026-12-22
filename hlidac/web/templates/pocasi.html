@@ -3,7 +3,7 @@
 {% block title %}Počasí{% endblock %}
 {% block content %}
 {% set ws = wx_status %}
-{% set toc = [('predpoved', 'Předpověď'), ('mapa', 'Mapa srážek'), ('historie', 'Počasí a LTE v čase'),
+{% set toc = [('predpoved', 'Předpověď'), ('zahrada', 'Zahrada a včelín'), ('mapa', 'Mapa srážek'), ('historie', 'Počasí a LTE v čase'),
                ('vyhled', 'Výhled internetu'), ('presnost', 'Přesnost předpovědi'), ('stanice', 'Meteostanice'),
                ('pocasi', 'Vliv počasí na LTE')] %}
 {% if tv %}{% set _ = toc.append(('televize', 'Televizní signál')) %}{% endif %}
@@ -38,6 +38,42 @@
     Počítáno v Hlídači z polohy obce, bez internetu (přesnost řádově minuty).</p>
 </div>
 {% endif %}
+{% set G = garden %}
+<div class="panel" id="zahrada" style="margin-bottom:16px">
+  <h3 style="margin:0 0 8px">Zahrada a včelín</h3>
+  {% if G and not G.fresh %}<p class="small muted">Předpověď chybí nebo je starší než 6 h – doporučení pro včely a výsevy se nepočítají.</p>{% endif %}
+  {% if G and G.fresh %}
+  <p><strong>Včely (víkend, duben–září):</strong>
+    {% if G.windows %}{% for w in G.windows %}{{ w.weekday }} {{ w.day[8:10]|int }}. {{ w.day[5:7]|int }}. {{ w.from_h }}–{{ w.to_h }} h, až {{ w.tmax|num(0) }} °C{% if not w.fresh %} (orientačně){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+    {% else %}v předpovědi není vhodné víkendové okno.{% endif %}</p>
+  <p class="small">Teplota půdy: <strong>{% if G.soil is not none %}{{ G.soil|num(1) }} °C ({{ G.soil_source }}){% else %}neznámá{% endif %}</strong>
+    {% if G.soil_moisture is not none %} · vlhkost půdy {{ G.soil_moisture|num(0) }} % (předpověď, jen pro přehled){% endif %}</p>
+  {% if G.crops %}
+  <table style="width:100%;border-collapse:collapse">
+    <tr><th style="text-align:left">plodina</th><th style="text-align:left">úkon</th><th style="text-align:left">stav</th></tr>
+    {% for c in G.crops %}<tr><td>{{ c.name }}</td><td>{{ c.action }}</td>
+      <td>{% if c.ok %}<strong>možná od {{ c.day[8:10]|int }}. {{ c.day[5:7]|int }}.</strong> (noci od {{ c.night_min|num(0) }} °C){% else %}zatím ne – {{ c.reason }}{% endif %}</td></tr>{% endfor %}
+  </table>
+  <p class="small muted">Předpověď platí pro 2 m nad zemí, přízemní mrazík může přijít i při kladné teplotě.</p>
+  {% else %}<p class="small muted">Žádná sledovaná plodina teď nemá sezónu výsevu ani výsadby.</p>{% endif %}
+  {% endif %}
+  {% if G and G.reminders %}<p><strong>Připomínky:</strong> {% for rid, text in G.reminders %}{{ text }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  <form method="post" action="/pocasi/zahrada" class="row" style="gap:12px">
+    <label><input type="checkbox" name="enabled" value="1" {% if garden_on %}checked{% endif %}> posílat upozornění (nejvýš jednou denně, jen novinky)</label>
+    <button class="btn">Uložit</button>
+  </form>
+  <h4 style="margin:14px 0 6px">Deník</h4>
+  <form method="post" action="/pocasi/denik" class="row" style="gap:8px;flex-wrap:wrap">
+    <select name="kind">{% for k, l in garden_kinds.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <input name="subject" placeholder="úl nebo plodina" maxlength="120" size="16">
+    <input name="note" placeholder="poznámka" maxlength="1000" size="30">
+    <button class="btn">Přidat</button>
+  </form>
+  {% if garden_log %}<table style="width:100%;border-collapse:collapse;margin-top:8px">
+    {% for z in garden_log %}<tr><td class="small muted">{{ z.when }}</td><td>{{ z.label }}</td><td>{{ z.subject }}</td><td class="small">{{ z.note }}</td></tr>{% endfor %}
+  </table>{% else %}<p class="small muted">Deník je zatím prázdný.</p>{% endif %}
+  <p class="small muted">Doporučení je jen pomůcka podle předpovědi; rozhodnutí o zásahu je na vás.</p>
+</div>
 {% set L = (eco.last or {}) %}
 {% if now or L %}
 <div class="panel" id="dum-vs-predpoved" style="margin-bottom:16px">

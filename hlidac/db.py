@@ -245,7 +245,9 @@ CREATE TABLE IF NOT EXISTS weather_forecast (  -- poslední stažená předpově
     wind_kmh    REAL,
     gust_kmh    REAL,
     precip_prob REAL,                         -- pravděpodobnost srážek (%)
-    fetched     INTEGER NOT NULL
+    fetched     INTEGER NOT NULL,
+    soil_temp_c REAL,                         -- teplota půdy v 6 cm (od 1.39.0, zahrada)
+    soil_moisture REAL                        -- vlhkost půdy 3–9 cm, m³/m³ (od 1.39.0)
 );
 
 CREATE TABLE IF NOT EXISTS weather_forecast_archive (  -- archiv předpovědí (forecast.py) pro učení
@@ -385,7 +387,9 @@ MIGRATIONS = [
     (10, "ecowitt_raw", "solar_wm2", "REAL", None),     # sluneční záření z WS69 (W/m2)
     # 11: jen nová tabulka system_load (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
     # 12: jen nová tabulka power_outages (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
-    # 14: jen nová tabulka garden_log (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
+    # 14: nová tabulka garden_log (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
+    (14, "weather_forecast", "soil_temp_c", "REAL", None),     # teplota půdy z předpovědi (zahrada)
+    (14, "weather_forecast", "soil_moisture", "REAL", None),   # vlhkost půdy z předpovědi
     (13, "wifi_map_points", "layer", "TEXT NOT NULL DEFAULT 'wifi'", None),   # vrstva mapy (wifi | lora)
 ]
 
