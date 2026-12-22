@@ -23,6 +23,29 @@ static SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
 static Displej displej;
 static volatile bool prislo = false;
 static Okno okno[10];
+static uint32_t posledni_ack[10];
+static const uint32_t ACK_OPAKOVANA_MS = 2000;
+
+// Nejvyšší přijaté číslo zprávy každého uzlu se drží i po restartu (NVS). Uzel čísla nikdy nevrací
+// (pokračuje nad uloženým), takže zpráva s číslem pod uloženým je stará nebo přehraná.
+static void uloz_okno(uint8_t u) {
+  Preferences p; p.begin("vvokno", false);
+  p.putUInt((String("o") + u).c_str(), okno[u].nejvyssi);
+  p.end();
+}
+
+static void nacti_okna() {
+  Preferences p; p.begin("vvokno", false);
+  if (nacti("okno_reset") == "1") { p.clear(); uloz("okno_reset", ""); }
+  for (uint8_t u = 0; u < 10; u++) {
+    String k = String("o") + u;
+    if (!p.isKey(k.c_str())) continue;
+    okno[u].nejvyssi = p.getUInt(k.c_str(), 0);
+    okno[u].videno = ~(uint64_t)0;        // vše do uloženého čísla bereme jako přijaté
+    okno[u].prazdne = false;
+  }
+  p.end();
+}
 static uint32_t prijato[10] = {0}, ztrat[10] = {0};
 
 // Přijaté zprávy čekají na odeslání do Hlídače (po jednom úlu v hlavní smyčce, mezi příjmy).
@@ -195,7 +218,13 @@ static void prijmi(const uint8_t* buf, size_t len, float rssi, float snr) {
   const uint32_t predtim = okno[u].nejvyssi;
   const bool prazdne = okno[u].prazdne;
   const bool nova_zprava = nova(okno[u], m.seq);
-  odpovez(m, rssi, snr);                          // vždy, i opakovanou: uzel pak přestane posílat
+  // ACK vždy na novou zprávu; na opakovanou nejvýš jednou za ACK_OPAKOVANA_MS (opakovaný paket
+  // z rušičky by jinak nutil přijímač vysílat bez přestávky a překročit střídu)
+  if (nova_zprava || millis() - posledni_ack[u] >= ACK_OPAKOVANA_MS) {
+    odpovez(m, rssi, snr);
+    posledni_ack[u] = millis();
+  }
+  if (nova_zprava) uloz_okno(u);                  // po restartu přijímače nejde přehrát starou zprávu
   if (!nova_zprava) {
     Serial.printf("seq=%u už přijato - jen potvrzeno\n", m.seq);
     return;
@@ -210,17 +239,24 @@ static void prijmi(const uint8_t* buf, size_t len, float rssi, float snr) {
   zarad(m, rssi, snr);
 }
 
+static void ukaz_heslo(const char* sit, const char* heslo) {
+  displej.zap();
+  String r[4] = {"NASTAVENI", String("Wi-Fi: ") + sit, String("Heslo: ") + heslo, "http://192.168.4.1"};
+  displej.ukaz(r, 4);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
   if (drzi_boot() || nacti("wifi_ssid").isEmpty() || nacti("klic").length() < 16 || nacti("hlidac").length() < 7)
-    portal("VceliVaha-prijimac", "Včelí váha – přijímač", POLE, sizeof(POLE) / sizeof(POLE[0]));
+    portal("VceliVaha-prijimac", "Včelí váha – přijímač", POLE, sizeof(POLE) / sizeof(POLE[0]), ukaz_heslo);
   klic = nacti("klic");
   hlidac = nacti("hlidac");
-  token = nacti("token");
-  if (token.length() < 32) { token = novy_token(); uloz("token", token); }   // jen v zařízení, nikde jinde
+  nacti_okna();
 
   WiFi.mode(WIFI_STA);
+  token = nacti("token");                         // až po zapnutí rádia: esp_random() je pak opravdu náhodné
+  if (token.length() < 32) { token = novy_token(); uloz("token", token); }   // jen v zařízení, nikde jinde
   WiFi.setAutoReconnect(true);
   WiFi.begin(nacti("wifi_ssid").c_str(), nacti("wifi_heslo").c_str());
 

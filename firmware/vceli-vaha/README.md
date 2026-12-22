@@ -49,8 +49,8 @@ hotspot na 15 minut:
 
 | Zařízení | Hotspot | Heslo hotspotu | Stránka |
 |---|---|---|---|
-| uzel | `VceliVaha-uzel` | `vcelivaha` | http://192.168.4.1 |
-| přijímač | `VceliVaha-prijimac` | `vcelivaha` | http://192.168.4.1 |
+| uzel | `VceliVaha-uzel` | na displeji (při každém spuštění nové) | http://192.168.4.1 |
+| přijímač | `VceliVaha-prijimac` | na displeji (při každém spuštění nové) | http://192.168.4.1 |
 
 - **Klíč:** vymysli náhodný řetězec aspoň 16 znaků a zadej **stejný** do uzlu i přijímače. Podepisuje
   zprávy, aby nikdo v okolí nepodstrčil falešné hmotnosti. Klíč nikam nepiš (ani do GitHubu); zařízení
