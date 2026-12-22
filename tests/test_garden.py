@@ -37,7 +37,10 @@ def day_rows(day, good=range(9, 14)):
     return [hour(day, h) if h in good else hour(day, h, temp=8.0, wind=30.0, precip=1.0) for h in range(24)]
 
 
-BEFORE = ts_of(SAT, 0) - 86400       # pátek ráno
+
+
+def before():
+    return ts_of(SAT, 0) - 86400       # pátek (po nastavení TZ)
 
 
 @pytest.fixture
@@ -49,37 +52,37 @@ def db(tmp_path):
 
 # ------------------------------------------------------------------ včely
 def test_vikendove_okno_je_nalezeno():
-    okna = garden.bee_windows(day_rows(SAT), BEFORE)
+    okna = garden.bee_windows(day_rows(SAT), before())
     assert len(okna) == 1 and okna[0]["weekday"] == "sobota"
     assert (okna[0]["from_h"], okna[0]["to_h"]) == (9, 14) and okna[0]["fresh"]
 
 
 def test_nedele_taky():
-    assert garden.bee_windows(day_rows(SUN), BEFORE)[0]["weekday"] == "neděle"
+    assert garden.bee_windows(day_rows(SUN), before())[0]["weekday"] == "neděle"
 
 
 def test_pracovni_den_nedava_okno():
-    assert garden.bee_windows(day_rows(FRI, good=range(9, 18)), BEFORE - 86400) == []
+    assert garden.bee_windows(day_rows(FRI, good=range(9, 18)), before() - 86400) == []
 
 
 def test_jedna_dobra_hodina_nestaci_a_preruseni_rozdeli():
-    assert garden.bee_windows(day_rows(SAT, good=[11]), BEFORE) == []
-    assert garden.bee_windows(day_rows(SAT, good=[10, 12]), BEFORE) == []
+    assert garden.bee_windows(day_rows(SAT, good=[11]), before()) == []
+    assert garden.bee_windows(day_rows(SAT, good=[10, 12]), before()) == []
 
 
 def test_vitr_nad_prahem_okno_zrusi_a_na_hrane_projde():
-    assert garden.bee_windows([hour(SAT, h, wind=25.0) for h in range(9, 14)], BEFORE) == []
-    okna = garden.bee_windows([hour(SAT, h, wind=18.0, temp=15.0) for h in range(9, 11)], BEFORE)
+    assert garden.bee_windows([hour(SAT, h, wind=25.0) for h in range(9, 14)], before()) == []
+    okna = garden.bee_windows([hour(SAT, h, wind=18.0, temp=15.0) for h in range(9, 11)], before())
     assert okna and (okna[0]["from_h"], okna[0]["to_h"]) == (9, 11)
 
 
 def test_naraz_bourka_a_pravdepodobnost_srazek_okno_zrusi():
     for extra in ({"gust_kmh": 40.0}, {"code": 95}, {"precip_prob": 60.0}):
-        assert garden.bee_windows([hour(SAT, h, **extra) for h in range(9, 14)], BEFORE) == [], extra
+        assert garden.bee_windows([hour(SAT, h, **extra) for h in range(9, 14)], before()) == [], extra
 
 
 def test_chybejici_srazky_nejsou_potvrzene():
-    assert garden.bee_windows([hour(SAT, h, precip=None) for h in range(9, 14)], BEFORE) == []
+    assert garden.bee_windows([hour(SAT, h, precip=None) for h in range(9, 14)], before()) == []
 
 
 def test_mimo_sezonu_vcel_nic():
@@ -344,58 +347,60 @@ def sent(monkeypatch):
     return out
 
 
-FRI9 = datetime(2027, 5, 7, 9, 0).timestamp()
+def fri9():
+    """Pátek 9:00 místního času – počítat až v testu, po nastavení TZ (konstanta by vznikla v UTC)."""
+    return datetime(2027, 5, 7, 9, 0).timestamp()
 
 
 def test_denni_odeslani_jednou_a_jen_zapnute(db, sent):
-    _setup(db, FRI9, enabled=False)
-    assert garden_notify.daily(db, FRI9) is False
+    _setup(db, fri9(), enabled=False)
+    assert garden_notify.daily(db, fri9()) is False
     db.set_setting("garden_enabled", "1")
     assert garden_notify.daily(db, datetime(2027, 5, 7, 7, 0).timestamp()) is False      # brzy ráno
-    assert garden_notify.daily(db, FRI9) is True
-    assert garden_notify.daily(db, FRI9 + 6 * 3600) is False                              # dnes už bylo
+    assert garden_notify.daily(db, fri9()) is True
+    assert garden_notify.daily(db, fri9() + 6 * 3600) is False                              # dnes už bylo
     assert len(sent) == 1 and sent[0][2] == "info" and garden_notify.DISCLAIMER in sent[0][1]
-    assert garden_notify.daily(db, FRI9 + 86400) is False          # zítra: stejné okno se neopakuje
+    assert garden_notify.daily(db, fri9() + 86400) is False          # zítra: stejné okno se neopakuje
 
 
 def test_stara_predpoved_nebo_vypnute_pocasi_nic(db, sent):
-    _setup(db, FRI9, fetched_ago=8 * 3600)
-    assert garden_notify.daily(db, FRI9) is False
+    _setup(db, fri9(), fetched_ago=8 * 3600)
+    assert garden_notify.daily(db, fri9()) is False
     assert db.get_setting("garden_sent_day") in (None, "")       # dnešek není vyřízený, zkusí se znovu
-    db.set_setting("weather_fetched", str(int(FRI9 - 600)))
+    db.set_setting("weather_fetched", str(int(fri9() - 600)))
     db.set_setting("weather_enabled", "0")
-    assert garden_notify.daily(db, FRI9) is False
+    assert garden_notify.daily(db, fri9()) is False
     db.set_setting("weather_enabled", "1")
-    assert garden_notify.daily(db, FRI9 + 3600) is True            # předpověď dorazila později
+    assert garden_notify.daily(db, fri9() + 3600) is True            # předpověď dorazila později
     assert sent
 
 
 def test_neuplny_kanal_nic_neodesle(db, monkeypatch):
     monkeypatch.setattr(garden_notify.notify, "send", lambda *a, **k: pytest.fail("neměl by odejít"))
-    _setup(db, FRI9)
+    _setup(db, fri9())
     db.set_setting("notify_ntfy_url", "")
-    assert garden_notify.daily(db, FRI9) is False
+    assert garden_notify.daily(db, fri9()) is False
 
 
 def test_chyba_odeslani_zkusi_znovu(db, monkeypatch):
-    _setup(db, FRI9)
+    _setup(db, fri9())
 
     def boom(*a, **k):
         raise OSError("síť")
     monkeypatch.setattr(garden_notify.notify, "send", boom)
-    assert garden_notify.daily(db, FRI9) is False
+    assert garden_notify.daily(db, fri9()) is False
     out = []
     monkeypatch.setattr(garden_notify.notify, "send", lambda st, t, m, severity="warn": out.append(m))
-    assert garden_notify.daily(db, FRI9 + 3600) is True and out
+    assert garden_notify.daily(db, fri9() + 3600) is True and out
 
 
 def test_nocni_klid_rano_odejde(db, sent):
-    _setup(db, FRI9)
+    _setup(db, fri9())
     db.set_setting("notify_quiet", "1")
     db.set_setting("notify_quiet_from", "22:00")
     db.set_setting("notify_quiet_to", "09:30")
-    assert garden_notify.daily(db, FRI9) is False and not sent
-    assert garden_notify.daily(db, FRI9 + 3600) is True
+    assert garden_notify.daily(db, fri9()) is False and not sent
+    assert garden_notify.daily(db, fri9() + 3600) is True
 
 
 # ------------------------------------------------------------------ stránka
