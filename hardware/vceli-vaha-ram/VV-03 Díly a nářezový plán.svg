@@ -43,32 +43,41 @@
 <line x1="185.00" y1="80.00" x2="203.00" y2="100.00" class="s"/>
 <text x="204.00" y="100.90" font-size="2.6" text-anchor="start">2× Ø9</text>
 <text x="155.00" y="116.00" font-size="3" text-anchor="start">pásovina 40×10, S235</text>
-<rect x="225.00" y="50.00" width="60.00" height="60.00" class="o"/>
-<circle cx="270.00" cy="65.00" r="6.50" class="o"/>
-<line x1="225.00" y1="110.00" x2="225.00" y2="119.00" class="k"/>
-<line x1="285.00" y1="110.00" x2="285.00" y2="119.00" class="k"/>
-<line x1="225.00" y1="118.00" x2="285.00" y2="118.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="255.00" y="117.20" font-size="2.5" text-anchor="middle" class="kt">60</text>
-<line x1="225.00" y1="110.00" x2="216.00" y2="110.00" class="k"/>
-<line x1="225.00" y1="50.00" x2="216.00" y2="50.00" class="k"/>
-<line x1="217.00" y1="110.00" x2="217.00" y2="50.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="216.20" y="80.00" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 216.20 80.00)">60</text>
-<line x1="270.00" y1="50.00" x2="270.00" y2="41.00" class="k"/>
-<line x1="285.00" y1="50.00" x2="285.00" y2="41.00" class="k"/>
-<line x1="270.00" y1="42.00" x2="285.00" y2="42.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="277.50" y="41.20" font-size="2.5" text-anchor="middle" class="kt">15</text>
-<line x1="285.00" y1="65.00" x2="292.00" y2="65.00" class="k"/>
-<line x1="285.00" y1="50.00" x2="292.00" y2="50.00" class="k"/>
-<line x1="291.00" y1="65.00" x2="291.00" y2="50.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="290.20" y="57.50" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 290.20 57.50)">15</text>
-<circle cx="270.00" cy="65.00" r="0.6" fill="#000"/>
-<line x1="270.00" y1="65.00" x2="264.00" y2="101.00" class="s"/>
-<text x="263.00" y="101.90" font-size="2.6" text-anchor="end">Ø13 – souose s maticí M12</text>
-<circle cx="240.00" cy="95.00" r="5.50" class="o"/>
-<circle cx="240.00" cy="95.00" r="0.6" fill="#000"/>
-<line x1="240.00" y1="95.00" x2="232.00" y2="79.00" class="s"/>
-<text x="231.00" y="79.90" font-size="2.6" text-anchor="end">Ø11 kotvení</text>
-<text x="225.00" y="126.00" font-size="3" text-anchor="start">díra u vnějšího rohu rámu</text>
+<rect x="230.00" y="62.50" width="70.00" height="35.00" class="o"/>
+<circle cx="265.00" cy="85.00" r="3.25" class="o"/>
+<circle cx="236.00" cy="85.00" r="2.25" class="o"/>
+<circle cx="294.00" cy="85.00" r="2.25" class="o"/>
+<line x1="230.00" y1="97.50" x2="230.00" y2="106.50" class="k"/>
+<line x1="300.00" y1="97.50" x2="300.00" y2="106.50" class="k"/>
+<line x1="230.00" y1="105.50" x2="300.00" y2="105.50" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="265.00" y="104.70" font-size="2.5" text-anchor="middle" class="kt">140</text>
+<line x1="230.00" y1="97.50" x2="221.00" y2="97.50" class="k"/>
+<line x1="230.00" y1="62.50" x2="221.00" y2="62.50" class="k"/>
+<line x1="222.00" y1="97.50" x2="222.00" y2="62.50" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="221.20" y="80.00" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 221.20 80.00)">70</text>
+<line x1="236.00" y1="62.50" x2="236.00" y2="53.50" class="k"/>
+<line x1="294.00" y1="62.50" x2="294.00" y2="53.50" class="k"/>
+<line x1="236.00" y1="54.50" x2="294.00" y2="54.50" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="265.00" y="53.70" font-size="2.5" text-anchor="middle" class="kt">116</text>
+<line x1="300.00" y1="85.00" x2="309.00" y2="85.00" class="k"/>
+<line x1="300.00" y1="62.50" x2="309.00" y2="62.50" class="k"/>
+<line x1="308.00" y1="85.00" x2="308.00" y2="62.50" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="307.20" y="73.75" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 307.20 73.75)">45</text>
+<circle cx="265.00" cy="85.00" r="0.6" fill="#000"/>
+<line x1="265.00" y1="85.00" x2="231.00" y2="105.00" class="s"/>
+<text x="230.00" y="105.90" font-size="2.6" text-anchor="end">Ø13 nožka M12 + 2× Ø9 třmen</text>
+<rect x="230.00" y="121.00" width="70.00" height="20.00" class="o"/>
+<circle cx="236.00" cy="131.00" r="2.25" class="o"/>
+<circle cx="294.00" cy="131.00" r="2.25" class="o"/>
+<line x1="230.00" y1="141.00" x2="230.00" y2="150.00" class="k"/>
+<line x1="300.00" y1="141.00" x2="300.00" y2="150.00" class="k"/>
+<line x1="230.00" y1="149.00" x2="300.00" y2="149.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="265.00" y="148.20" font-size="2.5" text-anchor="middle" class="kt">140</text>
+<line x1="236.00" y1="141.00" x2="236.00" y2="158.00" class="k"/>
+<line x1="294.00" y1="141.00" x2="294.00" y2="158.00" class="k"/>
+<line x1="236.00" y1="157.00" x2="294.00" y2="157.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="265.00" y="156.20" font-size="2.5" text-anchor="middle" class="kt">116</text>
+<text x="230.00" y="168.00" font-size="3" text-anchor="start">+ 2× závitová tyč M8 × 102 (poz. 10), 4× matice a podložka M8</text>
 <rect x="315.00" y="65.00" width="80.00" height="30.00" class="o"/>
 <circle cx="330.00" cy="80.00" r="2.25" class="o"/>
 <circle cx="380.00" cy="80.00" r="2.25" class="o"/>
@@ -87,49 +96,50 @@
 <circle cx="380.00" cy="80.00" r="0.6" fill="#000"/>
 <line x1="380.00" y1="80.00" x2="390.00" y2="102.00" class="s"/>
 <text x="391.00" y="102.90" font-size="2.6" text-anchor="start">2× Ø4,5</text>
-<rect x="25.00" y="164.32" width="384.00" height="7.68" class="s"/>
-<rect x="25.00" y="164.32" width="32.00" height="7.68" class="o"/>
-<text x="41.00" y="169.12" font-size="2.6" text-anchor="middle">1</text>
-<text x="41.00" y="175.84" font-size="2.4" text-anchor="middle">500</text>
-<rect x="57.19" y="164.32" width="32.00" height="7.68" class="o"/>
-<text x="73.19" y="169.12" font-size="2.6" text-anchor="middle">1</text>
-<text x="73.19" y="175.84" font-size="2.4" text-anchor="middle">500</text>
-<rect x="89.38" y="164.32" width="21.76" height="7.68" class="o"/>
-<text x="100.26" y="169.12" font-size="2.6" text-anchor="middle">2</text>
-<text x="100.26" y="175.84" font-size="2.4" text-anchor="middle">340</text>
-<rect x="111.34" y="164.32" width="21.76" height="7.68" class="o"/>
-<text x="122.22" y="169.12" font-size="2.6" text-anchor="middle">2</text>
-<text x="122.22" y="175.84" font-size="2.4" text-anchor="middle">340</text>
-<rect x="133.29" y="164.32" width="21.76" height="7.68" class="o"/>
-<text x="144.17" y="169.12" font-size="2.6" text-anchor="middle">3</text>
-<text x="144.17" y="175.84" font-size="2.4" text-anchor="middle">340</text>
-<rect x="155.24" y="164.32" width="21.76" height="7.68" class="o"/>
-<text x="166.12" y="169.12" font-size="2.6" text-anchor="middle">3</text>
-<text x="166.12" y="175.84" font-size="2.4" text-anchor="middle">340</text>
-<rect x="177.19" y="164.32" width="34.56" height="7.68" class="o"/>
-<text x="194.47" y="169.12" font-size="2.6" text-anchor="middle">1H</text>
-<text x="194.47" y="175.84" font-size="2.4" text-anchor="middle">540</text>
-<rect x="211.94" y="164.32" width="34.56" height="7.68" class="o"/>
-<text x="229.22" y="169.12" font-size="2.6" text-anchor="middle">1H</text>
-<text x="229.22" y="175.84" font-size="2.4" text-anchor="middle">540</text>
-<rect x="246.70" y="164.32" width="23.68" height="7.68" class="o"/>
-<text x="258.54" y="169.12" font-size="2.6" text-anchor="middle">2H</text>
-<text x="258.54" y="175.84" font-size="2.4" text-anchor="middle">370</text>
-<rect x="270.57" y="164.32" width="23.68" height="7.68" class="o"/>
-<text x="282.41" y="169.12" font-size="2.6" text-anchor="middle">2H</text>
-<text x="282.41" y="175.84" font-size="2.4" text-anchor="middle">370</text>
-<rect x="294.44" y="164.32" width="23.68" height="7.68" class="o"/>
-<text x="306.28" y="169.12" font-size="2.6" text-anchor="middle">3H</text>
-<text x="306.28" y="175.84" font-size="2.4" text-anchor="middle">370</text>
-<rect x="318.31" y="164.32" width="23.68" height="7.68" class="o"/>
-<text x="330.15" y="169.12" font-size="2.6" text-anchor="middle">3H</text>
-<text x="330.15" y="175.84" font-size="2.4" text-anchor="middle">370</text>
-<text x="346.02" y="169.12" font-size="2.6" text-anchor="start">zbytek ≈ 1044</text>
+<rect x="25.00" y="172.32" width="384.00" height="7.68" class="s"/>
+<rect x="25.00" y="172.32" width="32.00" height="7.68" class="o"/>
+<text x="41.00" y="177.12" font-size="2.6" text-anchor="middle">1</text>
+<text x="41.00" y="183.84" font-size="2.4" text-anchor="middle">500</text>
+<rect x="57.19" y="172.32" width="32.00" height="7.68" class="o"/>
+<text x="73.19" y="177.12" font-size="2.6" text-anchor="middle">1</text>
+<text x="73.19" y="183.84" font-size="2.4" text-anchor="middle">500</text>
+<rect x="89.38" y="172.32" width="21.76" height="7.68" class="o"/>
+<text x="100.26" y="177.12" font-size="2.6" text-anchor="middle">2</text>
+<text x="100.26" y="183.84" font-size="2.4" text-anchor="middle">340</text>
+<rect x="111.34" y="172.32" width="21.76" height="7.68" class="o"/>
+<text x="122.22" y="177.12" font-size="2.6" text-anchor="middle">2</text>
+<text x="122.22" y="183.84" font-size="2.4" text-anchor="middle">340</text>
+<rect x="133.29" y="172.32" width="21.76" height="7.68" class="o"/>
+<text x="144.17" y="177.12" font-size="2.6" text-anchor="middle">3</text>
+<text x="144.17" y="183.84" font-size="2.4" text-anchor="middle">340</text>
+<rect x="155.24" y="172.32" width="21.76" height="7.68" class="o"/>
+<text x="166.12" y="177.12" font-size="2.6" text-anchor="middle">3</text>
+<text x="166.12" y="183.84" font-size="2.4" text-anchor="middle">340</text>
+<rect x="177.19" y="172.32" width="34.56" height="7.68" class="o"/>
+<text x="194.47" y="177.12" font-size="2.6" text-anchor="middle">1H</text>
+<text x="194.47" y="183.84" font-size="2.4" text-anchor="middle">540</text>
+<rect x="211.94" y="172.32" width="34.56" height="7.68" class="o"/>
+<text x="229.22" y="177.12" font-size="2.6" text-anchor="middle">1H</text>
+<text x="229.22" y="183.84" font-size="2.4" text-anchor="middle">540</text>
+<rect x="246.70" y="172.32" width="23.68" height="7.68" class="o"/>
+<text x="258.54" y="177.12" font-size="2.6" text-anchor="middle">2H</text>
+<text x="258.54" y="183.84" font-size="2.4" text-anchor="middle">370</text>
+<rect x="270.57" y="172.32" width="23.68" height="7.68" class="o"/>
+<text x="282.41" y="177.12" font-size="2.6" text-anchor="middle">2H</text>
+<text x="282.41" y="183.84" font-size="2.4" text-anchor="middle">370</text>
+<rect x="294.44" y="172.32" width="23.68" height="7.68" class="o"/>
+<text x="306.28" y="177.12" font-size="2.6" text-anchor="middle">3H</text>
+<text x="306.28" y="183.84" font-size="2.4" text-anchor="middle">370</text>
+<rect x="318.31" y="172.32" width="23.68" height="7.68" class="o"/>
+<text x="330.15" y="177.12" font-size="2.6" text-anchor="middle">3H</text>
+<text x="330.15" y="183.84" font-size="2.4" text-anchor="middle">370</text>
+<text x="346.02" y="177.12" font-size="2.6" text-anchor="start">zbytek ≈ 1044</text>
 <text x="20" y="22" font-size="4" font-weight="bold">Poz. 4 – deska 100×80×10 (2 ks)</text>
 <text x="140" y="22" font-size="4" font-weight="bold">Rozpěrka 40×40×10 (2 ks)</text>
-<text x="215" y="22" font-size="4" font-weight="bold">Poz. 5 – podložka 60×60×6 (4 ks)</text>
+<text x="215" y="22" font-size="4" font-weight="bold">Poz. 5 – podložka 140×70×6 (4 ks, 1:2)</text>
+<text x="215" y="114" font-size="4" font-weight="bold">Poz. 9 – příložka třmenu 40×6×140 (4 ks, 1:2)</text>
 <text x="305" y="22" font-size="4" font-weight="bold">Poz. 7 – patka 80×30×4 (1 ks)</text>
-<text x="20" y="150" font-size="4" font-weight="bold">Nářezový plán – jekl 30×30×3, 1 tyč 6 m (zmenšeno)</text>
+<text x="20" y="160" font-size="4" font-weight="bold">Nářezový plán – jekl 30×30×3, 1 tyč 6 m (zmenšeno)</text>
 <rect x="20" y="195" width="91" height="38.5" class="o"/>
 <text x="21.2" y="198.9" font-size="2.8" font-weight="bold">Poz.</text>
 <line x1="32" y1="195" x2="32" y2="233.5" class="s"/>
@@ -181,12 +191,12 @@
 <text x="130" y="205.0" font-size="2.9">1. Součet řezů 4 920 mm + prořezy 12 × 3 mm: 1 tyč 6 m stačí.</text>
 <text x="130" y="209.6" font-size="2.9">2. Všechny řezy kolmé (tupý styk), čela a příčky mezi podélníky.</text>
 <text x="130" y="214.2" font-size="2.9">3. Řezat od nejdelších kusů, každý kus označit fixou.</text>
-<text x="130" y="218.8" font-size="2.9">4. Pásovina 100×10: 2× 80 · 40×10: 2× 40 · 60×6: 4× 60 · 30×4: 1× 80 mm.</text>
+<text x="130" y="218.8" font-size="2.9">4. Pásovina 100×10: 2× 80 · 40×10: 2× 40 · 70×6: 4× 140 · 40×6: 4× 140 · 30×4: 1× 80 mm.</text>
 <text x="130" y="223.4" font-size="2.9">5. Pásovina 15×4: 4× 80 + 1× 120 mm (vodítka) · trubka 26,9×3,2: 4× 15 mm.</text>
 <text x="130" y="228.0" font-size="2.9">6. Spojovací materiál: 4× M8×30 8.8, 4× M10×80 + pojistná matice,</text>
 <text x="130" y="232.6" font-size="2.9">7.    4× nožka M12, 4× M10 a 4× M12 DIN 929 černé k navaření, 2× M4×12,</text>
-<text x="130" y="237.2" font-size="2.9">8.    4× zemní vrut / kotva M10, upínací pás s ráčnou.</text>
-<text x="130" y="241.8" font-size="2.9">9. Podložka poz. 5: navíc Ø11 kotvení 45 mm od vnějších hran.</text>
+<text x="130" y="237.2" font-size="2.9">8.    8× závitová tyč M8 × 102, 16× matice + podložka M8, upínací pás s ráčnou.</text>
+<text x="130" y="241.8" font-size="2.9">9. Třmeny (poz. 9, 10) kolem prken vedle tvárnice – místo zemních kotev.</text>
 <rect x="250" y="257" width="160" height="30" class="o"/>
 <line x1="250" y1="269" x2="410" y2="269" class="s"/>
 <line x1="360" y1="257" x2="360" y2="287" class="s"/>

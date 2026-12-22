@@ -17,11 +17,25 @@ LIP = 15.0                   # výška vodítek z pásoviny 15×4
 HIVE_W, LIP_GAP = 413.0, 4.0 # šířka úlu a vůle na stranu
 LIP_Y = HIVE_W / 2 + LIP_GAP + 2   # osa bočního vodítka
 GX, GL = PL / 2 - 90, 80.0         # boční vodítka: střed podélně, délka
-ANCH = (BL / 2 - 45, BW / 2 - 45)  # kotvicí díry Ø11 v podložkách
+# Uložení na dvou prknech (foto 22. 12. 2026) – míry prken jsou odhad, ZMĚŘIT a přepsat:
+PLANK_W, PLANK_H, PLANK_GAP = 100.0, 50.0, 400.0   # šířka, výška, rozteč os prken
+FOOT_H = 20.0                      # podložka nad horní plochou prkna (nožka M12 na nejnižší výšku)
+PX = PLANK_GAP / 2                 # osa prkna = osa nožky, podélně od středu
+PAD_L, PAD_W = PLANK_W + 40, 70.0  # podložka nad prknem (poz. 5)
+PAD_Y = BW / 2 - 35                # střed podložky příčně
+FOOT_Y = BW / 2 - 45               # osa nožky M12 a třmenu příčně
+ROD_DX = PLANK_W / 2 + 8           # osa tyče M8 třmenu od osy prkna
+ROD_L = PLANK_H + FOOT_H + 32      # délka závitové tyče M8
+BZ0, BZ1 = FOOT_H + 6, FOOT_H + 6 + T          # spodní rám nad prknem
+PZ0 = BZ1 + 10 + 10 + 40 + 10 + 10              # horní rám nad prknem (tenzometr 40)
+PZ1 = PZ0 + T
 WELD = "a2,5"
 def drains(L, W, cx):
     return [(L / 2 - 70, W / 2 - T / 2), (-(L / 2 - 70), -(W / 2 - T / 2)), (L / 2 - T / 2, W / 2 - 70),
             (-(L / 2 - T / 2), -(W / 2 - 70)), (cx - 35, W / 2 - 60), (cx + 35, W / 2 - 60)]
+def drains_base():   # spodní rám: na podélnících mimo podložky nad prkny
+    return [(PX - 90, BW / 2 - T / 2), (PX - 90, -(BW / 2 - T / 2)), (BL / 2 - T / 2, BW / 2 - 110),
+            (-(BL / 2 - T / 2), -(BW / 2 - 110)), (BCX - 35, BW / 2 - 60), (BCX + 35, BW / 2 - 60)]
 _notes_pos = {}
 
 class Sheet:
@@ -178,23 +192,25 @@ def tube_plan(sh, v, x0, y0, x1, y1):
 def sheet_base():
     sh = Sheet("VV-01", "Spodní rám – svarek", "1:5")
     s = 0.2; hx, hy = BL / 2, BW / 2
-    sh.view("P", 150, 92, s, (20, 22, "Půdorys (shora), předek dole (−Y)"))
-    sh.view("F", 150, 200, s, (20, 170, "Pohled zepředu (od −Y)"))
-    sh.view("B", 330, 200, s, (240, 170, "Pohled zezadu (od +Y) – patka HX711"))
+    sh.view("P", 150, 92, s, (20, 22, "Půdorys (shora), česno vpravo (+X), prkna čerchovaně"))
+    sh.view("F", 150, 200, s, (20, 170, "Pohled z boku (od −Y), výšky od horní plochy prken"))
+    sh.view("B", 330, 200, s, (240, 170, "Pohled zezadu (od −X) – patka HX711"))
     tube_plan(sh, "P", -hx, -hy, hx, -hy + T); tube_plan(sh, "P", -hx, hy - T, hx, hy)
     tube_plan(sh, "P", -hx, -hy + T, -hx + T, hy - T); tube_plan(sh, "P", hx - T, -hy + T, hx, hy - T)
     for cx in (BCX - 35, BCX + 35): tube_plan(sh, "P", cx - T / 2, -hy + T, cx + T / 2, hy - T)
     sh.rect("P", BCX - 50, -40, BCX + 50, 40)
     for bx in (BCX - PITCH / 2, BCX + PITCH / 2): sh.circle("P", bx, 0, 9)
     for sx in (-1, 1):
+        sh.line("P", sx * PX, -hy - 14, sx * PX, hy + 14, "OSY")
+        sh.line("P", sx * PX - PLANK_W / 2, -hy - 14, sx * PX - PLANK_W / 2, hy + 14, "TENKE")
+        sh.line("P", sx * PX + PLANK_W / 2, -hy - 14, sx * PX + PLANK_W / 2, hy + 14, "TENKE")
         for sy in (-1, 1):
-            cx, cy = sx * (hx - 30), sy * (hy - 30)
-            sh.rect("P", cx - 30, cy - 30, cx + 30, cy + 30, "SKRYTE")
-            sh.circle("P", sx * (hx - 15), sy * (hy - 15), 13, "SKRYTE")
+            sh.rect("P", sx * PX - PAD_L / 2, sy * PAD_Y - PAD_W / 2, sx * PX + PAD_L / 2, sy * PAD_Y + PAD_W / 2, "SKRYTE")
+            sh.circle("P", sx * PX, sy * FOOT_Y, 13, "SKRYTE")
+            for dx in (-ROD_DX, ROD_DX): sh.circle("P", sx * PX + dx, sy * FOOT_Y, 9, "SKRYTE")
             sh.circle("P", sx * SX, sy * SY, 19.6, "TENKE"); sh.circle("P", sx * SX, sy * SY, 11)
-            sh.circle("P", sx * ANCH[0], sy * ANCH[1], 11, "SKRYTE")
-    sh.rect("P", -160, hy, -80, hy + 4)
-    for dx, dy in drains(BL, BW, BCX): sh.circle("P", dx, dy, 6, "SKRYTE")
+    sh.rect("P", -hx - 4, -40, -hx, 40)
+    for dx, dy in drains_base(): sh.circle("P", dx, dy, 6, "SKRYTE")
     sh.line("P", 0, -hy - 12, 0, hy + 12, "OSY"); sh.line("P", -hx - 12, 0, hx + 12, 0, "OSY")
     sh.dim("P", -hx, -hy, hx, -hy, -10)
     sh.dim("P", -hx, -hy, -hx, hy, 10)
@@ -202,47 +218,56 @@ def sheet_base():
     sh.dim("P", BCX, -hy, 0, -hy, -24, "55")
     sh.dim("P", 0, -hy, SX, -hy, -24, f"{SX:.0f}")
     sh.dim("P", BCX - 50, hy, BCX + 50, hy, 12, "100")
-    sh.dim("P", -160, hy, 0, hy, 19, "160")
     sh.dim("P", BCX + 50, -40, BCX + 50, 40, -6, "80")
     sh.dim("P", hx, 0, hx, SY, -10, f"{SY:.0f}")
     sh.lead("P", -hx, -hy + 30, -6, 14, f"◺ {WELD} dokola – všechny styky jeklů")
     sh.lead("P", BCX - 50, 40, -8, -18, f"◺ {WELD} obvod desky (poz. 4)")
     sh.lead("P", SX + 8, SY, 14, -8, f"◺ {WELD} matice M10 DIN 929 (poz. 6), Ø11 vrtat PŘED svařením")
-    sh.lead("P", ANCH[0], -ANCH[1], 24, 30, "4× Ø11 kotvení do země (v poz. 5)")
-    sh.lead("P", -(BL / 2 - 70), -(BW / 2 - T / 2), -10, 22, "6× Ø6 odtok ve spodní stěně (čárkovaně)")
+    sh.lead("P", PX + ROD_DX, -FOOT_Y, 24, 30, f"zespodu poz. 5 {PAD_L:.0f}×{PAD_W:.0f}×6 nad prknem, 2× Ø9 třmen")
+    sh.lead("P", PX - 90, -(BW / 2 - T / 2), -10, 22, "6× Ø6 odtok ve spodní stěně (čárkovaně)")
+    sh.dim("P", -PX, hy, PX, hy, 26, f"{PLANK_GAP:.0f} osy prken (změřit)")
     sh.lead("P", BCX + PITCH / 2, 0, 60, 20, "2× Ø9 průchozí, rozteč 20 – ověřit na tenzometru")
-    sh.lead("P", hx - 15, -hy + 15, 10, 14, "zespodu poz. 5 + matice M12 (poz. 8), Ø13")
+    sh.lead("P", PX, FOOT_Y, 10, 14, "matice M12 (poz. 8) zespodu, Ø13 – nožka nad osou prkna")
     for x, y, n in [(150, -hy + 15, "1"), (150, hy - 15, "1"), (-hx + 15, 100, "2"), (hx - 15, 100, "2"),
                     (BCX - 35, -120, "3"), (BCX + 35, -120, "3"), (BCX + 30, 25, "4")]:
         sh.text("P", x, y - 4, n, h=3.2, anchor="middle")
-    z0, z1 = 40.0, 70.0
+    z0, z1 = BZ0, BZ1
     sh.rect("F", -hx, z0, hx, z1)
     for cx in (BCX - 35, BCX + 35):
         sh.line("F", cx - T / 2, z0, cx - T / 2, z1, "SKRYTE"); sh.line("F", cx + T / 2, z0, cx + T / 2, z1, "SKRYTE")
     sh.line("F", -hx + T, z0, -hx + T, z1, "TENKE"); sh.line("F", hx - T, z0, hx - T, z1, "TENKE")
     sh.rect("F", BCX - 50, z1, BCX + 50, z1 + 10)
     for sx in (-1, 1):
-        sh.rect("F", min(sx * (hx - 60), sx * hx), 34, max(sx * (hx - 60), sx * hx), 40)
-        sh.rect("F", sx * (hx - 15) - 9.5, 26, sx * (hx - 15) + 9.5, 34, "TENKE")
+        sh.rect("F", sx * PX - PAD_L / 2, FOOT_H, sx * PX + PAD_L / 2, z0)
+        sh.rect("F", sx * PX - 9.5, FOOT_H - 8, sx * PX + 9.5, FOOT_H, "TENKE")
+        sh.rect("F", sx * PX - 25, 0, sx * PX + 25, 10, "TENKE")
+        sh.rect("F", sx * PX - PLANK_W / 2, -PLANK_H, sx * PX + PLANK_W / 2, 0, "SKRYTE")
+        sh.rect("F", sx * PX - PAD_L / 2, -PLANK_H - 6, sx * PX + PAD_L / 2, -PLANK_H, "TENKE")
+        for dx in (-ROD_DX, ROD_DX): sh.line("F", sx * PX + dx, -PLANK_H - 14, sx * PX + dx, z0 + 14, "TENKE")
         sh.rect("F", sx * SX - 9.8, z1, sx * SX + 9.8, z1 + 8, "TENKE")
-    sh.dim("F", hx, z0, hx, z1, -10, "30"); sh.dim("F", hx, 34, hx, z0, -20, "6")
-    sh.dim("F", -hx, 34, -hx, z1 + 10, 10, "46")
+    sh.line("F", -hx - 20, 0, hx + 20, 0, "OSY")
+    sh.dim("F", hx, z0, hx, z1, -10, "30"); sh.dim("F", hx, FOOT_H, hx, z0, -20, "6")
+    sh.dim("F", -hx - 20, 0, -hx - 20, FOOT_H, 10, f"{FOOT_H:.0f}")
+    sh.dim("F", -hx, 0, -hx, z1 + 10, 24, f"{z1 + 10:.0f}")
     sh.lead("F", BCX, z1 + 10, 8, -12, "deska 100×80×10 (poz. 4)")
-    sh.lead("F", -hx + 15, 26, -6, 10, f"◺ {WELD} matice M12 DIN 929 (poz. 8) zespodu")
-    sh.rect("B", -hx, z0, hx, z1)
-    sh.rect("B", 80, z0, 160, z1)
-    for xh in (95, 145): sh.circle("B", xh, 55, 4.5)
-    sh.dim("B", 80, z1, 160, z1, 8, "80"); sh.dim("B", 0, z0, 80, z0, -8, "80"); sh.dim("B", 95, z0, 145, z0, -15, "50")
-    sh.dim("B", 160, z0, 160, 55, -8, "15")
-    sh.lead("B", 80, z1, -8, -10, f"◺ {WELD} obvod patky (poz. 7), 2× Ø4,5")
+    sh.lead("F", PX - 9.5, FOOT_H - 8, -6, 14, f"◺ {WELD} matice M12 DIN 929 (poz. 8) zespodu")
+    sh.lead("F", PX + ROD_DX, -PLANK_H - 6, 8, -10, f"třmen: příložka 40×6 pod prknem + 2× M8 (poz. 9, 10)")
+    sh.lead("F", -PX, -PLANK_H / 2, -10, -14, f"prkno ~{PLANK_W:.0f}×{PLANK_H:.0f} (změřit)")
+    sh.rect("B", -hy, z0, hy, z1)
+    sh.rect("B", -40, z0, 40, z1)
+    for xh in (-25, 25): sh.circle("B", xh, z0 + 15, 4.5)
+    sh.dim("B", -40, z1, 40, z1, 8, "80"); sh.dim("B", -25, z0, 25, z0, -8, "50")
+    sh.dim("B", 40, z0, 40, z0 + 15, -8, "15")
+    sh.lead("B", -40, z1, -8, -10, f"◺ {WELD} obvod patky (poz. 7) na čele −X, 2× Ø4,5")
     table = (20, 224, [("Poz.", 11), ("Název", 40), ("Polotovar", 46), ("Délka", 16), ("Ks", 9)], [
         (1, "Podélník", "jekl 30×30×3 S235", 500, 2), (2, "Čelo", "jekl 30×30×3 S235", 340, 2),
         (3, "Příčka", "jekl 30×30×3 S235", 340, 2), (4, "Deska tenzometru", "pásovina 100×10", 80, 1),
-        (5, "Podložka nožky", "pásovina 60×6", 60, 4), (6, "Matice dorazu", "M10 DIN 929 černá", "–", 4),
+        (5, "Podložka nad prknem", "pásovina 70×6", int(PAD_L), 4), (6, "Matice dorazu", "M10 DIN 929 černá", "–", 4),
         (7, "Patka HX711", "pásovina 30×4", 80, 1), (8, "Matice nožky", "M12 DIN 929 černá", "–", 4)])
     notes = [f"Svary koutové {WELD} (a2–a2,5) dokola; střídat protilehlé rohy.",
              "Rám sestehovat na rovné desce, úhlopříčky shodné do 2 mm.",
-             "Díry Ø11, Ø13 a Ø6 vrtat PŘED navařením matic.",
+             "Díry Ø11, Ø13, Ø9 a Ø6 vrtat PŘED navařením matic.",
+             f"Prkna: šířka {PLANK_W:.0f}, výška {PLANK_H:.0f}, rozteč {PLANK_GAP:.0f} – odhad, změřit.",
              "Matice DIN 929 černé – zinek nesvařovat (výpary), svařovat venku.",
              "Při svařování šroub v matici, hned potom vyšroubovat.",
              "Odtoky Ø6 dole nezalít barvou; hrany a díry odhrotovat.",
@@ -255,8 +280,8 @@ def sheet_base():
 def sheet_platform():
     sh = Sheet("VV-02", "Horní rám – svarek", "1:5 (detail 1:1)")
     s = 0.2; hx, hy = PL / 2, PW / 2
-    sh.view("P", 150, 92, s, (20, 22, "Půdorys (shora), předek dole (−Y)"))
-    sh.view("F", 150, 225, s, (20, 162, "Pohled zepředu (od −Y)"))
+    sh.view("P", 150, 92, s, (20, 22, "Půdorys (shora), česno vpravo (+X)"))
+    sh.view("F", 150, 225, s, (20, 162, "Pohled z boku (od −Y)"))
     sh.view("D", 340, 72, 1.0, (270, 22, "Detail A – objímka dorazu (1:1)"))
     tube_plan(sh, "P", -hx, -hy, hx, -hy + T); tube_plan(sh, "P", -hx, hy - T, hx, hy)
     tube_plan(sh, "P", -hx, -hy + T, -hx + T, hy - T); tube_plan(sh, "P", hx - T, -hy + T, hx, hy - T)
@@ -286,7 +311,7 @@ def sheet_platform():
     for x, y, n in [(150, -hy + 15, "1"), (150, hy - 15, "1"), (-hx + 15, 100, "2"), (hx - 15, 100, "2"),
                     (PCX - 35, -120, "3"), (PCX + 35, -120, "3")]:
         sh.text("P", x, y - 4, n, h=3.2, anchor="middle")
-    z0, z1 = 150.0, 180.0
+    z0, z1 = PZ0, PZ1
     sh.rect("F", -hx, z0, hx, z1)
     sh.line("F", -hx + T, z0, -hx + T, z1, "TENKE"); sh.line("F", hx - T, z0, hx - T, z1, "TENKE")
     for cx in (PCX - 35, PCX + 35):
@@ -325,7 +350,8 @@ def sheet_platform():
              f"Mezi vodítky {2 * (LIP_Y - 2):.0f} mm = úl {HIVE_W:.0f} + 2× {LIP_GAP:.0f}; změřit dno úlu.",
              "Objímky navařit s horním rámem nasazeným na dorazech.",
              "Odtoky Ø6 vrtat před svařením, dole, nezalít barvou.",
-             "Dosedací plochu desky natřít jen základem."]
+             "Dosedací plochu desky natřít jen základem.",
+             f"Horní plocha {PZ1:.0f} mm nad prkny; mezera k sousedovi > přesah střechy."]
     _notes_pos["VV-02"] = (250, 180)
     return sh, table, notes
 
@@ -334,9 +360,10 @@ def sheet_parts():
     sh = Sheet("VV-03", "Díly a nářezový plán", "1:1 (díly)")
     sh.view("A", 75, 80, 1.0, (20, 22, "Poz. 4 – deska 100×80×10 (2 ks)"))
     sh.view("B", 175, 80, 1.0, (140, 22, "Rozpěrka 40×40×10 (2 ks)"))
-    sh.view("C", 255, 80, 1.0, (215, 22, "Poz. 5 – podložka 60×60×6 (4 ks)"))
+    sh.view("C", 265, 80, 0.5, (215, 22, f"Poz. 5 – podložka {PAD_L:.0f}×{PAD_W:.0f}×6 (4 ks, 1:2)"))
+    sh.view("G", 265, 131, 0.5, (215, 114, f"Poz. 9 – příložka třmenu 40×6×{PAD_L:.0f} (4 ks, 1:2)"))
     sh.view("E", 355, 80, 1.0, (305, 22, "Poz. 7 – patka 80×30×4 (1 ks)"))
-    sh.view("N", 25, 172, 0.064, (20, 150, "Nářezový plán – jekl 30×30×3, 1 tyč 6 m (zmenšeno)"))
+    sh.view("N", 25, 180, 0.064, (20, 160, "Nářezový plán – jekl 30×30×3, 1 tyč 6 m (zmenšeno)"))
     sh.rect("A", -50, -40, 50, 40)
     for x in (-10, 10): sh.circle("A", x, 0, 9)
     sh.line("A", -58, 0, 58, 0, "OSY"); sh.line("A", 0, -46, 0, 46, "OSY")
@@ -347,12 +374,17 @@ def sheet_parts():
     for x in (-10, 10): sh.circle("B", x, 0, 9)
     sh.dim("B", -20, -20, 20, -20, -8); sh.dim("B", -20, -20, -20, 20, 8); sh.dim("B", -10, 20, 10, 20, 8, "20")
     sh.lead("B", 10, 0, 18, 20, "2× Ø9"); sh.text("B", -20, -36, "pásovina 40×10, S235", h=3)
-    sh.rect("C", -30, -30, 30, 30); sh.circle("C", 15, 15, 13)
-    sh.dim("C", -30, -30, 30, -30, -8); sh.dim("C", -30, -30, -30, 30, 8)
-    sh.dim("C", 15, 30, 30, 30, 8, "15"); sh.dim("C", 30, 15, 30, 30, -6, "15")
-    sh.lead("C", 15, 15, -6, 36, "Ø13 – souose s maticí M12")
-    sh.circle("C", -15, -15, 11); sh.lead("C", -15, -15, -8, -16, "Ø11 kotvení")
-    sh.text("C", -30, -46, "díra u vnějšího rohu rámu", h=3)
+    sh.rect("C", -PAD_L / 2, -PAD_W / 2, PAD_L / 2, PAD_W / 2)
+    sh.circle("C", 0, -10, 13)
+    for dx in (-ROD_DX, ROD_DX): sh.circle("C", dx, -10, 9)
+    sh.dim("C", -PAD_L / 2, -PAD_W / 2, PAD_L / 2, -PAD_W / 2, -8); sh.dim("C", -PAD_L / 2, -PAD_W / 2, -PAD_L / 2, PAD_W / 2, 8)
+    sh.dim("C", -ROD_DX, PAD_W / 2, ROD_DX, PAD_W / 2, 8, f"{2 * ROD_DX:.0f}")
+    sh.dim("C", PAD_L / 2, -10, PAD_L / 2, PAD_W / 2, -8, f"{PAD_W / 2 + 10:.0f}")
+    sh.lead("C", 0, -10, -34, 20, "Ø13 nožka M12 + 2× Ø9 třmen")
+    sh.rect("G", -PAD_L / 2, -20, PAD_L / 2, 20)
+    for dx in (-ROD_DX, ROD_DX): sh.circle("G", dx, 0, 9)
+    sh.dim("G", -PAD_L / 2, -20, PAD_L / 2, -20, -8); sh.dim("G", -ROD_DX, -20, ROD_DX, -20, -16, f"{2 * ROD_DX:.0f}")
+    sh.text("G", -PAD_L / 2, -74, f"+ 2× závitová tyč M8 × {ROD_L:.0f} (poz. 10), 4× matice a podložka M8", h=3)
     sh.rect("E", -40, -15, 40, 15)
     for x in (-25, 25): sh.circle("E", x, 0, 4.5)
     sh.dim("E", -40, -15, 40, -15, -8); sh.dim("E", -40, -15, -40, 15, 8); sh.dim("E", -25, 15, 25, 15, 8, "50")
@@ -372,12 +404,12 @@ def sheet_parts():
     notes = ["Součet řezů 4 920 mm + prořezy 12 × 3 mm: 1 tyč 6 m stačí.",
              "Všechny řezy kolmé (tupý styk), čela a příčky mezi podélníky.",
              "Řezat od nejdelších kusů, každý kus označit fixou.",
-             "Pásovina 100×10: 2× 80 · 40×10: 2× 40 · 60×6: 4× 60 · 30×4: 1× 80 mm.",
+             f"Pásovina 100×10: 2× 80 · 40×10: 2× 40 · 70×6: 4× {PAD_L:.0f} · 40×6: 4× {PAD_L:.0f} · 30×4: 1× 80 mm.",
              "Pásovina 15×4: 4× 80 + 1× 120 mm (vodítka) · trubka 26,9×3,2: 4× 15 mm.",
              "Spojovací materiál: 4× M8×30 8.8, 4× M10×80 + pojistná matice,",
              "   4× nožka M12, 4× M10 a 4× M12 DIN 929 černé k navaření, 2× M4×12,",
-             "   4× zemní vrut / kotva M10, upínací pás s ráčnou.",
-             "Podložka poz. 5: navíc Ø11 kotvení 45 mm od vnějších hran."]
+             f"   8× závitová tyč M8 × {ROD_L:.0f}, 16× matice + podložka M8, upínací pás s ráčnou.",
+             "Třmeny (poz. 9, 10) kolem prken vedle tvárnice – místo zemních kotev."]
     _notes_pos["VV-03"] = (130, 200)
     return sh, table, notes
 

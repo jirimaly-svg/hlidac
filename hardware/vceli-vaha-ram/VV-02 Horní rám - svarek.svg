@@ -96,45 +96,45 @@
 <text x="201.00" y="72.80" font-size="3.2" text-anchor="middle">2</text>
 <text x="154.00" y="116.80" font-size="3.2" text-anchor="middle">3</text>
 <text x="168.00" y="116.80" font-size="3.2" text-anchor="middle">3</text>
-<rect x="96.00" y="189.00" width="108.00" height="6.00" class="o"/>
-<line x1="102.00" y1="195.00" x2="102.00" y2="189.00" class="s"/>
-<line x1="198.00" y1="195.00" x2="198.00" y2="189.00" class="s"/>
-<line x1="151.00" y1="195.00" x2="151.00" y2="189.00" class="h"/>
-<line x1="157.00" y1="195.00" x2="157.00" y2="189.00" class="h"/>
-<line x1="165.00" y1="195.00" x2="165.00" y2="189.00" class="h"/>
-<line x1="171.00" y1="195.00" x2="171.00" y2="189.00" class="h"/>
-<rect x="151.00" y="195.00" width="20.00" height="2.00" class="o"/>
-<rect x="106.00" y="186.00" width="16.00" height="3.00" class="o"/>
-<rect x="113.31" y="195.00" width="5.38" height="3.00" class="o"/>
-<rect x="178.00" y="186.00" width="16.00" height="3.00" class="o"/>
-<rect x="181.31" y="195.00" width="5.38" height="3.00" class="o"/>
-<rect x="96.00" y="186.00" width="0.80" height="3.00" class="o"/>
-<line x1="204.00" y1="195.00" x2="215.00" y2="195.00" class="k"/>
-<line x1="204.00" y1="189.00" x2="215.00" y2="189.00" class="k"/>
-<line x1="214.00" y1="195.00" x2="214.00" y2="189.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="213.20" y="192.00" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 213.20 192.00)">30</text>
-<line x1="194.00" y1="189.00" x2="209.00" y2="189.00" class="k"/>
-<line x1="194.00" y1="186.00" x2="209.00" y2="186.00" class="k"/>
-<line x1="208.00" y1="189.00" x2="208.00" y2="186.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="207.20" y="187.50" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 207.20 187.50)">15</text>
-<line x1="96.00" y1="197.00" x2="85.00" y2="197.00" class="k"/>
-<line x1="96.00" y1="195.00" x2="85.00" y2="195.00" class="k"/>
-<line x1="86.00" y1="197.00" x2="86.00" y2="195.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="85.20" y="196.00" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 85.20 196.00)">10</text>
-<line x1="178.00" y1="186.00" x2="178.00" y2="177.00" class="k"/>
-<line x1="194.00" y1="186.00" x2="194.00" y2="177.00" class="k"/>
-<line x1="178.00" y1="178.00" x2="194.00" y2="178.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="186.00" y="177.20" font-size="2.5" text-anchor="middle" class="kt">80</text>
-<line x1="186.69" y1="198.00" x2="195.69" y2="198.00" class="k"/>
-<line x1="186.69" y1="195.00" x2="195.69" y2="195.00" class="k"/>
-<line x1="194.69" y1="198.00" x2="194.69" y2="195.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="193.89" y="196.50" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 193.89 196.50)">15</text>
-<circle cx="171.00" cy="197.00" r="0.6" fill="#000"/>
-<line x1="171.00" y1="197.00" x2="181.00" y2="207.00" class="s"/>
-<text x="182.00" y="207.90" font-size="2.6" text-anchor="start">deska 100×80×10 (poz. 4) zespodu</text>
-<circle cx="108.00" cy="189.00" r="0.6" fill="#b00000"/>
-<line x1="108.00" y1="189.00" x2="116.00" y2="175.00" class="w"/>
-<text x="117.00" y="175.90" font-size="2.6" text-anchor="start" class="wt">◺ a2,5 vodítka a objímky po obvodu</text>
+<rect x="96.00" y="191.80" width="108.00" height="6.00" class="o"/>
+<line x1="102.00" y1="197.80" x2="102.00" y2="191.80" class="s"/>
+<line x1="198.00" y1="197.80" x2="198.00" y2="191.80" class="s"/>
+<line x1="151.00" y1="197.80" x2="151.00" y2="191.80" class="h"/>
+<line x1="157.00" y1="197.80" x2="157.00" y2="191.80" class="h"/>
+<line x1="165.00" y1="197.80" x2="165.00" y2="191.80" class="h"/>
+<line x1="171.00" y1="197.80" x2="171.00" y2="191.80" class="h"/>
+<rect x="151.00" y="197.80" width="20.00" height="2.00" class="o"/>
+<rect x="106.00" y="188.80" width="16.00" height="3.00" class="o"/>
+<rect x="113.31" y="197.80" width="5.38" height="3.00" class="o"/>
+<rect x="178.00" y="188.80" width="16.00" height="3.00" class="o"/>
+<rect x="181.31" y="197.80" width="5.38" height="3.00" class="o"/>
+<rect x="96.00" y="188.80" width="0.80" height="3.00" class="o"/>
+<line x1="204.00" y1="197.80" x2="215.00" y2="197.80" class="k"/>
+<line x1="204.00" y1="191.80" x2="215.00" y2="191.80" class="k"/>
+<line x1="214.00" y1="197.80" x2="214.00" y2="191.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="213.20" y="194.80" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 213.20 194.80)">30</text>
+<line x1="194.00" y1="191.80" x2="209.00" y2="191.80" class="k"/>
+<line x1="194.00" y1="188.80" x2="209.00" y2="188.80" class="k"/>
+<line x1="208.00" y1="191.80" x2="208.00" y2="188.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="207.20" y="190.30" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 207.20 190.30)">15</text>
+<line x1="96.00" y1="199.80" x2="85.00" y2="199.80" class="k"/>
+<line x1="96.00" y1="197.80" x2="85.00" y2="197.80" class="k"/>
+<line x1="86.00" y1="199.80" x2="86.00" y2="197.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="85.20" y="198.80" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 85.20 198.80)">10</text>
+<line x1="178.00" y1="188.80" x2="178.00" y2="179.80" class="k"/>
+<line x1="194.00" y1="188.80" x2="194.00" y2="179.80" class="k"/>
+<line x1="178.00" y1="180.80" x2="194.00" y2="180.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="186.00" y="180.00" font-size="2.5" text-anchor="middle" class="kt">80</text>
+<line x1="186.69" y1="200.80" x2="195.69" y2="200.80" class="k"/>
+<line x1="186.69" y1="197.80" x2="195.69" y2="197.80" class="k"/>
+<line x1="194.69" y1="200.80" x2="194.69" y2="197.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="193.89" y="199.30" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 193.89 199.30)">15</text>
+<circle cx="171.00" cy="199.80" r="0.6" fill="#000"/>
+<line x1="171.00" y1="199.80" x2="181.00" y2="209.80" class="s"/>
+<text x="182.00" y="210.70" font-size="2.6" text-anchor="start">deska 100×80×10 (poz. 4) zespodu</text>
+<circle cx="108.00" cy="191.80" r="0.6" fill="#b00000"/>
+<line x1="108.00" y1="191.80" x2="116.00" y2="177.80" class="w"/>
+<text x="117.00" y="178.70" font-size="2.6" text-anchor="start" class="wt">◺ a2,5 vodítka a objímky po obvodu</text>
 <rect x="310.00" y="27.00" width="60.00" height="30.00" class="h"/>
 <rect x="326.55" y="57.00" width="3.20" height="15.00" class="o"/>
 <rect x="350.25" y="57.00" width="3.20" height="15.00" class="o"/>
@@ -159,8 +159,8 @@
 <text x="300.00" y="112.00" font-size="3" text-anchor="start">trubka 26,9×3,2 (poz. 7) pod horním rámem, hlava M10 uvnitř</text>
 <text x="300.00" y="117.00" font-size="3" text-anchor="start">při prasknutí tenzometru má rám dosednout na dorazy a nesjet</text>
 <text x="300.00" y="122.00" font-size="3" text-anchor="start">do strany (radiální vůle ≈1 mm – ověřit na skutečném šroubu)</text>
-<text x="20" y="22" font-size="4" font-weight="bold">Půdorys (shora), předek dole (−Y)</text>
-<text x="20" y="162" font-size="4" font-weight="bold">Pohled zepředu (od −Y)</text>
+<text x="20" y="22" font-size="4" font-weight="bold">Půdorys (shora), česno vpravo (+X)</text>
+<text x="20" y="162" font-size="4" font-weight="bold">Pohled z boku (od −Y)</text>
 <text x="270" y="22" font-size="4" font-weight="bold">Detail A – objímka dorazu (1:1)</text>
 <rect x="250" y="132" width="120" height="44.0" class="o"/>
 <text x="251.2" y="135.9" font-size="2.8" font-weight="bold">Poz.</text>
@@ -224,6 +224,7 @@
 <text x="250" y="208.0" font-size="2.9">6. Objímky navařit s horním rámem nasazeným na dorazech.</text>
 <text x="250" y="212.6" font-size="2.9">7. Odtoky Ø6 vrtat před svařením, dole, nezalít barvou.</text>
 <text x="250" y="217.2" font-size="2.9">8. Dosedací plochu desky natřít jen základem.</text>
+<text x="250" y="221.8" font-size="2.9">9. Horní plocha 166 mm nad prkny; mezera k sousedovi &gt; přesah střechy.</text>
 <rect x="250" y="257" width="160" height="30" class="o"/>
 <line x1="250" y1="269" x2="410" y2="269" class="s"/>
 <line x1="360" y1="257" x2="360" y2="287" class="s"/>

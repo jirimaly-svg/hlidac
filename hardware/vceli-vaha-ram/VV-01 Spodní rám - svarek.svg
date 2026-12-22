@@ -24,31 +24,41 @@
 <rect x="129.00" y="84.00" width="20.00" height="16.00" class="o"/>
 <circle cx="137.00" cy="92.00" r="0.90" class="o"/>
 <circle cx="141.00" cy="92.00" r="0.90" class="o"/>
-<rect x="100.00" y="120.00" width="12.00" height="12.00" class="h"/>
-<circle cx="103.00" cy="129.00" r="1.30" class="h"/>
+<line x1="110.00" y1="134.80" x2="110.00" y2="49.20" class="c"/>
+<line x1="100.00" y1="134.80" x2="100.00" y2="49.20" class="s"/>
+<line x1="120.00" y1="134.80" x2="120.00" y2="49.20" class="s"/>
+<rect x="96.00" y="118.00" width="28.00" height="14.00" class="h"/>
+<circle cx="110.00" cy="123.00" r="1.30" class="h"/>
+<circle cx="98.40" cy="123.00" r="0.90" class="h"/>
+<circle cx="121.60" cy="123.00" r="0.90" class="h"/>
 <circle cx="116.00" cy="130.00" r="1.96" class="s"/>
 <circle cx="116.00" cy="130.00" r="1.10" class="o"/>
-<circle cx="109.00" cy="123.00" r="1.10" class="h"/>
-<rect x="100.00" y="52.00" width="12.00" height="12.00" class="h"/>
-<circle cx="103.00" cy="55.00" r="1.30" class="h"/>
+<rect x="96.00" y="52.00" width="28.00" height="14.00" class="h"/>
+<circle cx="110.00" cy="61.00" r="1.30" class="h"/>
+<circle cx="98.40" cy="61.00" r="0.90" class="h"/>
+<circle cx="121.60" cy="61.00" r="0.90" class="h"/>
 <circle cx="116.00" cy="54.00" r="1.96" class="s"/>
 <circle cx="116.00" cy="54.00" r="1.10" class="o"/>
-<circle cx="109.00" cy="61.00" r="1.10" class="h"/>
-<rect x="188.00" y="120.00" width="12.00" height="12.00" class="h"/>
-<circle cx="197.00" cy="129.00" r="1.30" class="h"/>
+<line x1="190.00" y1="134.80" x2="190.00" y2="49.20" class="c"/>
+<line x1="180.00" y1="134.80" x2="180.00" y2="49.20" class="s"/>
+<line x1="200.00" y1="134.80" x2="200.00" y2="49.20" class="s"/>
+<rect x="176.00" y="118.00" width="28.00" height="14.00" class="h"/>
+<circle cx="190.00" cy="123.00" r="1.30" class="h"/>
+<circle cx="178.40" cy="123.00" r="0.90" class="h"/>
+<circle cx="201.60" cy="123.00" r="0.90" class="h"/>
 <circle cx="184.00" cy="130.00" r="1.96" class="s"/>
 <circle cx="184.00" cy="130.00" r="1.10" class="o"/>
-<circle cx="191.00" cy="123.00" r="1.10" class="h"/>
-<rect x="188.00" y="52.00" width="12.00" height="12.00" class="h"/>
-<circle cx="197.00" cy="55.00" r="1.30" class="h"/>
+<rect x="176.00" y="52.00" width="28.00" height="14.00" class="h"/>
+<circle cx="190.00" cy="61.00" r="1.30" class="h"/>
+<circle cx="178.40" cy="61.00" r="0.90" class="h"/>
+<circle cx="201.60" cy="61.00" r="0.90" class="h"/>
 <circle cx="184.00" cy="54.00" r="1.96" class="s"/>
 <circle cx="184.00" cy="54.00" r="1.10" class="o"/>
-<circle cx="191.00" cy="61.00" r="1.10" class="h"/>
-<rect x="118.00" y="51.20" width="16.00" height="0.80" class="o"/>
-<circle cx="186.00" cy="55.00" r="0.60" class="h"/>
-<circle cx="114.00" cy="129.00" r="0.60" class="h"/>
-<circle cx="197.00" cy="66.00" r="0.60" class="h"/>
-<circle cx="103.00" cy="118.00" r="0.60" class="h"/>
+<rect x="99.20" y="84.00" width="0.80" height="16.00" class="o"/>
+<circle cx="172.00" cy="55.00" r="0.60" class="h"/>
+<circle cx="172.00" cy="129.00" r="0.60" class="h"/>
+<circle cx="197.00" cy="74.00" r="0.60" class="h"/>
+<circle cx="103.00" cy="110.00" r="0.60" class="h"/>
 <circle cx="132.00" cy="64.00" r="0.60" class="h"/>
 <circle cx="146.00" cy="64.00" r="0.60" class="h"/>
 <line x1="150.00" y1="134.40" x2="150.00" y2="49.60" class="c"/>
@@ -77,10 +87,6 @@
 <line x1="149.00" y1="52.00" x2="149.00" y2="39.00" class="k"/>
 <line x1="129.00" y1="40.00" x2="149.00" y2="40.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
 <text x="139.00" y="39.20" font-size="2.5" text-anchor="middle" class="kt">100</text>
-<line x1="118.00" y1="52.00" x2="118.00" y2="32.00" class="k"/>
-<line x1="150.00" y1="52.00" x2="150.00" y2="32.00" class="k"/>
-<line x1="118.00" y1="33.00" x2="150.00" y2="33.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="134.00" y="32.20" font-size="2.5" text-anchor="middle" class="kt">160</text>
 <line x1="149.00" y1="100.00" x2="156.00" y2="100.00" class="k"/>
 <line x1="149.00" y1="84.00" x2="156.00" y2="84.00" class="k"/>
 <line x1="155.00" y1="100.00" x2="155.00" y2="84.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
@@ -98,18 +104,22 @@
 <circle cx="185.60" cy="54.00" r="0.6" fill="#b00000"/>
 <line x1="185.60" y1="54.00" x2="199.60" y2="46.00" class="w"/>
 <text x="200.60" y="46.90" font-size="2.6" text-anchor="start" class="wt">◺ a2,5 matice M10 DIN 929 (poz. 6), Ø11 vrtat PŘED svařením</text>
-<circle cx="191.00" cy="123.00" r="0.6" fill="#000"/>
-<line x1="191.00" y1="123.00" x2="215.00" y2="153.00" class="s"/>
-<text x="216.00" y="153.90" font-size="2.6" text-anchor="start">4× Ø11 kotvení do země (v poz. 5)</text>
-<circle cx="114.00" cy="129.00" r="0.6" fill="#000"/>
-<line x1="114.00" y1="129.00" x2="104.00" y2="151.00" class="s"/>
-<text x="103.00" y="151.90" font-size="2.6" text-anchor="end">6× Ø6 odtok ve spodní stěně (čárkovaně)</text>
+<circle cx="201.60" cy="123.00" r="0.6" fill="#000"/>
+<line x1="201.60" y1="123.00" x2="225.60" y2="153.00" class="s"/>
+<text x="226.60" y="153.90" font-size="2.6" text-anchor="start">zespodu poz. 5 140×70×6 nad prknem, 2× Ø9 třmen</text>
+<circle cx="172.00" cy="129.00" r="0.6" fill="#000"/>
+<line x1="172.00" y1="129.00" x2="162.00" y2="151.00" class="s"/>
+<text x="161.00" y="151.90" font-size="2.6" text-anchor="end">6× Ø6 odtok ve spodní stěně (čárkovaně)</text>
+<line x1="110.00" y1="52.00" x2="110.00" y2="25.00" class="k"/>
+<line x1="190.00" y1="52.00" x2="190.00" y2="25.00" class="k"/>
+<line x1="110.00" y1="26.00" x2="190.00" y2="26.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="150.00" y="25.20" font-size="2.5" text-anchor="middle" class="kt">400 osy prken (změřit)</text>
 <circle cx="141.00" cy="92.00" r="0.6" fill="#000"/>
 <line x1="141.00" y1="92.00" x2="201.00" y2="112.00" class="s"/>
 <text x="202.00" y="112.90" font-size="2.6" text-anchor="start">2× Ø9 průchozí, rozteč 20 – ověřit na tenzometru</text>
-<circle cx="197.00" cy="129.00" r="0.6" fill="#000"/>
-<line x1="197.00" y1="129.00" x2="207.00" y2="143.00" class="s"/>
-<text x="208.00" y="143.90" font-size="2.6" text-anchor="start">zespodu poz. 5 + matice M12 (poz. 8), Ø13</text>
+<circle cx="190.00" cy="61.00" r="0.6" fill="#000"/>
+<line x1="190.00" y1="61.00" x2="200.00" y2="75.00" class="s"/>
+<text x="201.00" y="75.90" font-size="2.6" text-anchor="start">matice M12 (poz. 8) zespodu, Ø13 – nožka nad osou prkna</text>
 <text x="180.00" y="129.80" font-size="3.2" text-anchor="middle">1</text>
 <text x="180.00" y="55.80" font-size="3.2" text-anchor="middle">1</text>
 <text x="103.00" y="72.80" font-size="3.2" text-anchor="middle">2</text>
@@ -117,64 +127,81 @@
 <text x="132.00" y="116.80" font-size="3.2" text-anchor="middle">3</text>
 <text x="146.00" y="116.80" font-size="3.2" text-anchor="middle">3</text>
 <text x="145.00" y="87.80" font-size="3.2" text-anchor="middle">4</text>
-<rect x="100.00" y="186.00" width="100.00" height="6.00" class="o"/>
-<line x1="129.00" y1="192.00" x2="129.00" y2="186.00" class="h"/>
-<line x1="135.00" y1="192.00" x2="135.00" y2="186.00" class="h"/>
-<line x1="143.00" y1="192.00" x2="143.00" y2="186.00" class="h"/>
-<line x1="149.00" y1="192.00" x2="149.00" y2="186.00" class="h"/>
-<line x1="106.00" y1="192.00" x2="106.00" y2="186.00" class="s"/>
-<line x1="194.00" y1="192.00" x2="194.00" y2="186.00" class="s"/>
-<rect x="129.00" y="184.00" width="20.00" height="2.00" class="o"/>
-<rect x="100.00" y="192.00" width="12.00" height="1.20" class="o"/>
-<rect x="101.10" y="193.20" width="3.80" height="1.60" class="s"/>
-<rect x="114.04" y="184.40" width="3.92" height="1.60" class="s"/>
-<rect x="188.00" y="192.00" width="12.00" height="1.20" class="o"/>
-<rect x="195.10" y="193.20" width="3.80" height="1.60" class="s"/>
-<rect x="182.04" y="184.40" width="3.92" height="1.60" class="s"/>
-<line x1="200.00" y1="192.00" x2="211.00" y2="192.00" class="k"/>
-<line x1="200.00" y1="186.00" x2="211.00" y2="186.00" class="k"/>
-<line x1="210.00" y1="192.00" x2="210.00" y2="186.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="209.20" y="189.00" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 209.20 189.00)">30</text>
-<line x1="200.00" y1="193.20" x2="221.00" y2="193.20" class="k"/>
-<line x1="200.00" y1="192.00" x2="221.00" y2="192.00" class="k"/>
-<line x1="220.00" y1="193.20" x2="220.00" y2="192.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="219.20" y="192.60" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 219.20 192.60)">6</text>
-<line x1="100.00" y1="193.20" x2="89.00" y2="193.20" class="k"/>
-<line x1="100.00" y1="184.00" x2="89.00" y2="184.00" class="k"/>
-<line x1="90.00" y1="193.20" x2="90.00" y2="184.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="89.20" y="188.60" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 89.20 188.60)">46</text>
-<circle cx="139.00" cy="184.00" r="0.6" fill="#000"/>
-<line x1="139.00" y1="184.00" x2="147.00" y2="172.00" class="s"/>
-<text x="148.00" y="172.90" font-size="2.6" text-anchor="start">deska 100×80×10 (poz. 4)</text>
-<circle cx="103.00" cy="194.80" r="0.6" fill="#b00000"/>
-<line x1="103.00" y1="194.80" x2="97.00" y2="204.80" class="w"/>
-<text x="96.00" y="205.70" font-size="2.6" text-anchor="end" class="wt">◺ a2,5 matice M12 DIN 929 (poz. 8) zespodu</text>
-<rect x="280.00" y="186.00" width="100.00" height="6.00" class="o"/>
-<rect x="346.00" y="186.00" width="16.00" height="6.00" class="o"/>
-<circle cx="349.00" cy="189.00" r="0.45" class="o"/>
-<circle cx="359.00" cy="189.00" r="0.45" class="o"/>
-<line x1="346.00" y1="186.00" x2="346.00" y2="177.00" class="k"/>
-<line x1="362.00" y1="186.00" x2="362.00" y2="177.00" class="k"/>
-<line x1="346.00" y1="178.00" x2="362.00" y2="178.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="354.00" y="177.20" font-size="2.5" text-anchor="middle" class="kt">80</text>
-<line x1="330.00" y1="192.00" x2="330.00" y2="201.00" class="k"/>
-<line x1="346.00" y1="192.00" x2="346.00" y2="201.00" class="k"/>
-<line x1="330.00" y1="200.00" x2="346.00" y2="200.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="338.00" y="199.20" font-size="2.5" text-anchor="middle" class="kt">80</text>
-<line x1="349.00" y1="192.00" x2="349.00" y2="208.00" class="k"/>
-<line x1="359.00" y1="192.00" x2="359.00" y2="208.00" class="k"/>
-<line x1="349.00" y1="207.00" x2="359.00" y2="207.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="354.00" y="206.20" font-size="2.5" text-anchor="middle" class="kt">50</text>
-<line x1="362.00" y1="192.00" x2="371.00" y2="192.00" class="k"/>
-<line x1="362.00" y1="189.00" x2="371.00" y2="189.00" class="k"/>
-<line x1="370.00" y1="192.00" x2="370.00" y2="189.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
-<text x="369.20" y="190.50" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 369.20 190.50)">15</text>
-<circle cx="346.00" cy="186.00" r="0.6" fill="#b00000"/>
-<line x1="346.00" y1="186.00" x2="338.00" y2="176.00" class="w"/>
-<text x="337.00" y="176.90" font-size="2.6" text-anchor="end" class="wt">◺ a2,5 obvod patky (poz. 7), 2× Ø4,5</text>
-<text x="20" y="22" font-size="4" font-weight="bold">Půdorys (shora), předek dole (−Y)</text>
-<text x="20" y="170" font-size="4" font-weight="bold">Pohled zepředu (od −Y)</text>
-<text x="240" y="170" font-size="4" font-weight="bold">Pohled zezadu (od +Y) – patka HX711</text>
+<rect x="100.00" y="188.80" width="100.00" height="6.00" class="o"/>
+<line x1="129.00" y1="194.80" x2="129.00" y2="188.80" class="h"/>
+<line x1="135.00" y1="194.80" x2="135.00" y2="188.80" class="h"/>
+<line x1="143.00" y1="194.80" x2="143.00" y2="188.80" class="h"/>
+<line x1="149.00" y1="194.80" x2="149.00" y2="188.80" class="h"/>
+<line x1="106.00" y1="194.80" x2="106.00" y2="188.80" class="s"/>
+<line x1="194.00" y1="194.80" x2="194.00" y2="188.80" class="s"/>
+<rect x="129.00" y="186.80" width="20.00" height="2.00" class="o"/>
+<rect x="96.00" y="194.80" width="28.00" height="1.20" class="o"/>
+<rect x="108.10" y="196.00" width="3.80" height="1.60" class="s"/>
+<rect x="105.00" y="198.00" width="10.00" height="2.00" class="s"/>
+<rect x="100.00" y="200.00" width="20.00" height="10.00" class="h"/>
+<rect x="96.00" y="210.00" width="28.00" height="1.20" class="s"/>
+<line x1="98.40" y1="212.80" x2="98.40" y2="192.00" class="s"/>
+<line x1="121.60" y1="212.80" x2="121.60" y2="192.00" class="s"/>
+<rect x="114.04" y="187.20" width="3.92" height="1.60" class="s"/>
+<rect x="176.00" y="194.80" width="28.00" height="1.20" class="o"/>
+<rect x="188.10" y="196.00" width="3.80" height="1.60" class="s"/>
+<rect x="185.00" y="198.00" width="10.00" height="2.00" class="s"/>
+<rect x="180.00" y="200.00" width="20.00" height="10.00" class="h"/>
+<rect x="176.00" y="210.00" width="28.00" height="1.20" class="s"/>
+<line x1="178.40" y1="212.80" x2="178.40" y2="192.00" class="s"/>
+<line x1="201.60" y1="212.80" x2="201.60" y2="192.00" class="s"/>
+<rect x="182.04" y="187.20" width="3.92" height="1.60" class="s"/>
+<line x1="96.00" y1="200.00" x2="204.00" y2="200.00" class="c"/>
+<line x1="200.00" y1="194.80" x2="211.00" y2="194.80" class="k"/>
+<line x1="200.00" y1="188.80" x2="211.00" y2="188.80" class="k"/>
+<line x1="210.00" y1="194.80" x2="210.00" y2="188.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="209.20" y="191.80" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 209.20 191.80)">30</text>
+<line x1="200.00" y1="196.00" x2="221.00" y2="196.00" class="k"/>
+<line x1="200.00" y1="194.80" x2="221.00" y2="194.80" class="k"/>
+<line x1="220.00" y1="196.00" x2="220.00" y2="194.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="219.20" y="195.40" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 219.20 195.40)">6</text>
+<line x1="96.00" y1="200.00" x2="85.00" y2="200.00" class="k"/>
+<line x1="96.00" y1="196.00" x2="85.00" y2="196.00" class="k"/>
+<line x1="86.00" y1="200.00" x2="86.00" y2="196.00" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="85.20" y="198.00" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 85.20 198.00)">20</text>
+<line x1="100.00" y1="200.00" x2="75.00" y2="200.00" class="k"/>
+<line x1="100.00" y1="186.80" x2="75.00" y2="186.80" class="k"/>
+<line x1="76.00" y1="200.00" x2="76.00" y2="186.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="75.20" y="193.40" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 75.20 193.40)">66</text>
+<circle cx="139.00" cy="186.80" r="0.6" fill="#000"/>
+<line x1="139.00" y1="186.80" x2="147.00" y2="174.80" class="s"/>
+<text x="148.00" y="175.70" font-size="2.6" text-anchor="start">deska 100×80×10 (poz. 4)</text>
+<circle cx="188.10" cy="197.60" r="0.6" fill="#b00000"/>
+<line x1="188.10" y1="197.60" x2="182.10" y2="211.60" class="w"/>
+<text x="181.10" y="212.50" font-size="2.6" text-anchor="end" class="wt">◺ a2,5 matice M12 DIN 929 (poz. 8) zespodu</text>
+<circle cx="201.60" cy="211.20" r="0.6" fill="#000"/>
+<line x1="201.60" y1="211.20" x2="209.60" y2="201.20" class="s"/>
+<text x="210.60" y="202.10" font-size="2.6" text-anchor="start">třmen: příložka 40×6 pod prknem + 2× M8 (poz. 9, 10)</text>
+<circle cx="110.00" cy="205.00" r="0.6" fill="#000"/>
+<line x1="110.00" y1="205.00" x2="100.00" y2="191.00" class="s"/>
+<text x="99.00" y="191.90" font-size="2.6" text-anchor="end">prkno ~100×50 (změřit)</text>
+<rect x="290.00" y="188.80" width="80.00" height="6.00" class="o"/>
+<rect x="322.00" y="188.80" width="16.00" height="6.00" class="o"/>
+<circle cx="325.00" cy="191.80" r="0.45" class="o"/>
+<circle cx="335.00" cy="191.80" r="0.45" class="o"/>
+<line x1="322.00" y1="188.80" x2="322.00" y2="179.80" class="k"/>
+<line x1="338.00" y1="188.80" x2="338.00" y2="179.80" class="k"/>
+<line x1="322.00" y1="180.80" x2="338.00" y2="180.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="330.00" y="180.00" font-size="2.5" text-anchor="middle" class="kt">80</text>
+<line x1="325.00" y1="194.80" x2="325.00" y2="203.80" class="k"/>
+<line x1="335.00" y1="194.80" x2="335.00" y2="203.80" class="k"/>
+<line x1="325.00" y1="202.80" x2="335.00" y2="202.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="330.00" y="202.00" font-size="2.5" text-anchor="middle" class="kt">50</text>
+<line x1="338.00" y1="194.80" x2="347.00" y2="194.80" class="k"/>
+<line x1="338.00" y1="191.80" x2="347.00" y2="191.80" class="k"/>
+<line x1="346.00" y1="194.80" x2="346.00" y2="191.80" class="k" marker-start="url(#m)" marker-end="url(#m)"/>
+<text x="345.20" y="193.30" font-size="2.5" text-anchor="middle" class="kt" transform="rotate(-90 345.20 193.30)">15</text>
+<circle cx="322.00" cy="188.80" r="0.6" fill="#b00000"/>
+<line x1="322.00" y1="188.80" x2="314.00" y2="178.80" class="w"/>
+<text x="313.00" y="179.70" font-size="2.6" text-anchor="end" class="wt">◺ a2,5 obvod patky (poz. 7) na čele −X, 2× Ø4,5</text>
+<text x="20" y="22" font-size="4" font-weight="bold">Půdorys (shora), česno vpravo (+X), prkna čerchovaně</text>
+<text x="20" y="170" font-size="4" font-weight="bold">Pohled z boku (od −Y), výšky od horní plochy prken</text>
+<text x="240" y="170" font-size="4" font-weight="bold">Pohled zezadu (od −X) – patka HX711</text>
 <rect x="20" y="224" width="122" height="49.5" class="o"/>
 <text x="21.2" y="227.9" font-size="2.8" font-weight="bold">Poz.</text>
 <line x1="31" y1="224" x2="31" y2="273.5" class="s"/>
@@ -212,9 +239,9 @@
 <text x="134.2" y="249.9" font-size="2.7">1</text>
 <line x1="20" y1="251.5" x2="142" y2="251.5" class="s"/>
 <text x="21.2" y="255.4" font-size="2.7">5</text>
-<text x="32.2" y="255.4" font-size="2.7">Podložka nožky</text>
-<text x="72.2" y="255.4" font-size="2.7">pásovina 60×6</text>
-<text x="118.2" y="255.4" font-size="2.7">60</text>
+<text x="32.2" y="255.4" font-size="2.7">Podložka nad prknem</text>
+<text x="72.2" y="255.4" font-size="2.7">pásovina 70×6</text>
+<text x="118.2" y="255.4" font-size="2.7">140</text>
 <text x="134.2" y="255.4" font-size="2.7">4</text>
 <line x1="20" y1="257.0" x2="142" y2="257.0" class="s"/>
 <text x="21.2" y="260.9" font-size="2.7">6</text>
@@ -237,12 +264,13 @@
 <text x="250" y="214" font-size="3.2" font-weight="bold">Poznámky</text>
 <text x="250" y="219.0" font-size="2.9">1. Svary koutové a2,5 (a2–a2,5) dokola; střídat protilehlé rohy.</text>
 <text x="250" y="223.6" font-size="2.9">2. Rám sestehovat na rovné desce, úhlopříčky shodné do 2 mm.</text>
-<text x="250" y="228.2" font-size="2.9">3. Díry Ø11, Ø13 a Ø6 vrtat PŘED navařením matic.</text>
-<text x="250" y="232.8" font-size="2.9">4. Matice DIN 929 černé – zinek nesvařovat (výpary), svařovat venku.</text>
-<text x="250" y="237.4" font-size="2.9">5. Při svařování šroub v matici, hned potom vyšroubovat.</text>
-<text x="250" y="242.0" font-size="2.9">6. Odtoky Ø6 dole nezalít barvou; hrany a díry odhrotovat.</text>
-<text x="250" y="246.6" font-size="2.9">7. Rozteč a Ø děr v desce ověřit na skutečném tenzometru.</text>
-<text x="250" y="251.2" font-size="2.9">8. Tenzometr montovat až po všech svářečských pracích.</text>
+<text x="250" y="228.2" font-size="2.9">3. Díry Ø11, Ø13, Ø9 a Ø6 vrtat PŘED navařením matic.</text>
+<text x="250" y="232.8" font-size="2.9">4. Prkna: šířka 100, výška 50, rozteč 400 – odhad, změřit.</text>
+<text x="250" y="237.4" font-size="2.9">5. Matice DIN 929 černé – zinek nesvařovat (výpary), svařovat venku.</text>
+<text x="250" y="242.0" font-size="2.9">6. Při svařování šroub v matici, hned potom vyšroubovat.</text>
+<text x="250" y="246.6" font-size="2.9">7. Odtoky Ø6 dole nezalít barvou; hrany a díry odhrotovat.</text>
+<text x="250" y="251.2" font-size="2.9">8. Rozteč a Ø děr v desce ověřit na skutečném tenzometru.</text>
+<text x="250" y="255.8" font-size="2.9">9. Tenzometr montovat až po všech svářečských pracích.</text>
 <rect x="250" y="257" width="160" height="30" class="o"/>
 <line x1="250" y1="269" x2="410" y2="269" class="s"/>
 <line x1="360" y1="257" x2="360" y2="287" class="s"/>
