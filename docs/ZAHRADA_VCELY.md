@@ -45,7 +45,7 @@ včelaře a zahrádkáře (prohlídky úlů, výsevy, sklizně), aby se dalo zp�
 
 ## Rozhodnutí uživatele (22. 12. 2026)
 - **Počet úlů:** cca 3. Po zimě se uvidí, jestli přibudou.
-- **Plodiny:** rajčata, papriky, cesnek, cibule, řepa, brambory, bylinky.
+- **Plodiny:** rajčata, papriky, okurky, cesnek, cibule, řepa, brambory, bylinky.
 - **Zimní práce v zahradě:** řez jabloní a vinné révy. Do modulu přidat jako sezónní připomínky, ne jako výsev.
 - Prahy pro včely (výchozí návrh 15 °C, vítr do 5 m/s, bez deště) a počet upozornění (výchozí návrh: jedno denní souhrnné) zatím nepotvrzeny. Do doby potvrzení se používají výchozí návrhy.
 
