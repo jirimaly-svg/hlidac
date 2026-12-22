@@ -162,6 +162,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 | [docs/ZAHRADA_VCELY.md](docs/ZAHRADA_VCELY.md) | zahrada a včelín: pravidla, prahy plodin, rozhodnutí |
 | [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md) | včelí váha: co dělá, schéma, rozhodnutí |
 | [docs/ZAPOJENI.md](docs/ZAPOJENI.md) | zapojení, kusovník a montáž hardwaru (včelí váha, meteostanice) |
+| [docs/KURNIK_KRALIKARNA.md](docs/KURNIK_KRALIKARNA.md) | návrh kurníku pro 8 slepic a králíkárny (jaro 2027, bez elektřiny), čidla a upozornění |
 | [firmware/vceli-vaha/README.md](firmware/vceli-vaha/README.md) | firmware včelí váhy: nahrání, nastavení, rádio, piny |
 | [docs/TYM.md](docs/TYM.md) | hlavní architekt, specialisté a otevřené úkoly |
 | [docs/CI_NA_NOTEBOOKU.md](docs/CI_NA_NOTEBOOKU.md) | záložní varianta testů na vlastním počítači (nepoužívá se) |

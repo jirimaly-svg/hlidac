@@ -43,6 +43,9 @@ Návod pro uživatele: [příručka](PRIRUCKA.md#zahrada-a-včelín).
 - Plodiny: rajčata, papriky, okurky, cesnek, cibule, řepa, brambory, bylinky. Zimní práce: řez jabloní a vinné révy.
 - Teplota půdy z dalšího čidla, do té doby z předpovědi. Název veličiny čidla `soil_temp_c` (stejně ve firmwaru čidla).
 
+## Navazuje
+Návrh kurníku a králíkárny (jaro 2027): [KURNIK_KRALIKARNA.md](KURNIK_KRALIKARNA.md).
+
 ## Na další verzi
 Úprava a mazání záznamů deníku, vazba deníku na počasí dne, `garden.toml`, oprava předpovědi půdy podle čidla,
 vazba na včelí váhu, `bees.py`.
