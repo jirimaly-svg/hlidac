@@ -14,6 +14,14 @@ architektura a plán fází v `docs/ARCHITEKTURA.md`.
   Číslo je jen informativní: aktualizace se řídí commitem na větvi `stabilni`, ne číslem verze.
 - **Databáze:** migrace jen přidávají (pravidlo u `MIGRATIONS` v `db.py`) – návrat na předchozí verzi musí
   fungovat se stejnou DB. Nevratná změna dat ani ruční krok uživatele při aktualizaci nejsou povolené.
+- **Opravy a nové funkce (rozhodl uživatel 22. 12. 2026):**
+  - Oprava chyby (PATCH) kdykoli a rychle, po zeleném CI a s novým testem na tu chybu.
+  - Nová funkce (MINOR): nejvýš jedna rozpracovaná naráz. Další se začne, až uživatel výstupem z Raspberry Pi
+    potvrdí, že předchozí funguje. Funkce, která potřebuje hardware, jenž doma ještě neběží, se nesloučí,
+    nebo zůstane vypnutá a v CHANGELOGu označená „neověřeno“.
+  - Když po funkci přijdou víc než 2–3 opravy, další funkce počká. Hlavní relace to hlídá podle CHANGELOGu.
+  - Systém tvoří jen Hlídač (Raspberry Pi) a herní PC s Hubem, který data čte, vyhodnocuje a navrhuje změny.
+    Home Assistant ne. Rozhoduje uživatel.
 - Před dokončením úlohy: `pytest -q` (v cloudové relaci spustit, když to jde) a nový test ke každé opravě nebo funkci v `tests/`.
 
 ## Hlavní architekt a tým
