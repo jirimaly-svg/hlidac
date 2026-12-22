@@ -19,6 +19,7 @@ Připojení, SMS na stránce Router) jsou v řádku „Na stránce“ pod nadpis
 - [Kvalita připojení (LTE)](#kvalita-připojení-lte): [Mapa Kdy je LTE horší](#mapa-kdy-je-lte-horší), [Stránka Router](#stránka-router), [Počasí a LTE](#počasí-a-lte),
   [Učení z předpovědi a výhled internetu](#učení-z-předpovědi-a-výhled-internetu),
   [Vlastní meteostanice Ecowitt](#vlastní-meteostanice-ecowitt)
+- [Zahrada a včelín](#zahrada-a-včelín)
 - [Vlastní čidla](#vlastní-čidla): [Televizní signál (DVB-T2)](#televizní-signál-dvb-t2)
 - [Stav systému](#stav-systému): [Proč je DNS pomalé](#proč-je-dns-pomalé)
 - [Blokování reklam a sledování](#blokování-reklam-a-sledování)
@@ -341,6 +342,46 @@ Panel **Hlubší rozbor** (za poslední rok, počítá se jednou denně v noci, 
 
 Každá část ukazuje „zatím málo dat“, dokud nemá aspoň 30 měření ve 3 dnech; sezóna potřebuje data z obou období.
 
+## Zahrada a včelín
+
+Od verze 1.39.0 je na stránce **Počasí** (menu Domov) panel **Zahrada a včelín**. Potřebuje zapnuté
+[stahování počasí](#počasí-a-lte) se zadanou obcí. Ukazuje:
+
+- **Včely:** víkendová okna pro prohlídku úlů (duben–září, mezi 9. a 18. hodinou, aspoň 2 hodiny po sobě,
+  od 15 °C, vítr do 5 m/s, nárazy do 36 km/h, bez deště a bouřky, pravděpodobnost srážek nejvýš 30 %).
+  Okno vzdálené víc než 48 hodin je označené jako orientační.
+- **Plodiny:** cibule, otužilé bylinky (petržel, kopr, pažitka), brambory, řepa, rajčata, papriky, bazalka a okurky.
+  Tabulka ukazuje jen ty, které mají právě sezónu, a u každé „možná od …“ nebo důvod, proč zatím ne
+  (studená půda, studené noci, neznámá teplota půdy, málo dat v předpovědi). Rozhodují noci *po* výsadbě; předpověď je
+  na 3 dny, takže doporučení vychází jen na dnes nebo zítra.
+- **Teplota půdy** a vlhkost půdy (ta je z předpovědi a zatím jen pro přehled).
+- **Připomínky:** řez jabloní (leden–březen), řez vinné révy (únor–březen), výsadba česneku (září–listopad).
+
+Když předpověď chybí, je vypnutá nebo starší než 6 hodin, zůstanou jen připomínky.
+
+**Prahy jsou výchozí návrh** (potvrzený uživatelem), na skutečném včelíně ani zahradě ověřené nejsou a v Hlídači se zatím
+nedají měnit. Tabulka prahů: [ZAHRADA_VCELY.md](ZAHRADA_VCELY.md#prahy-plodin-návrh-poradce-potvrdil-uživatel).
+Předpověď platí pro 2 m nad zemí, přízemní mrazík může přijít i při kladné teplotě. Doporučení je jen pomůcka.
+
+**Odkud se bere teplota půdy**
+
+1. Z vlastního čidla, které posílá veličinu `soil_temp_c` (viz [Vlastní čidla](#vlastní-čidla)). Čidlo musí být přijaté,
+   mít za posledních 24 hodin aspoň 6 měření a poslední nejvýš 3 hodiny staré; počítá se průměr za 24 hodin.
+2. Jinak z předpovědi Open-Meteo v hloubce 6 cm (průměr na příštích 48 hodin).
+3. Když není ani jedno, výsev ani výsadbu Hlídač nedoporučí.
+
+Půdní čidlo Ecowitt WH51 měří jen vlhkost a sondy WN34 Hlídač ukládá jako obyčejnou teplotu, takže teplotu půdy
+pro tento panel nedodají.
+
+**Upozornění do mobilu** (výchozí vypnuté): v panelu zaškrtni *posílat upozornění* a dej **Uložit**. Musí být nastavený
+kanál na stránce [Upozornění do mobilu](#upozornění-do-mobilu). Zpráva „Zahrada a včelín“ přijde nejvýš jednou denně,
+od 8 hodin a mimo noční klid, a jen s novinkami: nové nebo změněné okno pro včely, plodina, kterou nově lze vysadit,
+a připomínka jednou za rok.
+
+**Deník:** pod panelem vyber druh (prohlídka úlu, výsev, výsadba, sklizeň, řez, jiné), doplň úl nebo plodinu a poznámku
+a dej **Přidat**. Stránka ukazuje posledních 20 záznamů. Záznamy zatím nejde upravit ani smazat. Deník je v databázi
+Hlídače, takže je součástí [záloh](#zálohy-databáze).
+
 ## Vlastní čidla
 
 Stránka **Čidla** přijímá měření z vlastních zařízení v domácí síti (včelí váha, udírna, teploměr …).
@@ -528,6 +569,8 @@ Posílá se: nové zařízení v síti, škodlivá doména, výpadek internetu d
 spojení) a denní spotřeba dat nad hranicí; ostatní nové domény volitelně. Starší upozornění se po zapnutí
 neposílají, víc upozornění najednou přijde jako jedna zpráva, nejvýš 20 zpráv za hodinu. Stručný režim
 neposílá jména zařízení ani domény. Bez nastaveného kanálu Hlídač nic neodesílá.
+
+Upozornění na zahradu a včelín se zapíná zvlášť na stránce Počasí, viz [Zahrada a včelín](#zahrada-a-včelín).
 
 ### Denní souhrn (volitelný)
 

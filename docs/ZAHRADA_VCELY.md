@@ -1,6 +1,7 @@
 # Zahrada a včelín
 
 Stav: **verze 1.39.0** (větev `feature/zahrada-vcely`). Postup podle posudku poradce, potvrzený uživatelem 22. 12. 2026.
+Návod pro uživatele: [příručka](PRIRUCKA.md#zahrada-a-včelín).
 
 ## Co modul dělá
 - **Včely:** jen víkend, duben–září, hodiny 9–18. Okno = aspoň 2 hodiny po sobě s teplotou od 15 °C, větrem do 18 km/h
