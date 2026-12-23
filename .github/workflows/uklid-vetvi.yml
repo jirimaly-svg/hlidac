@@ -1,0 +1,44 @@
+name: Uklid vetvi
+# Ruční úklid sloučených větví. Spouští se jen tlačítkem (Actions → Úklid větví → Run workflow).
+# Výchozí je zkouška: jen vypíše, co by smazalo. Smaže jen větve ze seznamu scripts/ci/vetve-ke-smazani.txt,
+# jen když mají pořád zapsaný commit (nic nového na nich nepřibylo) a nejsou hlavou otevřeného PR.
+# Jediný workflow s právem zápisu; neběží na push ani na pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      smazat:
+        description: "Opravdu smazat (ano). Jinak jen zkouška."
+        default: "ne"
+        type: choice
+        options: ["ne", "ano"]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  uklid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Větve ze seznamu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SMAZAT: ${{ inputs.smazat }}
+        run: |
+          set -u
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref')
+          smazano=0; preskoceno=0
+          while read -r name sha; do
+            case "$name" in ""|"#"*) continue ;; esac
+            case "$name" in main|stabilni|rust) echo "NECHÁNO (chráněná): $name"; preskoceno=$((preskoceno+1)); continue ;; esac
+            if printf '%s\n' "$open" | grep -qxF "$name"; then echo "PŘESKOČENO (otevřený PR): $name"; preskoceno=$((preskoceno+1)); continue; fi
+            cur=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$name" --jq .object.sha 2>/dev/null || true)
+            if [ -z "$cur" ]; then echo "UŽ NENÍ: $name"; continue; fi
+            if [ "$cur" != "$sha" ]; then echo "PŘESKOČENO (od ověření přibyl commit): $name"; preskoceno=$((preskoceno+1)); continue; fi
+            if [ "$SMAZAT" = "ano" ]; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$name" && echo "SMAZÁNO: $name" && smazano=$((smazano+1))
+            else
+              echo "SMAZALO BY: $name"; smazano=$((smazano+1))
+            fi
+          done < scripts/ci/vetve-ke-smazani.txt
+          echo "Hotovo: $smazano ${SMAZAT/ne/(zkouška)}, přeskočeno $preskoceno"
