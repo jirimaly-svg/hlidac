@@ -19,7 +19,8 @@
   <div style="flex: 999 1 380px; min-width: 0">
     <h1 id="stav">{{ h.headline }}</h1>
     <p class="muted" style="margin: 6px 0 0">
-      {%- if h.ok %}Internet funguje, v síti jsou jen známá zařízení a nic neobvyklého se neděje.
+      {%- if h.ok and not h.internet_measured %}Internet se teď neměří, proto nevím, jestli funguje. V síti jsou jen známá zařízení a nic neobvyklého se neděje. <a href="/router#nastaveni">Zapnout měření</a>.
+      {%- elif h.ok %}Internet funguje, v síti jsou jen známá zařízení a nic neobvyklého se neděje.
       {%- elif h.internet_ok %}Internet doma funguje. Níže je, co se děje a co s tím udělat – nejdůležitější nahoře.
       {%- else %}Níže je, co se děje a co s tím udělat – nejdůležitější nahoře.{% endif %}
       Zkontrolováno v {{ h.checked }}.</p>

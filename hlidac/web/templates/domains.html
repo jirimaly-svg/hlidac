@@ -32,7 +32,7 @@
 </form>
 <div class="panel">
   {% if domains %}
-  <table>
+  <div class="scroll-x"><table>
     <tr><th>Doména</th><th>Kategorie</th><th>Zdroj</th><th class="num">Zařízení</th><th class="num">Dotazy</th><th>Poprvé</th><th>Naposledy</th></tr>
     {% for d in domains %}
     <tr>
@@ -52,7 +52,7 @@
       <td class="muted small">{{ d.last_seen|ago }}</td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
   {% else %}<div class="empty">Nic nenalezeno.</div>{% endif %}
 </div>
 {% endblock %}

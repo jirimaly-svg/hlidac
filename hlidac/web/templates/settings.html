@@ -23,8 +23,8 @@
   <p class="small muted">Webové rozhraní poslouchá na <span class="mono">{{ cfg.web_host }}:{{ cfg.web_port }}</span>.</p>
   <h2 style="margin-top:16px" id="heslo">Změna hesla</h2>
   <form method="post" action="/settings/password" class="row">
-    <input type="password" name="old" placeholder="Současné heslo" required>
-    <input type="password" name="new" placeholder="Nové heslo (min. 8)" minlength="8" required>
+    <input type="password" name="old" aria-label="Současné heslo" placeholder="Současné heslo" required>
+    <input type="password" name="new" aria-label="Nové heslo (min. 8)" placeholder="Nové heslo (min. 8)" minlength="8" required>
     <button class="btn">Změnit</button>
   </form>
 </div>
@@ -36,12 +36,12 @@
     (nebo Tailscale), uložený je jen jeho otisk a ukáže se jednou. Hlídač na Hubu nezávisí.</p>
   <p>Stav: {% if hub.active %}<strong>token je vydaný</strong>{% if hub.last_used %}, naposledy použit {{ hub.last_used|ts }}{% else %}, zatím nepoužit{% endif %}{% else %}žádný token (Hub nemá přístup){% endif %}.</p>
   <form method="post" action="/settings/hub/token" class="row">
-    <input type="password" name="password" placeholder="Heslo do Hlídače" required>
+    <input type="password" name="password" aria-label="Heslo do Hlídače" placeholder="Heslo do Hlídače" required>
     <button class="btn">{{ 'Vydat nový token (starý přestane platit)' if hub.active else 'Vydat token' }}</button>
   </form>
   {% if hub.active %}
   <form method="post" action="/settings/hub/revoke" class="row" style="margin-top:8px">
-    <input type="password" name="password" placeholder="Heslo do Hlídače" required>
+    <input type="password" name="password" aria-label="Heslo do Hlídače" placeholder="Heslo do Hlídače" required>
     <button class="btn">Zrušit token</button>
   </form>
   {% endif %}

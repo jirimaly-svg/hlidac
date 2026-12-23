@@ -39,7 +39,7 @@ def _lte(conn, svc, now: int, issues: list, checks: list) -> None:
     enabled = bool(row and row[0] == "1")
     last = conn.execute("SELECT * FROM lte_measurements ORDER BY ts DESC LIMIT 1").fetchone()
     if not enabled or not last or now - last["ts"] > MEASURE_FRESH:
-        note = "Měření je vypnuté – zapni ho v Připojení" if not enabled else "Zatím žádné čerstvé měření"
+        note = "Měření je vypnuté – zapni ho v Nastavení routeru" if not enabled else "Zatím žádné čerstvé měření"
         checks.append({"label": "Internet", "icon": "globe", "value": "Neměří se", "tone": "muted", "note": note})
         checks.append({"label": "Signál LTE", "icon": "signal", "value": "–", "tone": "muted", "note": note})
         return
@@ -261,4 +261,5 @@ def build(conn, svc, now: int | None = None) -> dict:
         headline = f"{n} věcí k vyřešení"
     return {"issues": issues, "checks": checks, "events": events, "week": week, "headline": headline,
             "ok": n == 0, "internet_ok": not any(i["key"] in ("internet", "dns") for i in issues),
+            "internet_measured": not any(c["label"] == "Internet" and c["tone"] == "muted" for c in checks),
             "checked": _fmt_time(now), "unknown_devices": len(main_net)}

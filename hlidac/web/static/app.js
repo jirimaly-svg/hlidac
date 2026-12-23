@@ -11,13 +11,18 @@ const CAT_LABELS = {
   os: "Systémové služby", local: "Místní síť", unknown: "Neznámé",
 };
 
+function chartFail(el) {
+  const t = el && el.parentElement;
+  if (t && !t.querySelector('.chart-fail')) t.insertAdjacentHTML('beforeend', '<p class="muted small chart-fail">Graf se nepodařilo načíst.</p>');
+}
+
 async function drawTimeline(canvasId, hours, deviceId) {
   const el = document.getElementById(canvasId);
   if (!el || !window.Chart) return;
   const qs = new URLSearchParams({ hours });
   if (deviceId) qs.set("device_id", deviceId);
   const res = await fetch("/api/timeline?" + qs);
-  if (!res.ok) return;
+  if (!res.ok) return chartFail(el);
   const data = await res.json();
   const labels = data.buckets.map((b) => {
     const d = new Date(b * 1000);
@@ -103,7 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
 async function drawLte(hours) {
   if (!window.Chart) return;
   const [sres, hres] = await Promise.all([fetch("/api/lte/series?hours=" + hours), fetch("/api/lte/by-hour?days=30")]);
-  if (!sres.ok || !hres.ok) return;
+  if (!sres.ok || !hres.ok) return chartFail(document.getElementById("lte-lat"));
   const data = await sres.json();
   const byHour = await hres.json();
   const s = data.series;
@@ -189,7 +194,7 @@ async function drawTrafficDaily(days) {
   const el = document.getElementById("traffic-daily");
   if (!el || !window.Chart) return;
   const res = await fetch("/api/traffic/daily?days=" + days);
-  if (!res.ok) return;
+  if (!res.ok) return chartFail(el);
   const data = await res.json();
   const mb = (b) => Math.round((b / 1e6) * 10) / 10;
   new Chart(el, {
@@ -254,7 +259,7 @@ async function drawWeather(days) {
 
   if (el("wx-history")) {
     const res = await fetch("/api/weather/history?days=" + days);
-    if (!res.ok) return;
+    if (!res.ok) return chartFail(el("wx-history"));
     const d = await res.json();
     const s = d.series;
     const labels = d.hours.map((ts) => label(ts, days > 1));

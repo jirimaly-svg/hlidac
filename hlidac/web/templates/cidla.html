@@ -74,7 +74,7 @@
         (propad aspoň o 1,5 kg mezi dvěma měřeními).</li>
     </ol>
     <p class="small muted">Surová hodnota teď: {{ r['values'].raw|num(0) }}. Historie se po kalibraci přepočítá.
-      {% if r.calibration %}<form class="inline" method="post" action="/cidla"><input type="hidden" name="action" value="calibrate">
+      {% if r.calibration %}<form class="inline" method="post" action="/cidla" onsubmit="return confirm('Zrušit kalibraci? Hodnoty se vrátí na nekalibrované.')"><input type="hidden" name="action" value="calibrate">
         <input type="hidden" name="cal" value="reset"><input type="hidden" name="sensor_id" value="{{ r.id }}">
         <button class="btn small">Zrušit kalibraci</button></form>{% endif %}</p>
   </details>
@@ -109,7 +109,7 @@
           (u včelí váhy propad o kilogramy = možný roj). Veličiny tohoto čidla: <span class="mono">{{ r['values']|join(', ') }}</span>.</span></p>
       <button class="btn">Uložit</button>
     </form>
-    <form class="inline" method="post" action="/cidla" style="margin-top:8px"><input type="hidden" name="action" value="forget">
+    <form class="inline" method="post" action="/cidla" style="margin-top:8px" onsubmit="return confirm('Odebrat čidlo i se všemi jeho daty? Nejde to vrátit.')"><input type="hidden" name="action" value="forget">
       <input type="hidden" name="sensor_id" value="{{ r.id }}"><button class="btn small">Odebrat čidlo i s daty</button></form>
   </details>
 </div>
