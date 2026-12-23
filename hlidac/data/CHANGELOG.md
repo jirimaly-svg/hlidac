@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.1 – 23. 12. 2026
+
+- **Hlavní stránka:** nahoře je nejvýš 3 věci k vyřešení, zbytek je sbalený pod „Další věci k vyřešení“. Přibyl panel **Dnes doma**: venkovní teplota, nejnižší předpovídaná teplota v noci (s varováním před mrazem), co lze právě sázet a kdy je o víkendu vhodné okno na prohlídku včel (jen když máš zapnutá upozornění na zahradu).
+- Na hlavní stránce se teď ukáže i mlčící čidlo nebo slabá baterie čidla a záloha starší než týden.
+
 ## 1.43.0 – 23. 12. 2026
 
 - **Trvalý denní archiv.** Podrobná data se po čase mažou (čidla po 400 dnech, měření LTE po 2 letech) a smazané se už nedají dopočítat. Hlídač proto každý den zapíše do databáze pár čísel (nejmenší, prostřední a největší hodnota) pro čidla a váhy, signál a odezvu LTE, spotřebu dat a výpadky proudu. Tahle čísla se nemažou, takže půjde srovnávat sezóny i po letech. Nic se kvůli tomu nemění na stránkách; archiv se začne plnit sám a zapíše i dosud uložené dny.
