@@ -198,13 +198,32 @@ def build(conn, svc, now: int | None = None) -> dict:
                                "Signál a spotřeba dat se proto teď nečtou.",
                        "actions": [{"label": "Zadat nové heslo", "href": "/router#nastaveni", "primary": True}]})
 
+    prefs = dict(conn.execute("SELECT key, value FROM settings WHERE key IN ('notify_channel', 'backup_last')").fetchall())
+
+    # --- čidla (váha úlu, teploměry): nepřečtené upozornění, že čidlo mlčí nebo má slabou baterii
+    sens = conn.execute("SELECT type, title, ts FROM alerts WHERE acknowledged=0 AND ts>? "
+                        "AND type IN ('sensor_silent','sensor_battery') ORDER BY ts DESC", (now - 3 * 86400,)).fetchall()
+    if sens:
+        silent = [r for r in sens if r["type"] == "sensor_silent"]
+        r = silent[0] if silent else sens[0]
+        issues.append({"key": "sensor", "level": "warn", "icon": "device",
+                       "title": "Čidlo nehlásí" if silent else "Slabá baterie čidla",
+                       "badge": _fmt_time(r["ts"]), "text": r["title"],
+                       "actions": [{"label": "Čidla", "href": "/cidla", "primary": True}, {"label": "Upozornění", "href": "/alerts"}]})
+
+    # --- záloha: když je poslední starší než týden
+    last_bak = int(prefs.get("backup_last") or 0) if (prefs.get("backup_last") or "").isdigit() else 0
+    if last_bak and now - last_bak > 7 * 86400:
+        issues.append({"key": "backup", "level": "warn", "icon": "lock", "title": "Záloha je stará",
+                       "text": f"Poslední záloha je z {_fmt_time(last_bak)}. Záloha je jediná pojistka proti smrti SD karty.",
+                       "actions": [{"label": "Zálohy", "href": "/zalohy", "primary": True}]})
+
     # --- připojení
     _lte(conn, svc, now, issues, checks)
     checks.append(checks_dev)
 
     # --- Hlídač
-    channel = conn.execute("SELECT value FROM settings WHERE key='notify_channel'").fetchone()
-    channel = (channel[0] if channel else "") or ""
+    channel = prefs.get("notify_channel") or ""
     storage = getattr(svc, "storage_ok", True)
     web_err = getattr(getattr(svc, "web", None), "error", None)
     if not svc.dns.running:
@@ -259,7 +278,12 @@ def build(conn, svc, now: int | None = None) -> dict:
         headline = f"{n} věci k vyřešení"
     else:
         headline = f"{n} věcí k vyřešení"
-    return {"issues": issues, "checks": checks, "events": events, "week": week, "headline": headline,
+    try:
+        from . import dnes
+        today = dnes.build(svc.db, now)
+    except Exception:
+        today = []
+    return {"today": today, "issues": issues, "checks": checks, "events": events, "week": week, "headline": headline,
             "ok": n == 0, "internet_ok": not any(i["key"] in ("internet", "dns") for i in issues),
             "internet_measured": not any(c["label"] == "Internet" and c["tone"] == "muted" for c in checks),
             "checked": _fmt_time(now), "unknown_devices": len(main_net)}
