@@ -1,0 +1,76 @@
+# Kalendář plodin pro zahradu (modul garden.py). Upravuje se tady, kód se nemění.
+# earliest / latest = [měsíc, den] začátku a konce sezóny výsevu nebo výsadby.
+# soil_min_c = nejnižší teplota půdy (°C), night_min_c = nejnižší noční minimum (°C) v den výsadby.
+# Hodnoty jsou NÁVRH, neověřený na skutečné zahradě.
+
+[[crop]]
+id = "cibule"
+name = "Cibule (sazečka)"
+action = "výsadba"
+earliest = [3, 15]
+latest = [4, 30]
+soil_min_c = 5.0
+night_min_c = -2.0
+
+[[crop]]
+id = "bylinky_otuzile"
+name = "Bylinky otužilé (petržel, kopr, pažitka)"
+action = "výsev"
+earliest = [4, 1]
+latest = [5, 31]
+soil_min_c = 5.0
+night_min_c = 0.0
+
+[[crop]]
+id = "brambory"
+name = "Brambory"
+action = "sázení"
+earliest = [4, 10]
+latest = [5, 31]
+soil_min_c = 8.0
+night_min_c = 2.0
+
+[[crop]]
+id = "repa"
+name = "Řepa"
+action = "výsev"
+earliest = [4, 15]
+latest = [6, 15]
+soil_min_c = 8.0
+night_min_c = 3.0
+
+[[crop]]
+id = "rajcata"
+name = "Rajčata"
+action = "výsadba ven"
+earliest = [5, 16]
+latest = [6, 15]
+soil_min_c = 12.0
+night_min_c = 10.0
+
+[[crop]]
+id = "papriky"
+name = "Papriky"
+action = "výsadba ven"
+earliest = [5, 16]
+latest = [6, 15]
+soil_min_c = 13.0
+night_min_c = 10.0
+
+[[crop]]
+id = "bazalka"
+name = "Bylinky teplomilné (bazalka)"
+action = "výsadba"
+earliest = [5, 16]
+latest = [6, 30]
+soil_min_c = 12.0
+night_min_c = 10.0
+
+[[crop]]
+id = "okurky"
+name = "Okurky"
+action = "výsev nebo výsadba ven"
+earliest = [5, 16]
+latest = [6, 30]
+soil_min_c = 15.0
+night_min_c = 12.0

@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.40.1 – 23. 12. 2026
+
+- Kalendář plodin (sezóny, prahy půdy a nočních minim) je nově v souboru `garden.toml`, takže se dá upravit bez zásahu do kódu. Hodnoty zůstávají stejné a jsou to pořád návrhy, neověřené na zahradě. Když soubor chybí nebo je špatný, použije se původní seznam a zapíše se chyba do logu.
+
 ## 1.40.0 – 23. 12. 2026
 
 - Nová: na stránce Počasí v tabulce Dům přibyly **rosný bod** (teplota, na kterou musí vzduch vychladnout, aby se vodní pára srážela) a **VPD** (deficit sytých par, kolik vlhkosti vzduch ještě pojme). Počítají se z teploty a vlhkosti stanice, žádné nové čidlo ani zápis do databáze.
