@@ -33,7 +33,7 @@
 {% endif %}
 <div class="panel" id="seznam">
   {% if devices %}
-  <table>
+  <div class="scroll-x"><table>
     <tr><th>Název</th><th>Typ</th><th>Připojení</th><th>IP</th><th>MAC</th><th>Výrobce</th><th class="num">Dotazy 24 h</th><th>Naposledy</th></tr>
     {% for d in devices %}
     <tr>
@@ -47,7 +47,7 @@
       <td class="muted">{{ d.last_seen|ago }}</td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
   {% else %}<div class="empty">Zatím žádná zařízení. První sken proběhne do minuty po spuštění.</div>{% endif %}
 </div>
 {% if has_router %}

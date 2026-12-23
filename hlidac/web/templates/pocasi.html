@@ -77,9 +77,9 @@
   </details>
   <h4 style="margin:14px 0 6px">Deník</h4>
   <form method="post" action="/pocasi/denik" class="row" style="gap:8px;flex-wrap:wrap">
-    <select name="kind">{% for k, l in garden_kinds.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
-    <input name="subject" placeholder="úl nebo plodina" maxlength="120" size="16">
-    <input name="note" placeholder="poznámka" maxlength="1000" size="30">
+    <select name="kind" aria-label="Druh záznamu">{% for k, l in garden_kinds.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <input name="subject" aria-label="Úl nebo plodina" placeholder="úl nebo plodina" maxlength="120" size="16">
+    <input name="note" aria-label="Poznámka" placeholder="poznámka" maxlength="1000" size="30">
     <button class="btn">Přidat</button>
   </form>
   {% if garden_log %}<table style="width:100%;border-collapse:collapse;margin-top:8px">

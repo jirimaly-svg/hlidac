@@ -132,7 +132,7 @@
       <td class="num" style="white-space:nowrap">{{ p.rssi|num(0) }} dBm</td>
       <td><span class="status-dot" style="background:{{ p.rate.color }}"></span>{{ p.rate.label }}{% if p.id in s.repeater_ids %} · <strong>místo pro opakovač</strong>{% endif %}</td>
       <td class="small">{{ p.note or '' }}{% if p.source != 'manual' %} <span class="muted">({{ p.source[6:] }})</span>{% endif %}</td>
-      <td><form method="post" action="/mapa-wifi/bod/{{ p.id }}/smazat" class="inline"><input type="hidden" name="band" value="{{ m.band }}"><button class="btn small" aria-label="Smazat bod">Smazat</button></form></td></tr>
+      <td><form method="post" action="/mapa-wifi/bod/{{ p.id }}/smazat" class="inline" onsubmit="return confirm('Smazat toto měřicí místo?')"><input type="hidden" name="band" value="{{ m.band }}"><button class="btn small" aria-label="Smazat bod">Smazat</button></form></td></tr>
     {% endfor %}
   </table>
 </section>

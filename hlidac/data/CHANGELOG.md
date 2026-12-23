@@ -3,6 +3,15 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.42.0 – 23. 12. 2026
+
+- Přehled už netvrdí „Internet funguje“, když se internet právě neměří. Napíše, že se neměří, a nabídne odkaz na zapnutí.
+- Před odebráním čidla, zrušením kalibrace a smazáním bodu na mapě Wi-Fi se Hlídač zeptá, jestli to opravdu chceš.
+- Na telefonu už stránky Zařízení a Domény nepřetékají do strany (tabulky se dají posouvat) a dvousloupcové části se vejdou na úzký displej. Malá tlačítka jsou na telefonu větší.
+- Tlačítko Menu se už nezobrazuje na notebooku, kde je menu vlevo.
+- Pole pro hesla a deník zahrady mají popisky pro čtečky obrazovky.
+- Když se nenačte graf, Hlídač to napíše, místo aby zůstalo prázdné místo.
+
 ## 1.41.1 – 23. 12. 2026
 
 - Opraveny zastaralé texty u aktualizace: repozitář je od 13. 12. veřejný (hláška bez tokenu už netvrdí, že je soukromý). Tlačítko Aktualizace zatím token GitHubu pořád vyžaduje; nepovinný bude v jedné z dalších verzí.
