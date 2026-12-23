@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.39.1 – 23. 12. 2026
+
+- Oprava: na kartě meteostanice Ecowitt (Čidla) se nově ukazuje rychlost větru, nárazy a intenzita srážek. Na stránce Počasí přibyl řádek **směr větru** (stupně a světová strana) u údajů z domu.
+
 ## 1.39.0 – 22. 12. 2026
 
 - Nová: na stránce Počasí panel **Zahrada a včelín**. Z předpovědi navrhuje víkendová okna pro prohlídku úlů (duben–září, od 15 °C, vítr do 5 m/s, bez deště, bouřky a silných nárazů) a kdy lze vysazovat nebo sít: cibule, bylinky, brambory, řepa, rajčata, papriky, bazalka a okurky. Každá plodina má svou sezónu, práh teploty půdy a nočních minim; počítají se jen úplné noci po výsadbě.

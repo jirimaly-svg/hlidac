@@ -87,6 +87,7 @@ METRICS = {
     "lightning_count": ("blesky dnes", ""), "battery_low": ("slabá baterie", ""),
     "raw": ("surová hodnota", ""), "snr": ("odstup signálu", "dB"), "uptime_h": ("běží", "h"),
     "wifi_dbm": ("Wi-Fi", "dBm"), "lora_dbm": ("LoRa signál", "dBm"), "uv": ("UV index", ""), "solar_wm2": ("sluneční záření", "W/m²"),
+    "wind_kmh": ("vítr", "km/h"), "gust_kmh": ("nárazy větru", "km/h"), "rain_rate_mm": ("srážky (intenzita)", "mm/h"),
     # televizní signál DVB-T2 (tv.py, čidla tv-k<kanál>)
     "lock": ("naladěno", ""), "signal_dbm": ("síla signálu", "dBm"), "signal_pct": ("síla signálu", "%"),
     "cn_db": ("odstup signálu od šumu", "dB"), "ucb": ("neopravitelné chyby", ""), "quality": ("kvalita (0–3)", ""),
