@@ -92,6 +92,11 @@ připoj oba na 3V3. Na který pin Heltecu jde 3V3, GND, SCK a DT jednotlivých �
 - **3V3, GND a SCK jsou společné** pro všechny HX711, **DT má každý úl svůj** (úly se číslují od 1 bez mezer).
 - Na desce spoj SCK všech úlů do jednoho bodu, stejně 3V3 a GND. Spojení dělej na pájecí liště nebo kousku
   univerzálního plošného spoje v krabici uzlu, ne pětkrát na jeden pin desky.
+- **Nosná DPS (návrh, neověřeno):** místo pájecí lišty jde použít navrženou desku s konektory pro 6 úlů,
+  ochrannými diodami, pull-upem SCK pro spánek a vstupem pro DS18B20 – schéma, kusovník a zásady layoutu
+  jsou v [hardware/vceli-vaha-dps](../hardware/vceli-vaha-dps/README.md).
+- **LoRa spoj (návrh, neověřeno):** schéma přijímače a antény uzlu, kam uzel a přijímač umístit a jak
+  krabici uchytit na kůl je v [hardware/vceli-vaha-lora](../hardware/vceli-vaha-lora/README.md).
 
 **Nic nepřipojuj** na piny, které obsazuje deska (seznam v README firmwaru). Konektor GNSS a konektor pro solární
 panel se nepoužívají, konektor **Ve** (Vext) také ne. Kde přesně jsou piny na lištách, najdi podle

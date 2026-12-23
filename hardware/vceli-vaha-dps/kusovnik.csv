@@ -1,0 +1,20 @@
+oznaceni;ks;hodnota;pouzdro / footprint;popis;poznamka
+U1;1;Heltec WiFi LoRa 32 V4.3 (868 MHz);2x dutinková lišta 1x18 (rozteč 2,54 mm);deska uzlu;objednáno; lišty podle skutečné desky (počet pinů ověřit)
+-;2;dutinková lišta 1x18, 2,54 mm;THT;patice pro U1;délka podle desky
+U2,U3;2;TPD4E05U06 (alt. SRV05-4);SOT-23-6 / USON-6 (podle varianty);ochranné diody ESD, 4 kanály;U2: SCK,DT1–DT3; U3: DT4–DT6, DATA
+R1,R3–R8;7;100 Ω 1 %;0805 (nebo THT 0,25 W);sériový odpor na SCK a DT1–DT6;u konektorů
+R9;1;100 Ω 1 %;0805;sériový odpor 1-Wire DATA;volitelně (jen s DS18B20)
+R2;1;10 kΩ 1 %;0805;pull-up SCK na 3V3 (HX711 ve spánku vypnuté);ověřit odběr ve spánku
+R10;1;4,7 kΩ 1 %;0805;pull-up 1-Wire DATA;volitelně
+C1;1;22 µF 10 V;0805 X5R nebo elyt 1206;blokování 3V3 na desce;
+C2;1;100 nF 50 V;0805 X7R;blokování 3V3 u U1;
+C3–C8;6;100 nF 50 V;0805 X7R;blokování 3V3 u konektorů J2–J7;
+C9;1;100 nF 50 V;0805 X7R;blokování u J8;volitelně
+J1;1;kabel SH1.25 2p (JST SH 1,25 mm);kabel se zdířkou;spojení článku s konektorem BAT desky;polaritu ověřit
+J2–J7;6;svorkovnice 4p, rozteč 3,5 mm (alt. JST XH 4p);THT;kabely k HX711 úlů 1–6;osazovat podle počtu úlů
+J8;1;svorkovnice 3p, rozteč 3,5 mm;THT;DS18B20 (3V3, DATA, GND);volitelně
+J9;1;svorkovnice 2p, rozteč 3,5 mm;THT;přívod od držáku článku;
+SW1;1;páčkový/posuvný vypínač ≥ 1 A;THT nebo na kabelu;odpojení článku;
+F1;1;PTC 1,1 A (např. MF-R110);THT radiální;ochrana proti zkratu;volitelně, jinak propojka
+BT1;1;Li-ion 18650 ≥ 3000 mAh s ochranou;držák 1x18650 s vodiči;napájení;+1 do zásoby; mimo DPS v krabici
+-;4;distanční sloupek M3 10 mm + šrouby;-;upevnění DPS v krabici IP65;díry 3,2 mm v rozích
