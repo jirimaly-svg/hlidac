@@ -93,17 +93,30 @@ CROPS = load_crops()
 CROPS_BY_ID = {c["id"]: c for c in CROPS}
 
 
-def _overrides(db) -> dict:
+def _overrides(raw: str | None) -> dict:
     try:
-        v = json.loads(db.get_setting(S_CROPS) or "{}")
+        v = json.loads(raw or "{}")
     except ValueError:
         v = {}
     return v if isinstance(v, dict) else {}
 
 
+def page_settings(db) -> tuple[bool, list[dict]]:
+    """(zapnutá upozornění, kalendář s úpravami) jedním dotazem - stránka Počasí má strop dotazů do DB."""
+    with db.session() as conn:
+        rows = {r["key"]: r["value"] for r in conn.execute(
+            "SELECT key, value FROM settings WHERE key IN ('garden_enabled', ?)", (S_CROPS,))}
+    return rows.get("garden_enabled") == "1", merge_crops(rows.get(S_CROPS))
+
+
 def crops(db) -> list[dict]:
-    """Kalendář s úpravami uživatele. Vadná uložená úprava = výchozí hodnoty té plodiny."""
-    own, out = _overrides(db), []
+    """Kalendář s úpravami uživatele."""
+    return merge_crops(db.get_setting(S_CROPS))
+
+
+def merge_crops(raw: str | None) -> list[dict]:
+    """Výchozí kalendář + uložené úpravy. Vadná uložená úprava = výchozí hodnoty té plodiny."""
+    own, out = _overrides(raw), []
     for c in CROPS:
         item = dict(c, custom=False)
         if c["id"] in own:
@@ -137,7 +150,7 @@ def save_crop(db, crop_id: str, earliest: str, latest: str, soil: str, night: st
         raise ValueError("neznámá plodina")
     new = _limits({"earliest": _parse_day(earliest), "latest": _parse_day(latest),
                    "soil_min_c": _parse_temp(soil), "night_min_c": _parse_temp(night)})
-    own = _overrides(db)
+    own = _overrides(db.get_setting(S_CROPS))
     own[crop_id] = new
     db.set_setting(S_CROPS, json.dumps(own))
     return CROPS_BY_ID[crop_id]
@@ -147,7 +160,7 @@ def reset_crop(db, crop_id: str) -> dict:
     """Vrátí plodině výchozí hodnoty."""
     if crop_id not in CROPS_BY_ID:
         raise ValueError("neznámá plodina")
-    own = _overrides(db)
+    own = _overrides(db.get_setting(S_CROPS))
     own.pop(crop_id, None)
     db.set_setting(S_CROPS, json.dumps(own))
     return CROPS_BY_ID[crop_id]
@@ -319,9 +332,9 @@ def forecast_fresh(db, now: float) -> bool:
     return is_fresh(weather.enabled(db), fetched, now)
 
 
-def evaluate(db, now: float | None = None, fresh: bool | None = None) -> dict:
+def evaluate(db, now: float | None = None, fresh: bool | None = None, calendar: list[dict] | None = None) -> dict:
     """Vše pro stránku i upozornění. Bez čerstvé předpovědi jen připomínky.
-    ``fresh`` může předat stránka, která stav počasí už načetla (méně dotazů do DB)."""
+    ``fresh`` a ``calendar`` může předat stránka, která je už načetla (méně dotazů do DB)."""
     now = now or time.time()
     today = datetime.fromtimestamp(now).date()
     out = {"fresh": forecast_fresh(db, now) if fresh is None else fresh, "windows": [], "crops": [], "soil": None, "soil_source": None,
@@ -334,7 +347,7 @@ def evaluate(db, now: float | None = None, fresh: bool | None = None) -> dict:
     moist = [r.get("soil_moisture") for r in rows if r.get("soil_moisture") is not None and r["ts"] > now]
     out["soil_moisture"] = round(100 * sum(moist[:24]) / len(moist[:24]), 0) if moist else None
     out["windows"] = bee_windows(rows, now)
-    for c in crops(db):
+    for c in crops(db) if calendar is None else calendar:
         st = crop_status(rows, c, out["soil"], today)
         if st:
             out["crops"].append(st)

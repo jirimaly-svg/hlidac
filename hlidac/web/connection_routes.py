@@ -242,17 +242,16 @@ def register(app: FastAPI, ctx) -> None:
         ctx["deep"] = weather_deep.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
         ctx["deep_verdicts"] = weather_deep.DEEP_VERDICTS
         from .. import garden
+        ctx["garden_on"], ctx["garden_crops"] = garden.page_settings(db)
         try:
             now_ts = time.time()
             ctx["garden"] = garden.evaluate(db, now_ts, fresh=garden.is_fresh(
-                wx_status["enabled"], wx_status["fetched"], now_ts))
+                wx_status["enabled"], wx_status["fetched"], now_ts), calendar=ctx["garden_crops"])
         except Exception:
             log.exception("Vyhodnocení zahrady selhalo")
             ctx["garden"] = None
-        ctx["garden_on"] = db.get_setting("garden_enabled") == "1"
         ctx["garden_log"] = garden.log_list(db)
         ctx["garden_kinds"] = garden.KIND_LABELS
-        ctx["garden_crops"] = garden.crops(db)
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=wx_status, wx_verdicts=weather.VERDICTS, tv_verdicts=weather.TV_VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
