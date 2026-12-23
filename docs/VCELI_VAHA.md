@@ -47,7 +47,8 @@ omezení: [README firmwaru](../firmware/vceli-vaha/README.md#test-dosahu-bez-ten
 - **Tenzometr:** **YZC-1B 200 kg**, jeden na úl, přes **HX711** u úlu (jednobodový, snese, že úl nestojí přesně
   uprostřed; od −10 °C teplotně kompenzovaný, v mrazu se nula trochu hýbe – počítá s tím teplotní kompenzace
   z nočních dat, až budou data).
-- **Podložka:** dvě pevné desky s tenzometrem mezi nimi, postup v [ZAPOJENI.md](ZAPOJENI.md).
+- **Podložka:** dva svařené rámy z jeklu s tenzometrem mezi nimi (rozhodnuto 23. 12. 2026), výkresy v
+  [hardware/vceli-vaha-ram](../hardware/vceli-vaha-ram/README.md), postup v [ZAPOJENI.md](ZAPOJENI.md).
 
 ## Hlavní díly
 
@@ -55,7 +56,7 @@ omezení: [README firmwaru](../firmware/vceli-vaha/README.md#test-dosahu-bez-ten
 - tenzometr YZC-1B 200 kg a převodník HX711 – po jednom na úl,
 - článek Li-ion 18650 s ochranou, držák, kabel SH1.25-2P a vypínač,
 - krabice IP65 s průchodkami (objednaná), stíněný 4žilový kabel k úlům, anténa,
-- podložka pod úl (překližka 18 mm).
+- podložka pod úl (svařovaný rám z jeklu 30×30×3, výkresy v `hardware/vceli-vaha-ram`).
 
 Kusovník s počty a montáží: [ZAPOJENI.md](ZAPOJENI.md). Přijímač doma se napájí trvale přes USB (z Raspberry Pi nebo ze síťového adaptéru), ne z powerbanky.
 K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge, nic se neinstaluje.

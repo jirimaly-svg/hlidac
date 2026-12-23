@@ -3,7 +3,7 @@
 # počítač v domácí síti; Raspberry Pi bez monitoru: docs/PRECHOD_NA_RASPBERRY.md).
 #
 #   Ze staženého repozitáře:   sudo bash scripts/linux/install.sh
-#   Repozitář je soukromý: stáhni ZIP z GitHubu (Code → Download ZIP), rozbal a spusť skript z něj.
+#   První instalace: stáhni ZIP z GitHubu (Code → Download ZIP), rozbal a spusť skript z něj.
 #   Další aktualizace jdou tlačítkem v Nastavení → Aktualizace (s přístupovým tokenem k GitHubu).
 #
 # Opakované spuštění = aktualizace (data v /var/lib/hlidac zůstanou).
@@ -118,7 +118,7 @@ if [ -z "$SRC" ]; then
     fi
     [ -n "${HLIDAC_GITHUB_TOKEN:-}" ] && AUTHCFG="header = \"Authorization: Bearer $HLIDAC_GITHUB_TOKEN\""
     printf '%s\n' "$AUTHCFG" | curl -fsSL -K - "$SRC_URL" -o "$TMP/hlidac.tar.gz" \
-        || die "Stažení z GitHubu selhalo. Repozitář je soukromý: stáhni ZIP (Code → Download ZIP), rozbal ho a spusť  sudo bash scripts/linux/install.sh  z rozbalené složky."
+        || die "Stažení z GitHubu selhalo. Stáhni ZIP (Code → Download ZIP), rozbal ho a spusť  sudo bash scripts/linux/install.sh  z rozbalené složky."
     mkdir -p "$TMP/dl"
     tar -xzf "$TMP/hlidac.tar.gz" -C "$TMP/dl" --strip-components=1
     SRC=$TMP/dl

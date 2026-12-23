@@ -54,7 +54,7 @@ digitální linka. Všechny HX711 mají společné hodiny (SCK), data (DT) má k
 | podle potřeby | Chránička (husí krk) nebo trubka na kabely | ochrana proti myším a sekačce |
 | podle potřeby | Smršťovací bužírky, vázací pásky, sáček silikagelu, štítky | izolace, pořádek |
 | volitelně | Pojistná (odvětrávací) zátka s membránou do krabice | odvod kondenzátu bez děr |
-| 1 na úl | Podložka pod úl: 2 desky z překližky 18 mm (~55 × 45 cm), šrouby M5/M6 s maticemi, 2 distanční podložky, nožky nebo hranoly | podložka s tenzometrem (viz [Montáž u úlů](#2-montáž-u-úlů)) |
+| 1 na úl | Podložka pod úl: **svařovaný rám z jeklu 30×30×3** (spodní a horní rám, výkresy v [hardware/vceli-vaha-ram](../hardware/vceli-vaha-ram/README.md)), šrouby M5/M6 s maticemi, 2 distanční podložky, nožky M12 a dorazy M10 podle výkresu | podložka s tenzometrem (viz [Montáž u úlů](#2-montáž-u-úlů)) |
 
 **Nářadí:** mikropájka a cín, odizolovací kleště, multimetr (napětí, odpor, prozvánění), šroubováky,
 vrtačka s vrtákem na průchodky (PG7 potřebuje díru kolem 12–12,5 mm – ověř na průchodce), klíč na matice průchodek.
@@ -254,8 +254,10 @@ lepší). Kde přesně, rozhodne test dosahu.
 
 ### Podložka s tenzometrem
 
-Dvě pevné desky z překližky 18 mm (asi 55 × 45 cm; povolenou velikost a mimostředné zatížení ověř podle listu
-tenzometru) s jedním tenzometrem YZC-1B mezi nimi: spodní deska leží na nožkách, horní nese úl. Tenzometr je
+Dva pevné rámy svařené z jeklu 30×30×3 (spodní cca 500 × 400 mm, horní cca 540 × 430 mm; rozhodnuto 23. 12. 2026,
+výkresy a postup v [hardware/vceli-vaha-ram](../hardware/vceli-vaha-ram/README.md); povolenou velikost a mimostředné
+zatížení ověř podle listu tenzometru) s jedním tenzometrem YZC-1B mezi nimi: spodní rám stojí na nožkách, horní nese úl.
+Níže „deska“ znamená příslušný rám (původní návrh byl z překližky 18 mm, ten stejný postup platí i pro ni). Tenzometr je
 jednobodový, snese, že úl nestojí přesně uprostřed.
 
 1. **Šipka na tenzometru** (pokud ji kus má) ukazuje směr zatížení – musí mířit dolů.
@@ -271,7 +273,7 @@ jednobodový, snese, že úl nestojí přesně uprostřed.
    které se při běžném zatížení nedotýkají. Mezeru po usazení úlu znovu zkontroluj (papírem).
 7. Pod spodní desku nožky, hranoly nebo betonové tvárnice, ať podložka **nestojí ve vodě ani v trávě**.
    Podložku srovnej vodováhou.
-8. Dřevo natři (lak, olej nebo barva) ještě před montáží tenzometru.
+8. Ocel po svaření očisti a natři (základ a vrchní barva) ještě před montáží tenzometru; u dřevěné varianty lak, olej nebo barva.
 9. Tenzometr musí být pod horní deskou chráněný před přímým deštěm; kabel z tenzometru veď s
    **odkapovou smyčkou** (prověšený oblouk pod úrovní průchodky), aby voda po kabelu nestékala do krabičky.
 

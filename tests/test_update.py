@@ -49,7 +49,7 @@ def test_check_latest_and_newer(github):
     assert update.is_newer(latest, "abcdef1") is False
     assert update.is_newer(latest, "1234567") is True
     assert update.is_newer(latest, "") is None
-    with pytest.raises(RuntimeError, match="soukromý"):
+    with pytest.raises(RuntimeError, match="vlož přístupový token"):
         update.check_latest("")
 
 
