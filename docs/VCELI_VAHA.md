@@ -38,7 +38,7 @@ omezení: [README firmwaru](../firmware/vceli-vaha/README.md#test-dosahu-bez-ten
 ## Rozhodnutí
 
 - **Desky:** uzel i přijímač jsou **Heltec WiFi LoRa 32 V4.3** (ESP32-S3 + SX1262 + zesilovač KCT8103L, 868 MHz),
-  2 kusy objednané 12. 12. 2026. Původní návrh Seeed XIAO ESP32S3 + Wio-SX1262 firmware dál umí, ale není to
+  2 kusy (objednané 12. 12. 2026, od té doby doma a testují se). Původní návrh Seeed XIAO ESP32S3 + Wio-SX1262 firmware dál umí, ale není to
   hlavní cesta.
 - **Napájení uzlu (12. 12. 2026, PR #102):** jeden článek **Li-ion 18650** (3 000+ mAh, s ochranou) do konektoru
   baterie na desce; Heltec ho nabíjí z USB-C a měří napětí. Nabíjí se doma, v mrazu se nenabíjí, vybíjet jde

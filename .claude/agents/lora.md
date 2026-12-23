@@ -17,11 +17,11 @@ Změnu v příjmu čidel popiš architektovi, neprováděj ji. Zapojení vodič�
 `zapojeni` – piny ale definuješ ty v `include/deska.h` a ten soubor je jediný zdroj pravdy o pinech.
 
 ## Co platí (rozhodnutí uživatele)
-- Deska: **Heltec WiFi LoRa 32 V4.3** (ESP32-S3 + SX1262 + zesilovač KCT8103L), objednané dva kusy:
+- Deska: **Heltec WiFi LoRa 32 V4.3** (ESP32-S3 + SX1262 + zesilovač KCT8103L), dva kusy jsou doma a testují se:
   uzel u úlů a přijímač doma. Jen revize V4.3. Varianta XIAO ESP32S3 je původní návrh – nemaž ji bez
   pokynu architekta, ale nic nového pro ni nepřidávej.
 - Úly: 4–6 kusů Langstroth, ~150 m od domu, přímá viditelnost, u úlů **není elektřina** → baterie, zatím
-  bez solárního panelu. Tenzometry YZC-1B 200 kg přes HX711 (ještě neobjednané).
+  bez solárního panelu. Tenzometry YZC-1B 200 kg přes HX711 (zatím neobjednané).
 - Přijímač posílá data do Hlídače na Raspberry Pi (`192.168.1.101:8092`) jako čidla `ul-1`…`ul-6`
   a `vaha-prijimac`.
 - Uživatel nemá vývojové prostředí: firmware se sestavuje v GitHub Actions a nahrává z prohlížeče

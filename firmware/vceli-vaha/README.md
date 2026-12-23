@@ -3,7 +3,7 @@
 Dva programy (uzel a přijímač), každý pro dvě desky:
 
 - **Heltec WiFi LoRa 32 V4.3** (ESP32-S3 + SX1262 + zesilovač KCT8103L, displej) – **hlavní cesta**,
-  soubory `vceli-vaha-heltec-*.bin`. Objednané jsou dva kusy: jeden jako uzel u úlů, druhý jako přijímač doma.
+  soubory `vceli-vaha-heltec-*.bin`. Dva kusy jsou doma a testují se: jeden jako uzel u úlů, druhý jako přijímač doma.
   Jen revize **V4.3** (zesilovač s nápisem 8103). Starší V4.2 má jiný zesilovač a s tímhle firmwarem by nevysílala.
 - **Seeed XIAO ESP32S3 & Wio-SX1262 Kit** – původní návrh, viz [Varianta XIAO](#varianta-xiao-původní-návrh) na konci.
 
@@ -176,7 +176,7 @@ zesilovač i displej. Zapojení na skutečné desce zatím není ověřeno (HX71
 ## Tenzometry a HX711 (obě desky)
 
 HX711 dej ke každému úlu (krátké vodiče od tenzometru), k uzlu vede 4žilový kabel
-(3V3, GND, SCK, DT). Nezapojený úl uzel pozná a přijímač ho neposílá. Tenzometry zatím nejsou objednané.
+(3V3, GND, SCK, DT). Nezapojený úl uzel pozná a přijímač ho neposílá. Tenzometry YZC-1B zatím objednané nejsou.
 
 Barvy vodičů tenzometru YZC-1B, ověření ohmmetrem a délky kabelů: [docs/ZAPOJENI.md](../../docs/ZAPOJENI.md#tenzometr-yzc-1b--hx711).
 HX711 napájej z 3V3 a propojku/pájecí plošku *RATE* nech na 10 SPS (výchozí). Plný rozsah tenzometru dává

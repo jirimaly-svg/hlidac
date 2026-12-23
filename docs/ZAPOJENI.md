@@ -3,8 +3,8 @@
 Všechno, co se u Hlídače pájí, šroubuje a montuje, na jednom místě: uzel včelí váhy u úlů, podložka pod úl,
 přijímač doma, meteostanice. Software a nastavení jsou v odkazovaných návodech, tady se neopakují.
 
-Stav k 12. 12. 2026: dva Heltecy a krabice IP65 jsou objednané, tenzometry a HX711 ještě ne. **Nic z tohoto
-návodu zatím nebylo ověřeno na skutečném hardwaru** – co je potřeba změřit nebo přečíst na dílu, je
+Stav k 23. 12. 2026: dva Heltecy jsou doma a testují se (test dosahu), krabice IP65 je objednaná, tenzometry YZC-1B
+a HX711 ještě objednané nejsou. **Zapojení a vážení zatím nebylo ověřeno na skutečném hardwaru** – co je potřeba změřit nebo přečíst na dílu, je
 v posledním oddílu [Ověřit na skutečném dílu](#ověřit-na-skutečném-dílu).
 
 Obsah:
@@ -46,7 +46,7 @@ digitální linka. Všechny HX711 mají společné hodiny (SCK), data (DT) má k
 | 1 | Držák na 1× 18650 s vodiči (pozor: článek s ochranou je o pár mm delší, držák ho musí pojmout) | uchycení článku |
 | 1 | Kabel se zdířkou SH1.25, 2 piny (do konektoru baterie Heltecu) | spojení držáku s deskou |
 | 1 | Malý vypínač (posuvný nebo páčkový, aspoň 1 A) | odpojení článku |
-| 1 | Krabice IP65 (objednaná) + průchodky PG7 podle počtu kabelů | ochrana uzlu |
+| 1 | Krabice IP65 (objednaná, zatím nedorazila) + průchodky PG7 podle počtu kabelů | ochrana uzlu |
 | 1 na úl | Tenzometr YZC-1B 200 kg | vážení |
 | 1 na úl | Modul HX711 | převodník tenzometru |
 | 1 na úl | Malá krabička (IP65) + 2 průchodky PG7 | HX711 pod podložkou |
@@ -97,6 +97,8 @@ připoj oba na 3V3. Na který pin Heltecu jde 3V3, GND, SCK a DT jednotlivých �
   jsou v [hardware/vceli-vaha-dps](../hardware/vceli-vaha-dps/README.md).
 - **LoRa spoj (návrh, neověřeno):** schéma přijímače a antény uzlu, kam uzel a přijímač umístit a jak
   krabici uchytit na kůl je v [hardware/vceli-vaha-lora](../hardware/vceli-vaha-lora/README.md).
+- **Svařovací výkresy rámu (návrh, neověřeno):** spodní a horní rám, díly a nářezový plán (PDF, SVG, DXF) jsou
+  v [hardware/vceli-vaha-ram](../hardware/vceli-vaha-ram/).
 
 **Nic nepřipojuj** na piny, které obsazuje deska (seznam v README firmwaru). Konektor GNSS a konektor pro solární
 panel se nepoužívají, konektor **Ve** (Vext) také ne. Kde přesně jsou piny na lištách, najdi podle
@@ -171,7 +173,7 @@ a článek se ani nenabíjí z USB-C.
 - Článek vyndávej a vkládej jen při vypnutém vypínači.
 
 Kdy článek měnit, ukáže `battery_v` čidla `ul-…` v Hlídači a displej přijímače (`Baterie uzlu x.xx V`).
-Výdrž zatím nikdo nezměřil – nepočítej s konkrétním číslem, dokud ho neověří agent `lora` (úkol „`lora` – po příchodu desek“
+Výdrž zatím nikdo nezměřil – nepočítej s konkrétním číslem, dokud ho neověří agent `lora` (úkol „`lora` – měření na deskách“
 v [TYM.md](TYM.md#otevřené-úkoly)).
 
 ### Anténa
@@ -334,8 +336,9 @@ jednobodový, snese, že úl nestojí přesně uprostřed.
 
 ## 3. Přijímač doma
 
-Druhý Heltec V4.3 s firmwarem `vceli-vaha-heltec-prijimac.bin`, napájený z USB (USB nabíječka 5 V, nebo
-USB port Raspberry Pi). Do konektoru baterie se nic nezapojuje.
+Druhý Heltec V4.3 s firmwarem `vceli-vaha-heltec-prijimac.bin`, napájený **trvale přes USB** (USB port
+Raspberry Pi nebo síťový USB adaptér 5 V), **ne z powerbanky**. Odběr přijímače je ~0,4–0,45 W, powerbanka by se
+musela dobíjet každý týden (měření v [VCELI_VAHA.md](VCELI_VAHA.md)). Do konektoru baterie se nic nezapojuje.
 
 1. **Anténa našroubovaná před připojením USB** (konektor LoRa).
 2. **Umístění rozhoduje o dosahu:** co nejvýš, u okna nebo na místě s výhledem směrem k úlům, ne za
@@ -418,7 +421,7 @@ Než se cokoli z toho ověří, berte to jako předpoklad.
 1. **Polarita a typ konektoru baterie** na Heltecu V4.3 (SH1.25, 2 piny): + a − podle potisku / schématu
    Heltecu a prozvoněním kabelu (postup v oddílu 1). Barvy hotových kabelů nejsou záruka.
 2. **Kde jsou na lištách GPIO47, 48, 4, 6, 3, 33, 34, 3V3 a GND** – podle pinoutu Heltec V4.3; zda jsou
-   všechny vyvedené (agent `lora`, úkol „`lora` – po příchodu desek“ v [TYM.md](TYM.md#otevřené-úkoly): GPIO3 je strapping pin, GPIO33/34).
+   všechny vyvedené (agent `lora`, úkol „`lora` – měření na deskách“ v [TYM.md](TYM.md#otevřené-úkoly): GPIO3 je strapping pin, GPIO33/34).
 3. **SCK (GPIO47) v hlubokém spánku v log. 1:** změřit multimetrem napětí GPIO47 proti GND, když uzel
    spí (mezi zprávami) – má být ~3,3 V. GPIO47 není mezi piny RTC; kdyby ve spánku spadl do 0, HX711 se
    zapnou a každý bere řádově miliampér. Spolu s měřením proudu ve spánku (úkol agenta `lora`, viz výše).

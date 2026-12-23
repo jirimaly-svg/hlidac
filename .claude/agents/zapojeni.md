@@ -19,7 +19,7 @@ který tam není; když číslo pinu potřebuješ změnit, popiš to architektov
 
 ## Co platí (rozhodnutí uživatele)
 - Uživatel umí pájet, váhu staví sám. Nemá monitor k Raspberry Pi, nemá vývojové prostředí.
-- Včelí váha: 2× **Heltec WiFi LoRa 32 V4.3** (uzel u úlů, přijímač doma), krabice **IP65** (objednaná),
+- Včelí váha: 2× **Heltec WiFi LoRa 32 V4.3** (uzel u úlů, přijímač doma), krabice **IP65** (objednaná, zatím nedorazila),
   tenzometr **YZC-1B 200 kg** jeden na úl (plný můstek, 4 vodiče, zatím neobjednaný), **HX711** u každého
   úlu, společné SCK, vlastní DT. 4–6 úlů **Langstroth**, ~150 m od domu, bez elektřiny, baterie, zatím bez
   solárního panelu.

@@ -30,7 +30,7 @@ stejnými pravidly jako agent `dokumentace`. Meteostanice, čidla a včelí váh
 
 Pořadí podle architekta. Každý úkol = jeden malý PR.
 
-1. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž (zvlášť ověřit, že SCK HX711 na GPIO47 drží ve spánku log. 1 – GPIO47 není RTC pin; jinak HX711 berou ~1 mA a SCK přesunout na RTC pin); ověřit piny DT úlů 4–6
+1. **`lora` – měření na deskách (desky jsou doma):** změřit proud ve spánku a odhadnout výdrž (zvlášť ověřit, že SCK HX711 na GPIO47 drží ve spánku log. 1 – GPIO47 není RTC pin; jinak HX711 berou ~1 mA a SCK přesunout na RTC pin); ověřit piny DT úlů 4–6
    (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
 2. **`meteo` – ověření meteostanice (posílá data od 21. 12. 2026):** baterie WS69 se v GUI ukazuje jako v pořádku;
    zbývá potvrdit název pole ze surového výstupu GW2000 (`wh65batt`?). Ověřit také srážky, teploměry WH31 a vítr v Hlídači.
