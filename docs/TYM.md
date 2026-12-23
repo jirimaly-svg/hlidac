@@ -13,7 +13,7 @@ definice agentů v `.claude/agents/`. Tenhle soubor drží přehled rolí a otev
 | `zapojeni` | Opus | zapojení a montáž hardwaru, kusovníky, postupy | `docs/ZAPOJENI.md`, zapojení v README firmwaru, „Hlavní díly“ ve `VCELI_VAHA.md` |
 | `dokumentace` | Sonnet | soulad dokumentace s kódem a rozhodnutími v obou repozitářích | jen `*.md` |
 | `poradce` | Opus | rizikové změny (DNS, aktualizace, tajemství) | nic, jen radí |
-| `zahrada` | Sonnet | pravidla pro výsevy a výsadby z předpovědi, kalendář plodin | `garden.py`, `garden.toml` (až vznikne), testy zahrady |
+| `zahrada` | Sonnet | pravidla pro výsevy a výsadby z předpovědi, kalendář plodin | `garden.py`, `data/garden.toml`, testy zahrady |
 | `vcely` | Sonnet | pravidla pro prohlídky úlů (jen víkendy) a deník prohlídek | `bees.py` (až vznikne; pravidla jsou zatím v `garden.py`), testy včel |
 | `upozorneni` | Sonnet | text a plán denního souhrnu pro zahradu a včelín | `garden_notify.py`, testy upozornění |
 | `mapovac`, `logy` | Haiku | hledání v kódu, čtení logů | nic |
@@ -32,8 +32,9 @@ Pořadí podle architekta. Každý úkol = jeden malý PR.
 
 1. **`lora` – po příchodu desek:** změřit proud ve spánku a odhadnout výdrž (zvlášť ověřit, že SCK HX711 na GPIO47 drží ve spánku log. 1 – GPIO47 není RTC pin; jinak HX711 berou ~1 mA a SCK přesunout na RTC pin); ověřit piny DT úlů 4–6
    (GPIO3 je strapping pin, GPIO33/34) na skutečné desce; projít test dosahu podle README firmwaru.
-2. **`meteo` – po příchodu meteostanice:** ověřit na skutečném výstupu GW2000 název pole baterie venkovní jednotky WS69 (`wh65batt`?).
-3. **`meteo` – doplnění díry po výpadku z Open-Meteo (5i bod 4):** po ověření GW2000.
+2. **`meteo` – ověření meteostanice (posílá data od 21. 12. 2026):** baterie WS69 se v GUI ukazuje jako v pořádku;
+   zbývá potvrdit název pole ze surového výstupu GW2000 (`wh65batt`?). Ověřit také srážky, teploměry WH31 a vítr v Hlídači.
+3. **`meteo` – doplnění díry po výpadku z Open-Meteo (5i bod 4):** jde začít, GW2000 posílá data.
 4. **architekt – po zapojení AP na půdě (5j):** mapa Wi-Fi se zdrojem, pásmem a podmínkami, rychlý zápis v terénu,
    AP v `power_related`, zkouška čtení signálu z AP.
 

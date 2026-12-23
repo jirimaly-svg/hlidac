@@ -169,6 +169,16 @@ void test_je_test_dosahu() {
   TEST_ASSERT_FALSE(je_test_dosahu(a, 0, CHYBA));
 }
 
+// Okno obnovené z NVS po restartu přijímače: nic do uloženého čísla neprojde (ochrana proti přehrání).
+void test_okno_obnovene_po_restartu() {
+  Okno o;
+  o.nejvyssi = 100; o.videno = ~(uint64_t)0; o.prazdne = false;
+  TEST_ASSERT_FALSE(nova(o, 100));
+  TEST_ASSERT_FALSE(nova(o, 50));
+  TEST_ASSERT_TRUE(nova(o, 101));
+  TEST_ASSERT_FALSE(nova(o, 101));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_odpoved);
@@ -179,6 +189,7 @@ int main() {
   RUN_TEST(test_verze1_bez_stari);
   RUN_TEST(test_podvrzena_zprava_neprojde);
   RUN_TEST(test_okno_prijeti);
+  RUN_TEST(test_okno_obnovene_po_restartu);
   RUN_TEST(test_fronta);
   RUN_TEST(test_jmena);
   RUN_TEST(test_lora_dbm);

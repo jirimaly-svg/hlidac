@@ -345,7 +345,9 @@ def describe_error(exc: BaseException, channel: str = "") -> str:
         return f"Spojení se serverem bylo přerušeno – zkus to znovu; opakovaně to dělá firemní firewall"
     if isinstance(reason, ConnectionRefusedError) or isinstance(exc, urllib.error.URLError):
         return f"{who} není dostupný – je počítač připojený k internetu?"
-    return str(exc) or exc.__class__.__name__
+    import re
+    text = str(exc) or exc.__class__.__name__
+    return re.sub(r"bot\d+:[A-Za-z0-9_-]+", "bot***", text)   # token bota nikdy do logu ani na stránku
 
 
 def telegram_chat_id(token: str) -> str | None:
@@ -566,7 +568,7 @@ class Notifier:
         except Exception as exc:
             self.last_error = f"{datetime.now():%d.%m. %H:%M}: {describe_error(exc, st.channel)}"
             self._retry_after = time.time() + 300   # zkusíme znovu za 5 minut, nic se neztratí
-            log.warning("Upozornění nejde odeslat: %s", exc)
+            log.warning("Upozornění nejde odeslat: %s", describe_error(exc, st.channel))   # bez tokenu v logu
             return sent
         self.db.set_setting("notify_last_id", str(rows[-1]["id"]))
         self.last_error = None

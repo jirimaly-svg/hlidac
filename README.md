@@ -78,7 +78,7 @@ spustí se sám po zapnutí počítače, nikdo nemusí být přihlášený a po 
 Vše se ovládá přes web.
 
 1. Otevři **Terminál** (nabídka vlevo dole → Terminál, nebo Ctrl+Alt+T).
-2. Repozitář je soukromý, takže první instalace jde ze ZIPu: na GitHubu (přihlášený) **Code → Download ZIP**,
+2. První instalace jde ze ZIPu (repozitář je veřejný, přihlášení není potřeba): na GitHubu **Code → Download ZIP**,
    ZIP rozbal, ve složce `hlidac-main` klikni pravým tlačítkem → *Otevřít v terminálu* a spusť:
 
    ```bash
@@ -176,7 +176,7 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 | Zařízení nemají internet | Ověř, že Hlídač běží (zelená tečka „DNS běží“) a firewall (`ufw`) povoluje port 53 z místní sítě. Nouzově vrať DNS na zařízení na automatické, v routeru Primary DNS na `0.0.0.0`. |
 | Zařízení se v dotazech neobjevuje | Používá šifrované DNS (DoH) nebo pevně nastavený DNS (např. 8.8.8.8). Vypni na něm *Soukromé / zabezpečené DNS*. |
 | „Heslo se při prvním spuštění nastavuje na počítači, kde Hlídač běží“ | Otevři Hlídač na tom počítači přes `http://localhost:8080` (zkušební verze `:8088`). |
-| „Příliš mnoho chybných pokusů“ | Po 5 špatných heslech se přihlášení na 15 minut zablokuje. Počkej, nebo se přihlas z počítače, kde Hlídač běží. |
+| „Příliš mnoho chybných pokusů“ | Po 5 špatných heslech se přihlášení z té adresy na 15 minut zablokuje; při mnoha chybách z různých adres se pokusy jen zpomalí. Počkej, nebo se přihlas z počítače, kde Hlídač běží. |
 | Po změně hesla mě to odhlásilo na mobilu | Tak to má být: změna hesla i odhlášení zneplatní staré přihlášení. Přihlas se znovu. |
 | Nejde se přihlásit do správy routeru | Router pustí jen jedno přihlášení najednou a Hlídač se k němu přihlašuje při každém měření. Na stránce **Router** klikni na *Pustit mě do routeru (5 min)*, pak se přihlas. Z routeru se po práci odhlas. |
 | Telegram hlásí „odmítl chat ID“ | V poli chat ID musí být jen číslo. Prohlížeč (hlavně Edge) tam umí doplnit uložené jméno – přepiš ho a heslo do Hlídače piš ručně. Chat ID zjistíš tlačítkem *Najít chat ID* nebo v Telegramu u `@userinfobot`. Na „Uložit heslo?“ v prohlížeči dej *Teď ne*. |

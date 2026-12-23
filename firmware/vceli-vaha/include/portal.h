@@ -8,7 +8,14 @@
 
 namespace vv {
 
-static const char* AP_HESLO = "vcelivaha";   // heslo hotspotu jen pro nastavení (zařízení ho drží max. 15 min)
+// Heslo hotspotu se při každém spuštění portálu vylosuje (audit 22. 12. 2026: pevné heslo znal každý
+// a v dosahu šlo přepsat adresu Hlídače). Ukáže se na displeji a na sériové lince.
+static const char HESLO_ZNAKY[] = "abcdefghjkmnpqrstuvwxyz23456789";   // bez 0/O, 1/l/i
+inline String nahodne_heslo(int n = 10) {
+  String h;
+  for (int i = 0; i < n; i++) h += HESLO_ZNAKY[esp_random() % (sizeof(HESLO_ZNAKY) - 1)];
+  return h;
+}
 static const uint32_t PORTAL_MS = 15UL * 60 * 1000;
 
 struct Pole {
@@ -42,9 +49,13 @@ inline void uloz(const char* klic, const String& v) {
 }
 
 // Spustí hotspot `nazev` se stránkou na 192.168.4.1. Po uložení nebo po PORTAL_MS restartuje zařízení.
-inline void portal(const char* nazev, const char* titulek, const Pole* pole, size_t n) {
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(nazev, AP_HESLO);
+inline void portal(const char* nazev, const char* titulek, const Pole* pole, size_t n,
+                   void (*ukaz_heslo)(const char* sit, const char* heslo) = nullptr) {
+  WiFi.mode(WIFI_AP);                        // až se zapnutým rádiem je esp_random() opravdu náhodné
+  const String heslo = nahodne_heslo();
+  WiFi.softAP(nazev, heslo.c_str());
+  Serial.printf("Nastavení: Wi-Fi %s, heslo %s, http://192.168.4.1\n", nazev, heslo.c_str());
+  if (ukaz_heslo) ukaz_heslo(nazev, heslo.c_str());
   WebServer srv(80);
   String chyba;
   bool hotovo = false;
@@ -84,6 +95,7 @@ inline void portal(const char* nazev, const char* titulek, const Pole* pole, siz
       if (pole[i].tajne && v.length() == 0) continue;
       uloz(pole[i].klic, v);
     }
+    uloz("okno_reset", "1");                 // přijímač po uložení zapomene čísla zpráv (např. po nahrání uzlu)
     srv.send(200, "text/html; charset=utf-8",
              F("<meta charset=utf-8><p>Uloženo. Zařízení se restartuje a hotspot zmizí.</p>"));
     hotovo = true;

@@ -40,7 +40,8 @@ SESSION_DAYS = 14
 log = logging.getLogger(__name__)
 LOGIN_WINDOW = 15 * 60          # okno pro počítání neúspěšných pokusů (s)
 LOGIN_MAX_PER_CLIENT = 5        # pokusů z jedné adresy v okně
-LOGIN_MAX_TOTAL = 20            # pokusů celkem v okně (ochrana proti zkoušení z více adres)
+LOGIN_MAX_TOTAL = 20            # pokusů celkem v okně: pak se každý pokus zpomalí (ne zablokuje)
+LOGIN_SLOW_S = 3                # zpomalení pokusu po překročení celkového limitu
 FIELD_LABELS = {
     "interval": "interval měření", "outage_min": "délka výpadku", "speedtest_minutes": "test rychlosti",
     "speedtest_mb": "velikost testu", "data_limit_gb": "datový limit", "hours": "období",
@@ -98,12 +99,32 @@ class Sessions:
 
 
 class LoginLimiter:
-    """Omezení hádání hesla: po 5 chybách z jedné adresy (nebo 20 celkem) za 15 minut
-    se přihlášení na chvíli zablokuje."""
+    """Omezení hádání hesla: po 5 chybách z jedné adresy za 15 minut se přihlášení z ní zablokuje.
+    Po 20 chybách celkem se každý pokus jen zpomalí - celkové zablokování by umožnilo jakémukoli
+    zařízení v síti zamknout uživatele z jeho vlastního počítače (bezpečnostní audit 22. 12. 2026)."""
 
     def __init__(self):
         self._fails: list[tuple[float, str]] = []
         self._lock = threading.Lock()
+        self.slow_lock = threading.Lock()   # při zpomalení spí nejvýš jedno vlákno (jinak by šlo obsadit všechna)
+
+    def gate(self) -> bool:
+        """Před ověřením hesla: False = je zpomaleno a jiný pokus právě čeká, odmítnout hned (429).
+        True = pokračovat; když je zpomaleno, drží se slow_lock a volající ho po ověření uvolní (done())."""
+        slow = self.slow_seconds()
+        if not slow:
+            return True
+        if not self.slow_lock.acquire(blocking=False):
+            return False
+        time.sleep(slow)
+        return True
+
+    def done(self) -> None:
+        if self.slow_lock.locked():
+            try:
+                self.slow_lock.release()
+            except RuntimeError:
+                pass
 
     def _recent(self) -> list[tuple[float, str]]:
         cut = time.time() - LOGIN_WINDOW
@@ -114,11 +135,14 @@ class LoginLimiter:
         with self._lock:
             fails = self._recent()
             mine = [t for t, c in fails if c == client]
-            blocking = mine if len(mine) >= LOGIN_MAX_PER_CLIENT else (
-                [t for t, _ in fails] if len(fails) >= LOGIN_MAX_TOTAL else [])
-            if not blocking:
+            if len(mine) < LOGIN_MAX_PER_CLIENT:
                 return 0
-            return max(1, int(blocking[-1] + LOGIN_WINDOW - time.time()))
+            return max(1, int(mine[-1] + LOGIN_WINDOW - time.time()))
+
+    def slow_seconds(self) -> float:
+        """Zpomalení pokusu, když je v okně hodně chyb z různých adres."""
+        with self._lock:
+            return LOGIN_SLOW_S if len(self._recent()) >= LOGIN_MAX_TOTAL else 0
 
     def failed(self, client: str) -> None:
         with self._lock:
@@ -460,13 +484,22 @@ def create_app(svc) -> FastAPI:
                 request, "login.html",
                 {"error": f"Příliš mnoho chybných pokusů. Zkus to znovu za {max(1, round(wait / 60))} min."},
                 status_code=429)
-        stored = db.get_setting("password_hash")
-        if stored and verify_password(password, stored):
+        if not limiter.gate():
+            return templates.TemplateResponse(
+                request, "login.html", {"error": "Příliš mnoho chybných pokusů v síti. Zkus to za chvíli znovu."},
+                status_code=429)
+        try:
+            stored = db.get_setting("password_hash")
+            ok = bool(stored and verify_password(password, stored))
+            if not ok:
+                limiter.failed(client)
+        finally:
+            limiter.done()
+        if ok:
             limiter.reset(client)
             request.session.clear()
             request.session["sid"] = sessions.create()
             return RedirectResponse("/", status_code=303)
-        limiter.failed(client)
         return templates.TemplateResponse(request, "login.html", {"error": "Nesprávné heslo."},
                                           status_code=401)
 
@@ -479,9 +512,14 @@ def create_app(svc) -> FastAPI:
         wait = limiter.wait_seconds(client)
         if wait:
             return f"Příliš mnoho chybných pokusů. Zkus to znovu za {max(1, round(wait / 60))} min."
-        if verify_password(password, db.get_setting("password_hash") or ""):
-            return None                     # úspěch počítadlo nenuluje (nejde ho tím obejít)
-        limiter.failed(client)
+        if not limiter.gate():
+            return "Příliš mnoho chybných pokusů v síti. Zkus to za chvíli znovu."
+        try:
+            if verify_password(password, db.get_setting("password_hash") or ""):
+                return None                 # úspěch počítadlo nenuluje (nejde ho tím obejít)
+            limiter.failed(client)
+        finally:
+            limiter.done()
         return "Nesprávné heslo."
 
     @app.post("/logout")

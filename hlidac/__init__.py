@@ -2,7 +2,7 @@
 
 # Číslo verze pro lidi (MINOR.PATCH se zvedá v PR, který mění chování – viz CLAUDE.md a
 # data/CHANGELOG.md). O aktualizacích rozhoduje commit na větvi stabilni, ne tohle číslo.
-__version__ = "1.40.1"
+__version__ = "1.41.0"
 
 
 def _detect_build() -> tuple[str, str]:

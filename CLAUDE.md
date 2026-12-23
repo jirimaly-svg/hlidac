@@ -7,7 +7,7 @@ architektura a plán fází v `docs/ARCHITEKTURA.md`.
 - Vývoj jen ve větvi `main` (a větvích z ní). Větev `rust` je archiv – nečíst, neměnit, nehledat v ní.
 - PR se slučuje **až když uživatel napíše „slouč“**. Ne dřív, ani když testy projdou.
 - Uživatel nemá lokální vývojové prostředí: změny jdou přes PR, ověřují je testy v GitHub Actions (`.github/workflows/tests.yml`, `pytest -q`).
-- Repozitář je soukromý. Tokeny, hesla a klíče (GitHub token pro aktualizace, Telegram, heslo k routeru, heslo do GUI) nikdy do gitu, do logů ani do odpovědí.
+- Repozitář je od 13. 12. 2026 **veřejný** (rozhodl uživatel, aby testy na GitHub Actions byly zdarma). Tím spíš: tokeny, hesla a klíče (GitHub token pro aktualizace, Telegram, heslo k routeru, heslo do GUI) nikdy do gitu, do logů ani do odpovědí.
 - Hlídač běží jako DNS server celé domácnosti – chyba v DNS cestě (`dns_sensor.py`, přeposílání, blokování) = nefunkční internet doma. Chování musí při chybě vždy padat do „přeposlat beze změny“.
 - **Verze:** PR, který mění chování (ne jen dokumentaci nebo testy), zvedne `__version__` v `hlidac/__init__.py`
   (MINOR = nová funkce, PATCH = oprava) a doplní sekci do `hlidac/data/CHANGELOG.md` – česky, pro uživatele.

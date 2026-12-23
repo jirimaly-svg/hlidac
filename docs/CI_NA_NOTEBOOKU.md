@@ -3,8 +3,9 @@
 > **Záložní varianta, nepoužívá se, dokud nejsou potřeba.** Testy běží na strojích GitHubu. Tenhle návod
 > se použije, až dojdou bezplatné minuty; mechanismus `VLASTNI_RUNNER` poslouží i pro herní PC.
 
-Testy Hlídače a Hubu normálně běží na strojích GitHubu. Na soukromé repozitáře dává bezplatný GitHub jen
-omezený objem minut za měsíc. Když dojdou, testy neběží a **větev `stabilni` se neposune** – na
+Testy Hlídače a Hubu normálně běží na strojích GitHubu. Repozitář Hlídače je od 13. 12. 2026 **veřejný**,
+takže testy jsou na nich zdarma. Na soukromé repozitáře dává bezplatný GitHub jen omezený objem minut za
+měsíc. Když dojdou, testy neběží a **větev `stabilni` se neposune** – na
 Raspberry Pi pak nedorazí žádná aktualizace (záměrná pojistka).
 
 Přechodné řešení, než bude herní PC: testy pouští GitHub jako dřív, ale počítá je **Windows notebook**
@@ -13,6 +14,9 @@ v oddělených linuxových instalacích (WSL) určených jen pro testy. Minuty G
 Přepíná se jednou proměnnou v GitHubu (`VLASTNI_RUNNER`): když je nastavená, testy jdou na notebook;
 když ji smažeš, jedou zase na GitHubu. Kód na Raspberry Pi se nemění – ale **aktualizace na Raspberry Pi
 pak závisí na tom, jestli notebook běží** (bez zelených testů se `stabilni` neposune).
+
+> **Pozor u veřejného repozitáře:** vlastní runner je riziko – cizí pull request z forku by na něm mohl
+> spustit svůj kód. **Než nastavíš `VLASTNI_RUNNER`, vrať repozitář na soukromý.**
 
 ## Co tím vědomě přijímáš
 
@@ -38,7 +42,8 @@ pak závisí na tom, jestli notebook běží** (bez zelených testů se `stabiln
 ## 1. Kontrola předem
 
 1. V GitHubu v obou repozitářích: **Settings → Actions → General → Fork pull request workflows** –
-   nesmí být zapnuté spouštění workflow z forků (u soukromých repozitářů je to výchozí stav).
+   nesmí být zapnuté spouštění workflow z forků (u soukromých repozitářů je to výchozí stav). Repozitář musí
+   být **soukromý** (**Settings → General → Danger Zone → Change visibility**).
 2. WSL nech v **režimu NAT** (výchozí). Pokud máš ve složce uživatele soubor `.wslconfig` s řádkem
    `networkingMode=mirrored`, smaž ho – jinak by Hlídač z testu poslouchal na portu 53 v domácí síti.
 

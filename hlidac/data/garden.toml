@@ -1,4 +1,5 @@
-# Kalendář plodin pro zahradu (modul garden.py). Upravuje se tady, kód se nemění.
+# VÝCHOZÍ kalendář plodin (modul garden.py). Je součástí programu a aktualizace ho přepíše;
+# vlastní hodnoty se zadávají na webu: Počasí -> Zahrada a včelín -> Upravit prahy plodin.
 # earliest / latest = [měsíc, den] začátku a konce sezóny výsevu nebo výsadby.
 # soil_min_c = nejnižší teplota půdy (°C), night_min_c = nejnižší noční minimum (°C) v den výsadby.
 # Hodnoty jsou NÁVRH, neověřený na skutečné zahradě.

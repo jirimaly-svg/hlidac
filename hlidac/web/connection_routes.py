@@ -242,14 +242,14 @@ def register(app: FastAPI, ctx) -> None:
         ctx["deep"] = weather_deep.deep_cached(db, force=bool(request.query_params.get("prepocitat")))
         ctx["deep_verdicts"] = weather_deep.DEEP_VERDICTS
         from .. import garden
+        ctx["garden_on"], ctx["garden_crops"] = garden.page_settings(db)
         try:
             now_ts = time.time()
             ctx["garden"] = garden.evaluate(db, now_ts, fresh=garden.is_fresh(
-                wx_status["enabled"], wx_status["fetched"], now_ts))
+                wx_status["enabled"], wx_status["fetched"], now_ts), calendar=ctx["garden_crops"])
         except Exception:
             log.exception("Vyhodnocení zahrady selhalo")
             ctx["garden"] = None
-        ctx["garden_on"] = db.get_setting("garden_enabled") == "1"
         ctx["garden_log"] = garden.log_list(db)
         ctx["garden_kinds"] = garden.KIND_LABELS
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
@@ -262,6 +262,20 @@ def register(app: FastAPI, ctx) -> None:
         from urllib.parse import quote
         db.set_setting("garden_enabled", "1" if enabled else "0")
         msg = "Upozornění na zahradu a včelín zapnuto." if enabled else "Upozornění na zahradu a včelín vypnuto."
+        return RedirectResponse("/pocasi?msg=" + quote(msg) + "#zahrada", status_code=303)
+
+    @app.post("/pocasi/plodina")
+    def weather_garden_crop(crop: str = Form(""), action: str = Form("save"), earliest: str = Form(""),
+                            latest: str = Form(""), soil: str = Form(""), night: str = Form("")):
+        """Vlastní sezóna a prahy plodiny, nebo návrat k výchozím."""
+        from .. import garden
+        try:
+            if action == "reset":
+                msg = f"{garden.reset_crop(db, crop)['name']}: platí výchozí hodnoty."
+            else:
+                msg = f"{garden.save_crop(db, crop, earliest, latest, soil, night)['name']}: uloženo."
+        except ValueError as exc:
+            msg = f"Neuloženo – {exc}."
         return RedirectResponse("/pocasi?msg=" + quote(msg) + "#zahrada", status_code=303)
 
     @app.post("/pocasi/denik")
