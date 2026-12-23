@@ -47,7 +47,6 @@
     <div class="side-head">Internet a router</div>
     {{ side('/connection', 'Připojení', path.startswith('/connection')) }}
     {{ side('/router', 'Router', path.startswith('/router')) }}
-    {{ side('/porovnani', 'LTE, nebo Starlink?', path.startswith('/porovnani')) }}
     <div class="side-head">Ochrana</div>
     {{ side('/alerts', 'Upozornění', path.startswith('/alerts'), unread if unread else '', '') }}
     {{ side('/mobil', 'Upozornění do mobilu', path.startswith('/mobil')) }}
@@ -62,7 +61,6 @@
     {{ side('/stav', 'Stav systému', path.startswith('/stav')) }}
     {{ side('/zalohy', 'Zálohy', path.startswith('/zalohy')) }}
     {{ side('/aktualizace', 'Aktualizace', path.startswith('/aktualizace')) }}
-    {{ side('/zmeny', 'Co je nového', path.startswith('/zmeny')) }}
     {{ side('/settings', 'Nastavení', path.startswith('/settings')) }}
     {{ side('/kde', 'Kde co najdu', path.startswith('/kde')) }}
   </nav>

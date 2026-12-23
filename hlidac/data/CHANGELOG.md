@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.2 – 23. 12. 2026
+
+- **Menu je kratší:** z levého panelu zmizely „LTE, nebo Starlink?“ a „Co je nového“. Porovnání se Starlinkem najdeš odkazem na stránce Připojení, změny verzí přes číslo verze nahoře a odkaz na stránce Aktualizace. Obě stránky jsou i na stránce „Kde co najdu“ a staré adresy fungují dál.
+- Na telefonu mají skupiny menu zase nadpisy, takže se v menu snáz orientuješ.
+
 ## 1.43.1 – 23. 12. 2026
 
 - **Hlavní stránka:** nahoře je nejvýš 3 věci k vyřešení, zbytek je sbalený pod „Další věci k vyřešení“. Přibyl panel **Dnes doma**: venkovní teplota, nejnižší předpovídaná teplota v noci (s varováním před mrazem), co lze právě sázet a kdy je o víkendu vhodné okno na prohlídku včel (jen když máš zapnutá upozornění na zahradu).

@@ -62,3 +62,12 @@ def test_stara_zaloha_nehlasi_kdyz_je_cerstva(tmp_path):
     with svc.db.session() as conn:
         conn.execute("INSERT INTO settings(key, value) VALUES('backup_last', ?)", (str(int(time.time()) - 3600),))
     assert "Záloha je stará" not in c.get("/").text
+
+
+def test_vyrazene_polozky_menu_jsou_dostupne_jinak(tmp_path):
+    svc, c = _client(tmp_path)
+    assert c.get("/porovnani").status_code == 200 and c.get("/zmeny").status_code == 200   # staré adresy fungují
+    assert 'href="/porovnani"' in c.get("/connection").text
+    assert 'href="/zmeny"' in c.get("/aktualizace").text and 'href="/zmeny"' in c.get("/").text    # číslo verze v hlavičce
+    kde = c.get("/kde").text
+    assert "/porovnani" in kde and "/zmeny" in kde

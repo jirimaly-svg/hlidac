@@ -17,13 +17,12 @@ PW = "tajneheslo"
 MENU = [("Přehled", [("/", "Přehled")]),
         ("Síť", [("/devices", "Zařízení"), ("/sit", "Provoz sítě"), ("/domains", "Domény"),
                  ("/mapa-wifi", "Mapa Wi-Fi")]),
-        ("Internet a router", [("/connection", "Připojení"), ("/router", "Router"),
-                               ("/porovnani", "LTE, nebo Starlink?")]),
+        ("Internet a router", [("/connection", "Připojení"), ("/router", "Router")]),
         ("Ochrana", [("/alerts", "Upozornění"), ("/mobil", "Upozornění do mobilu"), ("/blokovani", "Blokování")]),
         ("Domov", [("/pocasi", "Počasí"), ("/cidla", "Čidla")]),
         ("Historie", [("/souhrny", "Týdenní souhrny"), ("/trendy", "Trendy")]),
         ("Systém", [("/stav", "Stav systému"), ("/zalohy", "Zálohy"), ("/aktualizace", "Aktualizace"),
-                    ("/zmeny", "Co je nového"), ("/settings", "Nastavení"), ("/kde", "Kde co najdu")])]
+                    ("/settings", "Nastavení"), ("/kde", "Kde co najdu")])]
 
 # Stránky s hlavičkou page_head a řádkem „Na stránce“.
 S_HLAVICKOU = ["/connection", "/pocasi", "/stav", "/devices", "/domains?q=router", "/sit",     # /domains bez hledání nemá oddíly

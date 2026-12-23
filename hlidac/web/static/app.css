@@ -33,7 +33,7 @@ main { flex: 999 1 560px; min-width: 0; }
 .side-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .side-badge { font-size: 11px; font-weight: 600; border-radius: 9px; padding: 0 7px; background: var(--accent-soft); color: var(--accent); }
 .side-badge.bad { background: var(--high); color: #fff; }
-@media (max-width: 820px) { .side { max-width: none; flex-basis: 100%; } .side nav { flex-direction: row; flex-wrap: wrap; } .side-head { display: none; } }
+@media (max-width: 820px) { .side { max-width: none; flex-basis: 100%; } .side nav { flex-direction: row; flex-wrap: wrap; } .side-head { flex-basis: 100%; margin: 10px 4px 2px; } .side-head:first-child { margin-top: 2px; } }
 .menu-link, .btn.menu-link { display: none; }
 /* telefon (5g): obsah stránky první, menu pod ním (odkaz Menu v hlavičce), hlavička na jeden řádek */
 @media (max-width: 820px) {
