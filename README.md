@@ -163,6 +163,9 @@ Tahle varianta dává smysl jen na stále zapnutém zařízení, tedy na Raspber
 | [docs/VCELI_VAHA.md](docs/VCELI_VAHA.md) | včelí váha: co dělá, schéma, rozhodnutí |
 | [docs/ZAPOJENI.md](docs/ZAPOJENI.md) | zapojení, kusovník a montáž hardwaru (včelí váha, meteostanice) |
 | [firmware/vceli-vaha/README.md](firmware/vceli-vaha/README.md) | firmware včelí váhy: nahrání, nastavení, rádio, piny |
+| [hardware/vceli-vaha-dps](hardware/vceli-vaha-dps/README.md) | včelí váha: návrh nosné desky (DPS) uzlu – schéma, kusovník, piny (neověřeno na hardwaru) |
+| [hardware/vceli-vaha-lora](hardware/vceli-vaha-lora/README.md) | včelí váha: schémata rádiového spoje, umístění a uchycení uzlu a přijímače |
+| [hardware/vceli-vaha-ram](hardware/vceli-vaha-ram/) | včelí váha: svařovací výkresy rámu podložky (PDF, SVG, DXF) |
 | [docs/TYM.md](docs/TYM.md) | hlavní architekt, specialisté a otevřené úkoly |
 | [docs/CI_NA_NOTEBOOKU.md](docs/CI_NA_NOTEBOOKU.md) | záložní varianta testů na vlastním počítači (nepoužívá se) |
 | [hlidac/data/CHANGELOG.md](hlidac/data/CHANGELOG.md) | co je nového v jednotlivých verzích |

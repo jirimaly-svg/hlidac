@@ -29,7 +29,7 @@ POSTUP_ANCHOR = "varianta-b-celá-síť-router-archer-mr600"
 
 
 def postup_url() -> str:
-    """Odkaz na postup v README na GitHubu (repozitář je soukromý – otevře se po přihlášení)."""
+    """Odkaz na postup v README na GitHubu (repozitář je veřejný)."""
     from .update import REPO
     return f"https://github.com/{REPO}#{POSTUP_ANCHOR}"
 

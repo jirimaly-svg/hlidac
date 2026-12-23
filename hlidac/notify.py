@@ -342,7 +342,7 @@ def describe_error(exc: BaseException, channel: str = "") -> str:
     if isinstance(reason, socket.gaierror):
         return f"{who} nejde najít (DNS) – je počítač připojený k internetu?"
     if isinstance(reason, ConnectionResetError) or isinstance(exc, ConnectionResetError):
-        return f"Spojení se serverem bylo přerušeno – zkus to znovu; opakovaně to dělá firemní firewall"
+        return "Spojení se serverem bylo přerušeno – zkus to znovu; opakovaně to dělá firemní firewall"
     if isinstance(reason, ConnectionRefusedError) or isinstance(exc, urllib.error.URLError):
         return f"{who} není dostupný – je počítač připojený k internetu?"
     import re

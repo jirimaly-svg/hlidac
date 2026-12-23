@@ -50,6 +50,5 @@ def test_pri_vypinani_se_davka_zapise_hned():
 
 def test_vychozi_interval_v_produkci_je_15_s():
     import importlib
-    import hlidac.store as st
     src = (importlib.util.find_spec("hlidac.store").origin)
     assert "FLUSH_SECONDS = 15.0" in open(src, encoding="utf-8").read()

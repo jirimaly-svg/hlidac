@@ -298,7 +298,6 @@ def test_lora_stranka_a_formular(svc):
 
 def test_stara_databaze_dostane_sloupec_band(tmp_path):
     """Migrace jen přidá sloupec; staré body jsou Wi-Fi."""
-    import sqlite3
     from hlidac.db import Database
     p = tmp_path / "stara.db"
     d = Database(p)

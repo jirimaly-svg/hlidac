@@ -11,7 +11,6 @@ import pytest
 from dnslib import RCODE, DNSRecord
 
 from hlidac import overeni
-from hlidac.config import load_config
 from hlidac.db import SCHEMA_VERSION
 
 DU = namedtuple("DU", "total used free")
