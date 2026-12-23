@@ -17,10 +17,13 @@ zahradě. Předpověď platí pro 2 m nad zemí; přízemní mrazík může při
 """
 from __future__ import annotations
 
+import logging
 import time
 from datetime import date, datetime, timedelta
 
 from . import weather
+
+log = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------ včely
 BEE_MIN_C = 15.0            # teplota od (°C)
@@ -41,8 +44,9 @@ SOIL_SENSOR_MIN_READINGS = 6
 SOIL_FORECAST_HOURS = 48
 SOIL_FORECAST_MIN_HOURS = 36
 
-# (id, název, úkon, od (měsíc, den), do, půda od °C, noc od °C)
-CROPS = [
+# Kalendář plodin: data/garden.toml (jde upravit bez zásahu do kódu). Když soubor chybí nebo je
+# špatný, použije se záložní seznam níže a do logu se zapíše chyba – zahrada se nerozbije.
+_CROPS_FALLBACK = [
     {"id": "cibule", "name": "Cibule (sazečka)", "action": "výsadba", "earliest": (3, 15), "latest": (4, 30),
      "soil_min_c": 5.0, "night_min_c": -2.0},
     {"id": "bylinky_otuzile", "name": "Bylinky otužilé (petržel, kopr, pažitka)", "action": "výsev",
@@ -60,6 +64,30 @@ CROPS = [
     {"id": "okurky", "name": "Okurky", "action": "výsev nebo výsadba ven", "earliest": (5, 16), "latest": (6, 30),
      "soil_min_c": 15.0, "night_min_c": 12.0},
 ]
+
+
+def load_crops(path=None) -> list[dict]:
+    """Načte kalendář plodin z garden.toml. Při chybě vrátí záložní seznam."""
+    import tomllib
+    from pathlib import Path
+    path = Path(path) if path else Path(__file__).parent / "data" / "garden.toml"
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8")).get("crop")
+        crops = []
+        for c in raw:
+            crops.append({"id": str(c["id"]), "name": str(c["name"]), "action": str(c["action"]),
+                          "earliest": (int(c["earliest"][0]), int(c["earliest"][1])),
+                          "latest": (int(c["latest"][0]), int(c["latest"][1])),
+                          "soil_min_c": float(c["soil_min_c"]), "night_min_c": float(c["night_min_c"])})
+        if not crops or len({c["id"] for c in crops}) != len(crops):
+            raise ValueError("prázdný kalendář nebo duplicitní id")
+        return crops
+    except Exception:
+        log.exception("Kalendář plodin (%s) se nepodařilo načíst, použije se záložní seznam", path)
+        return [dict(c) for c in _CROPS_FALLBACK]
+
+
+CROPS = load_crops()
 CROPS_BY_ID = {c["id"]: c for c in CROPS}
 
 # (id, měsíc od, měsíc do, text) – nezávisí na předpovědi
