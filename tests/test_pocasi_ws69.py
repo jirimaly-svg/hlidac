@@ -89,3 +89,11 @@ def test_migrace_ecowitt_raw_stara_db_zachova_data(tmp_path):
         assert r["wind_dir"] is None and r["uv"] is None and r["solar_wm2"] is None
         assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION >= 10
     ecowitt.store_raw(db, ecowitt.parse(WS69, received=1_780_000_000))   # po migraci jde zapsat
+
+
+def test_ws69_vitr_a_srazky_jsou_ve_vrstve_cidel():
+    """Rychlost větru, nárazy a intenzita srážek se mají ukázat na kartě čidla (dřív chyběly)."""
+    venku = _by_key(WS69)["ecowitt-venku"]["values"]
+    assert venku["wind_kmh"] == 8.0
+    assert venku["gust_kmh"] == 16.1
+    assert venku["rain_rate_mm"] == 2.54

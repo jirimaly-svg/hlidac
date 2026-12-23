@@ -86,6 +86,7 @@
     <tr><td>venku – WS69 teplota</td><td style="text-align:right">{{ L.get('temp_c')|num(1) }} °C</td><td style="text-align:right">{{ now.temperature_2m|num(1) if now else '—' }} °C</td></tr>
     <tr><td>vlhkost</td><td style="text-align:right">{{ L.get('humidity')|num(0) }} %</td><td style="text-align:right">{{ now.relative_humidity_2m|num(0) if now else '—' }} %</td></tr>
     <tr><td>tlak (hladina moře)</td><td style="text-align:right">{{ L.get('pressure_hpa')|num(1) }} hPa</td><td style="text-align:right">—</td></tr>
+    <tr><td>směr větru</td><td style="text-align:right">{% if L.get('wind_dir') is not none %}{{ L.get('wind_dir')|num(0) }}° ({{ ['S','SV','V','JV','J','JZ','Z','SZ'][((L.get('wind_dir') / 45)|round|int) % 8] }}){% else %}—{% endif %}</td><td style="text-align:right">—</td></tr>
     <tr><td>vítr</td><td style="text-align:right">{{ L.get('wind_kmh')|num(0) }} km/h</td><td style="text-align:right">{{ now.wind_speed_10m|num(0) if now else '—' }} km/h</td></tr>
     <tr><td>nárazy</td><td style="text-align:right">{{ L.get('gust_kmh')|num(0) }} km/h</td><td style="text-align:right">{{ now.wind_gusts_10m|num(0) if now else '—' }} km/h</td></tr>
     <tr><td>srážky (intenzita)</td><td style="text-align:right">{{ L.get('rain_rate_mm')|num(1) }} mm/h</td><td style="text-align:right">{{ now.precipitation|num(1) if now else '—' }} mm (úhrn modelu, jiná veličina)</td></tr>

@@ -182,8 +182,13 @@ def extra_sensors(form: dict) -> list[dict]:
     outdoor_v = next((v for v in (_f(form, k) for k in ("wh80batt", "wh90batt", "ws90cap_volt")) if v is not None), None)
     outdoor_low = next((v for v in (_low_flag(form, k) for k in ("wh65batt", "wh26batt", "wh32batt")) if v is not None), None)
     tf = _f(form, "tempf")
+    wind, gust, rate = _f(form, "windspeedmph"), _f(form, "windgustmph"), _f(form, "rainratein", "rrain_piezo")
     add("venku", "Ecowitt venku", {"temp_c": _c(form, "tempf") if tf is not None else None,
                                     "humidity": _f(form, "humidity"),
+                                    # rychlost větru, nárazy a intenzita srážek jsou průměrovatelné
+                                    "wind_kmh": _ranged(_round(wind * MPH_TO_KMH, 1) if wind is not None else None, "wind_kmh"),
+                                    "gust_kmh": _ranged(_round(gust * MPH_TO_KMH, 1) if gust is not None else None, "gust_kmh"),
+                                    "rain_rate_mm": _ranged(_round(rate * IN_TO_MM) if rate is not None else None, "rain_rate_mm"),
                                     # směr větru se do vrstvy čidel NEdává: graf průměruje a průměr
                                     # úhlů (350° a 10°) je nesmysl; poslední hodnota je v ecowitt_raw
                                     "uv": _ranged(_f(form, "uv"), "uv"),
