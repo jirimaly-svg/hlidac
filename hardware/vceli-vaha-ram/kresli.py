@@ -2,6 +2,7 @@
 """Svařovací výkresy včelí váhy (rám z jeklu) – SVG (A3) + DXF (1:1, mm).
 Rozměry odpovídají modelu 3D Builds „Včelí váha – rám z jeklu“ (jekl 30×30×3, plošina 540×430)."""
 import os, ezdxf
+WT = ' class="wt"'   # atribut pro červený popisek (v f-stringu by byl zpětný lomítko, což 3.11 neumí)
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 os.makedirs(OUT, exist_ok=True)
@@ -106,7 +107,7 @@ def svg_sheet(sh, path, table=None, notes=()):
             o += [f'<circle cx="{a[0]:.2f}" cy="{a[1]:.2f}" r="0.6" fill="{"#b00000" if red else "#000"}"/>',
                   f'<line x1="{a[0]:.2f}" y1="{a[1]:.2f}" x2="{e[0]:.2f}" y2="{e[1]:.2f}" class="{"w" if red else "s"}"/>',
                   f'<text x="{e[0] + (1 if dx >= 0 else -1):.2f}" y="{e[1]+0.9:.2f}" font-size="2.6" '
-                  f'text-anchor="{"start" if dx >= 0 else "end"}"{" class=\"wt\"" if red else ""}>{esc(d["t"])}</text>']
+                  f'text-anchor="{"start" if dx >= 0 else "end"}"{WT if red else ""}>{esc(d["t"])}</text>']
     for name, (ox, oy, s, label) in sh.views.items():
         if label: o.append(f'<text x="{label[0]}" y="{label[1]}" font-size="4" font-weight="bold">{esc(label[2])}</text>')
     if table:
@@ -251,7 +252,7 @@ def sheet_base():
     sh.dim("F", -hx, 0, -hx, z1 + 10, 24, f"{z1 + 10:.0f}")
     sh.lead("F", BCX, z1 + 10, 8, -12, "deska 100×80×10 (poz. 4)")
     sh.lead("F", PX - 9.5, FOOT_H - 8, -6, 14, f"◺ {WELD} matice M12 DIN 929 (poz. 8) zespodu")
-    sh.lead("F", PX + ROD_DX, -PLANK_H - 6, 8, -10, f"třmen: příložka 40×6 pod prknem + 2× M8 (poz. 9, 10)")
+    sh.lead("F", PX + ROD_DX, -PLANK_H - 6, 8, -10, "třmen: příložka 40×6 pod prknem + 2× M8 (poz. 9, 10)")
     sh.lead("F", -PX, -PLANK_H / 2, -10, -14, f"prkno ~{PLANK_W:.0f}×{PLANK_H:.0f} (změřit)")
     sh.rect("B", -hy, z0, hy, z1)
     sh.rect("B", -40, z0, 40, z1)

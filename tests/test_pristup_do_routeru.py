@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from hlidac import lte, notify
+from hlidac import lte
 
 TOKEN = "999999:SECRETsecretSECRETsecretSECRETsecret"
 
