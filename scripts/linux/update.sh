@@ -3,7 +3,7 @@
 # (hlidac-update.service), když služba Hlídače vytvoří soubor-žádost
 # /var/lib/hlidac/aktualizace/pozadavek (hlídá ho hlidac-update.path).
 #
-# Bezpečnost: obsah žádosti se nečte. Zdroj je pevně tento repozitář na GitHubu (větev main);
+# Bezpečnost: obsah žádosti se nečte. Zdroj je pevně tento repozitář na GitHubu (větev stabilni, ověřená CI);
 # z databáze Hlídače se bere jen přístupový token (jen písmena, čísla a _).
 # Stav a log jdou do /var/lib/hlidac-update (patří rootovi, Hlídač je jen čte).
 #

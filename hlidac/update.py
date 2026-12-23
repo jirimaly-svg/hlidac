@@ -1,8 +1,8 @@
 """Aktualizace z webu (jen Linux, instalace přes scripts/linux/install.sh).
 
-Repozitář je soukromý, takže GitHub potřebuje přístupový token (fine-grained, jen čtení obsahu
-tohoto repozitáře). Hlídač s ním:
-  - jednou denně zjistí, jestli je ve větvi main novější verze, a pošle upozornění,
+Repozitář je od 13. 12. 2026 veřejný, ale tlačítko zatím vyžaduje přístupový token GitHubu (fine-grained,
+jen čtení obsahu tohoto repozitáře). Hlídač s ním:
+  - jednou denně zjistí, jestli je ve větvi stabilni (ověřené CI) novější verze, a pošle upozornění,
   - na tlačítko vytvoří soubor-žádost; samotnou aktualizaci provede systemd jako root
     (hlidac-update.path -> hlidac-update.service -> /opt/hlidac/update.sh), protože služba
     Hlídače nemá práva zapisovat do /opt. Výsledek čte z /var/lib/hlidac-update/stav.json.
@@ -64,7 +64,7 @@ def _latest(url: str, token: str, timeout: float) -> dict:
         if exc.code == 404:
             raise RuntimeError("GitHub repozitář nenašel – token nemá přístup k jirimaly-svg/hlidac "
                                "(oprávnění Contents: Read-only)" if token else
-                               "Repozitář je soukromý – vlož přístupový token") from exc
+                               "GitHub repozitář anonymně nenašel – vlož přístupový token") from exc
         raise RuntimeError(f"GitHub vrátil chybu {exc.code}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise RuntimeError("GitHub není dostupný – je počítač připojený k internetu?") from exc

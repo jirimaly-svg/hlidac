@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.41.1 – 23. 12. 2026
+
+- Opraveny zastaralé texty u aktualizace: repozitář je od 13. 12. veřejný (hláška bez tokenu už netvrdí, že je soukromý). Tlačítko Aktualizace zatím token GitHubu pořád vyžaduje; nepovinný bude v jedné z dalších verzí.
+- Dokumentace: svařovaný rám z jeklu je rozhodnutá podložka pod úl (README u výkresů, postup montáže).
+
 ## 1.41.0 – 23. 12. 2026
 
 - Nová: sezónu a prahy plodin (teplota půdy, noční minimum) si upravíš přímo na stránce Počasí, panel Zahrada a včelín → **Upravit prahy plodin**. Uloží se do databáze, takže zůstanou i po aktualizaci a jsou v záloze. Tlačítko Výchozí vrátí původní hodnoty. Ruční úprava souboru `garden.toml` z verze 1.40.1 se nedoporučuje, aktualizace by ji přepsala.

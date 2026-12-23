@@ -122,5 +122,10 @@ def test_workflows_pinned_and_least_privilege():
         for ref in re.findall(r"uses:\s*(\S+)", text):
             assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{wf.name}: {ref} není připnutá na commit"
         assert re.search(r"^permissions:", text, re.M), f"{wf.name}: chybí permissions"
-        if wf.name != "stabilni.yml":
+        if wf.name == "uklid-vetvi.yml":
+            # jediná výjimka (23. 12. 2026): ruční úklid větví, spouští se jen tlačítkem, nikdy z pull requestu
+            trigger = text.split("on:", 1)[1].split("permissions:")[0]
+            assert "workflow_dispatch" in trigger and not re.search(r"\b(push|pull_request\w*|schedule):", trigger), \
+                "uklid-vetvi.yml smí mít právo zápisu jen při ručním spuštění"
+        elif wf.name != "stabilni.yml":
             assert "write" not in text.split("jobs:")[0], f"{wf.name}: zápis jen pro stabilni.yml"
