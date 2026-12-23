@@ -11,7 +11,7 @@ nic neslučuj.
 
 ## Tvoje oblast (smíš měnit)
 - `hlidac/garden.py` (pravidla pro výsevy a výsadby, čistá funkce nad předpovědí)
-- kalendář plodin v konfiguraci zahrady (`hlidac/data/garden.toml`, až vznikne)
+- výchozí kalendář plodin `hlidac/data/garden.toml` (aktualizace ho přepíše; úpravy uživatele jsou v `settings.garden_crops`)
 - testy `tests/test_garden*.py`
 - v `docs/ZAHRADA_VCELY.md` sekce o zahradě (pravidla pro sázení)
 

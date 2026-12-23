@@ -96,6 +96,10 @@ def mark_app(app) -> None:
     async def _mark(request, call_next):
         response = await call_next(request)
         response.headers["X-Hlidac"] = "1"
+        # bezpečnostní hlavičky: prohlížeč nehádá typ souboru a stránku nejde vložit do cizího rámu
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
 

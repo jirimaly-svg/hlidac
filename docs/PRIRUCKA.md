@@ -286,7 +286,13 @@ cloud Ecowittu**. Hlídač přijímá jen z místní sítě a jen od stanice, kt
 volném prostranství (teplota). Vítr bude slabší a nárazový, teplotu ovlivní plot, zeď a slunce. Hodnoty
 platí pro místo u domu, ne jako oficiální meteorologické měření. Přesto mají při vyhodnocení LTE přednost
 před Open-Meteo. Ze stanice se ukládá teplota, vlhkost, tlak, vítr, nárazy, směr větru, srážky, UV index
-a sluneční záření. Na skutečném hardwaru zatím nic z toho není ověřeno.
+a sluneční záření.
+
+**Co je ověřené:** stanice posílá data od 21. 12. 2026; v Hlídači se u čidla „Ecowitt venku“ ukázaly teplota, vlhkost,
+UV, záření a baterie v pořádku. Srážky, teploměry WH31 a zobrazení větru (od verze 1.39.1) zatím potvrzené nejsou.
+
+Na stránce **Čidla** má venkovní jednotka od verze 1.39.1 i vítr, nárazy a intenzitu srážek; směr větru je na stránce
+**Počasí**, kde je od verze 1.40.0 také rosný bod a VPD (jen výpočet, neukládá se).
 
 **První zapojení krok za krokem** (adresa Raspberry Pi je `192.168.1.101`):
 
@@ -359,8 +365,9 @@ Od verze 1.39.0 je na stránce **Počasí** (menu Domov) panel **Zahrada a včel
 
 Když předpověď chybí, je vypnutá nebo starší než 6 hodin, zůstanou jen připomínky.
 
-**Prahy jsou výchozí návrh** (potvrzený uživatelem), na skutečném včelíně ani zahradě ověřené nejsou a v Hlídači se zatím
-nedají měnit. Tabulka prahů: [ZAHRADA_VCELY.md](ZAHRADA_VCELY.md#prahy-plodin-návrh-poradce-potvrdil-uživatel).
+**Prahy jsou výchozí návrh** (potvrzený uživatelem), na skutečném včelíně ani zahradě ověřené nejsou. Sezónu a prahy
+plodin si upravíš v panelu pod **Upravit prahy plodin** (zůstanou i po aktualizaci a jsou v záloze); tlačítko **Výchozí**
+vrátí původní hodnoty. Prahy pro včely se zatím měnit nedají. Výchozí tabulka: [ZAHRADA_VCELY.md](ZAHRADA_VCELY.md#prahy-plodin-návrh-poradce-potvrdil-uživatel).
 Předpověď platí pro 2 m nad zemí, přízemní mrazík může přijít i při kladné teplotě. Doporučení je jen pomůcka.
 
 **Odkud se bere teplota půdy**

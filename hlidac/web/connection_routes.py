@@ -252,6 +252,7 @@ def register(app: FastAPI, ctx) -> None:
         ctx["garden_on"] = db.get_setting("garden_enabled") == "1"
         ctx["garden_log"] = garden.log_list(db)
         ctx["garden_kinds"] = garden.KIND_LABELS
+        ctx["garden_crops"] = garden.crops(db)
         return render(request, "pocasi.html", days=days, msg=msg, now=weather.current(db),
                       wx_status=wx_status, wx_verdicts=weather.VERDICTS, tv_verdicts=weather.TV_VERDICTS,
                       warn_on=weather.warnings_enabled(db), **ctx)
@@ -262,6 +263,20 @@ def register(app: FastAPI, ctx) -> None:
         from urllib.parse import quote
         db.set_setting("garden_enabled", "1" if enabled else "0")
         msg = "Upozornění na zahradu a včelín zapnuto." if enabled else "Upozornění na zahradu a včelín vypnuto."
+        return RedirectResponse("/pocasi?msg=" + quote(msg) + "#zahrada", status_code=303)
+
+    @app.post("/pocasi/plodina")
+    def weather_garden_crop(crop: str = Form(""), action: str = Form("save"), earliest: str = Form(""),
+                            latest: str = Form(""), soil: str = Form(""), night: str = Form("")):
+        """Vlastní sezóna a prahy plodiny, nebo návrat k výchozím."""
+        from .. import garden
+        try:
+            if action == "reset":
+                msg = f"{garden.reset_crop(db, crop)['name']}: platí výchozí hodnoty."
+            else:
+                msg = f"{garden.save_crop(db, crop, earliest, latest, soil, night)['name']}: uloženo."
+        except ValueError as exc:
+            msg = f"Neuloženo – {exc}."
         return RedirectResponse("/pocasi?msg=" + quote(msg) + "#zahrada", status_code=303)
 
     @app.post("/pocasi/denik")

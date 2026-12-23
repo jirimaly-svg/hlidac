@@ -1,6 +1,6 @@
 # Zahrada a včelín
 
-Stav: **verze 1.39.0** (větev `feature/zahrada-vcely`). Postup podle posudku poradce, potvrzený uživatelem 22. 12. 2026.
+Stav: **verze 1.41.0**. Postup podle posudku poradce, potvrzený uživatelem 22. 12. 2026.
 Návod pro uživatele: [příručka](PRIRUCKA.md#zahrada-a-včelín).
 
 ## Co modul dělá
@@ -20,6 +20,13 @@ Návod pro uživatele: [příručka](PRIRUCKA.md#zahrada-a-včelín).
   jen připomínky.
 
 ## Prahy plodin (návrh poradce, potvrdil uživatel)
+
+Výchozí kalendář je v `hlidac/data/garden.toml` (součást programu, aktualizace ho přepíše). Sezónu a prahy si upravíš
+na stránce **Počasí → Zahrada a včelín → Upravit prahy plodin**; uloží se jen rozdíl proti výchozím (klíč
+`garden_crops` v nastavení, je v záloze databáze), tlačítko **Výchozí** ho zruší. Prahy pro včely se zatím měnit nedají.
+
+Výchozí hodnoty:
+
 | Plodina | Úkon | Od–do | Půda od | Noc od |
 |---|---|---|---|---|
 | cibule (sazečka) | výsadba | 15. 3.–30. 4. | 5 °C | −2 °C |
@@ -44,7 +51,7 @@ Návod pro uživatele: [příručka](PRIRUCKA.md#zahrada-a-včelín).
 - Teplota půdy z dalšího čidla, do té doby z předpovědi. Název veličiny čidla `soil_temp_c` (stejně ve firmwaru čidla).
 
 ## Na další verzi
-Úprava a mazání záznamů deníku, vazba deníku na počasí dne, `garden.toml`, oprava předpovědi půdy podle čidla,
+Úprava a mazání záznamů deníku, vazba deníku na počasí dne, úprava prahů pro včely, oprava předpovědi půdy podle čidla,
 vazba na včelí váhu, `bees.py`.
 
 ## Ověření

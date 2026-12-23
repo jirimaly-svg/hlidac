@@ -1,7 +1,13 @@
 # Včelí váha (fáze 5d) – přehled
 
-Stav: stavba vlastní (odsouhlaseno 6. 12. 2026), prototyp bez solárního panelu, úly Langstroth. Desky jsou
-objednané (12. 12. 2026), tenzometry zatím ne; na hardwaru nic neověřeno.
+Stav: stavba vlastní (odsouhlaseno 6. 12. 2026), prototyp bez solárního panelu, úly Langstroth. Desky
+Heltec jsou doma a testují se, tenzometry zatím objednané nejsou; vážení na hardwaru neověřeno.
+
+Změřeno zatím:
+- test LoRa 17. 12. 2026: na druhém místě −78 dBm,
+- přijímač běžel na powerbance Xiaomi 20 000 mAh asi 142,5 h (17.–23. 12. 2026, Wi-Fi asi −80 až −90 dBm), což
+  odpovídá odhadu průměrného odběru zhruba 0,4–0,45 W,
+- spotřeba uzlu ve spánku změřená není.
 
 Podrobnosti mají jediný zdroj:
 - **firmware, nahrání z prohlížeče, nastavení, rádio, piny:** [firmware/vceli-vaha](../firmware/vceli-vaha/README.md),
@@ -51,5 +57,5 @@ omezení: [README firmwaru](../firmware/vceli-vaha/README.md#test-dosahu-bez-ten
 - krabice IP65 s průchodkami (objednaná), stíněný 4žilový kabel k úlům, anténa,
 - podložka pod úl (překližka 18 mm).
 
-Kusovník s počty a montáží: [ZAPOJENI.md](ZAPOJENI.md). Přijímač doma se napájí USB kabelem z Raspberry Pi.
+Kusovník s počty a montáží: [ZAPOJENI.md](ZAPOJENI.md). Přijímač doma se napájí trvale přes USB (z Raspberry Pi nebo ze síťového adaptéru), ne z powerbanky.
 K nahrání firmwaru stačí USB-C kabel a prohlížeč Chrome nebo Edge, nic se neinstaluje.

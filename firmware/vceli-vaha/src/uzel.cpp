@@ -277,6 +277,12 @@ static void test_krok() {
   displej.ukaz(r, 6);
 }
 
+static void ukaz_heslo(const char* sit, const char* heslo) {
+  displej.zap();
+  String r[4] = {"NASTAVENI", String("Wi-Fi: ") + sit, String("Heslo: ") + heslo, "http://192.168.4.1"};
+  displej.ukaz(r, 4);
+}
+
 void setup() {
   for (int pin : DRZENE) if (pin >= 0) gpio_hold_dis((gpio_num_t)pin);
   if (esp_reset_reason() == ESP_RST_POWERON) { fronta.vynuluj(); rtc_cas_s = 0; }   // paměť po zapnutí není jistá
@@ -284,7 +290,7 @@ void setup() {
   if (studeny) {
     Serial.begin(115200);
     if (drzi_boot() || nacti("klic").length() < 16)
-      portal("VceliVaha-uzel", "Včelí váha – uzel u úlů", POLE, sizeof(POLE) / sizeof(POLE[0]));
+      portal("VceliVaha-uzel", "Včelí váha – uzel u úlů", POLE, sizeof(POLE) / sizeof(POLE[0]), ukaz_heslo);
     rtc_instalace = INSTALACE_ZPRAV;
   }
   klic = nacti("klic");

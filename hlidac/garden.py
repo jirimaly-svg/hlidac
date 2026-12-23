@@ -17,9 +17,13 @@ zahradě. Předpověď platí pro 2 m nad zemí; přízemní mrazík může při
 """
 from __future__ import annotations
 
+import json
 import logging
+import re
 import time
+import tomllib
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from . import weather
 
@@ -44,51 +48,110 @@ SOIL_SENSOR_MIN_READINGS = 6
 SOIL_FORECAST_HOURS = 48
 SOIL_FORECAST_MIN_HOURS = 36
 
-# Kalendář plodin: data/garden.toml (jde upravit bez zásahu do kódu). Když soubor chybí nebo je
-# špatný, použije se záložní seznam níže a do logu se zapíše chyba – zahrada se nerozbije.
-_CROPS_FALLBACK = [
-    {"id": "cibule", "name": "Cibule (sazečka)", "action": "výsadba", "earliest": (3, 15), "latest": (4, 30),
-     "soil_min_c": 5.0, "night_min_c": -2.0},
-    {"id": "bylinky_otuzile", "name": "Bylinky otužilé (petržel, kopr, pažitka)", "action": "výsev",
-     "earliest": (4, 1), "latest": (5, 31), "soil_min_c": 5.0, "night_min_c": 0.0},
-    {"id": "brambory", "name": "Brambory", "action": "sázení", "earliest": (4, 10), "latest": (5, 31),
-     "soil_min_c": 8.0, "night_min_c": 2.0},
-    {"id": "repa", "name": "Řepa", "action": "výsev", "earliest": (4, 15), "latest": (6, 15),
-     "soil_min_c": 8.0, "night_min_c": 3.0},
-    {"id": "rajcata", "name": "Rajčata", "action": "výsadba ven", "earliest": (5, 16), "latest": (6, 15),
-     "soil_min_c": 12.0, "night_min_c": 10.0},
-    {"id": "papriky", "name": "Papriky", "action": "výsadba ven", "earliest": (5, 16), "latest": (6, 15),
-     "soil_min_c": 13.0, "night_min_c": 10.0},
-    {"id": "bazalka", "name": "Bylinky teplomilné (bazalka)", "action": "výsadba", "earliest": (5, 16),
-     "latest": (6, 30), "soil_min_c": 12.0, "night_min_c": 10.0},
-    {"id": "okurky", "name": "Okurky", "action": "výsev nebo výsadba ven", "earliest": (5, 16), "latest": (6, 30),
-     "soil_min_c": 15.0, "night_min_c": 12.0},
-]
+# Výchozí kalendář plodin: data/garden.toml (součást programu, aktualizace ho přepíše).
+# Úpravy uživatele jsou v nastavení (S_CROPS) jako rozdíl proti výchozím hodnotám - viz crops().
+S_CROPS = "garden_crops"
+SOIL_RANGE = (-5.0, 35.0)      # povolený rozsah prahu půdy (°C)
+NIGHT_RANGE = (-20.0, 25.0)    # povolený rozsah prahu nočního minima (°C)
+
+
+def _md(v) -> tuple[int, int]:
+    """[měsíc, den] -> (měsíc, den); neexistující datum vyhodí ValueError."""
+    m, d = v
+    date(2028, int(m), int(d))     # přestupný rok, aby prošel i 29. únor
+    return int(m), int(d)
+
+
+def _limits(c: dict) -> dict:
+    """Ověřená sezóna a prahy; ValueError s českým textem, když nedávají smysl."""
+    out = {"earliest": _md(c["earliest"]), "latest": _md(c["latest"]),
+           "soil_min_c": float(c["soil_min_c"]), "night_min_c": float(c["night_min_c"])}
+    if out["earliest"] > out["latest"]:
+        raise ValueError("začátek sezóny je až po jejím konci")
+    if not SOIL_RANGE[0] <= out["soil_min_c"] <= SOIL_RANGE[1]:
+        raise ValueError(f"teplota půdy musí být {SOIL_RANGE[0]:.0f} až {SOIL_RANGE[1]:.0f} °C")
+    if not NIGHT_RANGE[0] <= out["night_min_c"] <= NIGHT_RANGE[1]:
+        raise ValueError(f"noční minimum musí být {NIGHT_RANGE[0]:.0f} až {NIGHT_RANGE[1]:.0f} °C")
+    return out
 
 
 def load_crops(path=None) -> list[dict]:
-    """Načte kalendář plodin z garden.toml. Při chybě vrátí záložní seznam."""
-    import tomllib
-    from pathlib import Path
+    """Výchozí kalendář z garden.toml. Při chybě prázdný seznam a zápis do logu (včely a deník jedou dál)."""
     path = Path(path) if path else Path(__file__).parent / "data" / "garden.toml"
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8")).get("crop")
-        crops = []
-        for c in raw:
-            crops.append({"id": str(c["id"]), "name": str(c["name"]), "action": str(c["action"]),
-                          "earliest": (int(c["earliest"][0]), int(c["earliest"][1])),
-                          "latest": (int(c["latest"][0]), int(c["latest"][1])),
-                          "soil_min_c": float(c["soil_min_c"]), "night_min_c": float(c["night_min_c"])})
-        if not crops or len({c["id"] for c in crops}) != len(crops):
-            raise ValueError("prázdný kalendář nebo duplicitní id")
+        crops = [{"id": str(c["id"]), "name": str(c["name"]), "action": str(c["action"]), **_limits(c)}
+                 for c in tomllib.loads(path.read_text(encoding="utf-8"))["crop"]]
+        if len({c["id"] for c in crops}) != len(crops):
+            raise ValueError("duplicitní id")
         return crops
     except Exception:
-        log.exception("Kalendář plodin (%s) se nepodařilo načíst, použije se záložní seznam", path)
-        return [dict(c) for c in _CROPS_FALLBACK]
+        log.exception("Kalendář plodin (%s) se nepodařilo načíst", path)
+        return []
 
 
 CROPS = load_crops()
 CROPS_BY_ID = {c["id"]: c for c in CROPS}
+
+
+def _overrides(db) -> dict:
+    try:
+        v = json.loads(db.get_setting(S_CROPS) or "{}")
+    except ValueError:
+        v = {}
+    return v if isinstance(v, dict) else {}
+
+
+def crops(db) -> list[dict]:
+    """Kalendář s úpravami uživatele. Vadná uložená úprava = výchozí hodnoty té plodiny."""
+    own, out = _overrides(db), []
+    for c in CROPS:
+        item = dict(c, custom=False)
+        if c["id"] in own:
+            try:
+                item.update(_limits(own[c["id"]]), custom=True)
+            except (ValueError, TypeError, KeyError):
+                log.warning("Uložené prahy plodiny %s jsou vadné, platí výchozí", c["id"])
+        out.append(item)
+    return out
+
+
+def _parse_day(text: str) -> tuple[int, int]:
+    """„16. 5.“ -> (5, 16)"""
+    m = re.fullmatch(r"\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*", text)
+    try:
+        return _md((m[2], m[1]))
+    except (TypeError, ValueError):
+        raise ValueError("datum napiš jako den a měsíc, např. 16. 5.") from None
+
+
+def _parse_temp(text: str) -> float:
+    try:
+        return float(text.strip().replace(",", ".").replace("−", "-"))
+    except ValueError:
+        raise ValueError("teplota musí být číslo") from None
+
+
+def save_crop(db, crop_id: str, earliest: str, latest: str, soil: str, night: str) -> dict:
+    """Uloží vlastní sezónu a prahy plodiny. Neplatný vstup vyhodí ValueError a nic nezmění."""
+    if crop_id not in CROPS_BY_ID:
+        raise ValueError("neznámá plodina")
+    new = _limits({"earliest": _parse_day(earliest), "latest": _parse_day(latest),
+                   "soil_min_c": _parse_temp(soil), "night_min_c": _parse_temp(night)})
+    own = _overrides(db)
+    own[crop_id] = new
+    db.set_setting(S_CROPS, json.dumps(own))
+    return CROPS_BY_ID[crop_id]
+
+
+def reset_crop(db, crop_id: str) -> dict:
+    """Vrátí plodině výchozí hodnoty."""
+    if crop_id not in CROPS_BY_ID:
+        raise ValueError("neznámá plodina")
+    own = _overrides(db)
+    own.pop(crop_id, None)
+    db.set_setting(S_CROPS, json.dumps(own))
+    return CROPS_BY_ID[crop_id]
+
 
 # (id, měsíc od, měsíc do, text) – nezávisí na předpovědi
 REMINDERS = [
@@ -271,7 +334,7 @@ def evaluate(db, now: float | None = None, fresh: bool | None = None) -> dict:
     moist = [r.get("soil_moisture") for r in rows if r.get("soil_moisture") is not None and r["ts"] > now]
     out["soil_moisture"] = round(100 * sum(moist[:24]) / len(moist[:24]), 0) if moist else None
     out["windows"] = bee_windows(rows, now)
-    for c in CROPS:
+    for c in crops(db):
         st = crop_status(rows, c, out["soil"], today)
         if st:
             out["crops"].append(st)

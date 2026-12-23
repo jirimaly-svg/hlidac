@@ -62,6 +62,19 @@
     <label><input type="checkbox" name="enabled" value="1" {% if garden_on %}checked{% endif %}> posílat upozornění (nejvýš jednou denně, jen novinky)</label>
     <button class="btn">Uložit</button>
   </form>
+  <details style="margin-top:12px"><summary>Upravit prahy plodin</summary>
+    <p class="small muted">Datum jako den a měsíc (16. 5.), teploty ve °C. Úpravy zůstanou i po aktualizaci.</p>
+    {% for c in garden_crops %}<form method="post" action="/pocasi/plodina" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+      <input type="hidden" name="crop" value="{{ c.id }}">
+      <span style="min-width:220px">{{ c.name }}{% if c.custom %} <span class="small muted">(upraveno)</span>{% endif %}</span>
+      <label class="small">od <input name="earliest" size="6" required value="{{ c.earliest[1] }}. {{ c.earliest[0] }}."></label>
+      <label class="small">do <input name="latest" size="6" required value="{{ c.latest[1] }}. {{ c.latest[0] }}."></label>
+      <label class="small">půda od <input name="soil" size="4" required value="{{ c.soil_min_c|num(1) }}"></label>
+      <label class="small">noc od <input name="night" size="4" required value="{{ c.night_min_c|num(1) }}"></label>
+      <button class="btn" name="action" value="save">Uložit</button>
+      {% if c.custom %}<button class="btn" name="action" value="reset">Výchozí</button>{% endif %}
+    </form>{% endfor %}
+  </details>
   <h4 style="margin:14px 0 6px">Deník</h4>
   <form method="post" action="/pocasi/denik" class="row" style="gap:8px;flex-wrap:wrap">
     <select name="kind">{% for k, l in garden_kinds.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>

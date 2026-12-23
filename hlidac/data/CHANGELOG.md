@@ -3,6 +3,16 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.41.0 – 23. 12. 2026
+
+- Nová: sezónu a prahy plodin (teplota půdy, noční minimum) si upravíš přímo na stránce Počasí, panel Zahrada a včelín → **Upravit prahy plodin**. Uloží se do databáze, takže zůstanou i po aktualizaci a jsou v záloze. Tlačítko Výchozí vrátí původní hodnoty. Ruční úprava souboru `garden.toml` z verze 1.40.1 se nedoporučuje, aktualizace by ji přepsala.
+
+Opravy podle bezpečnostní kontroly z 22. 12. 2026:
+- Přihlášení: chybná hesla z cizích adres v síti už nemohou zablokovat přihlášení všem. Jedna adresa se po 5 chybách dál blokuje, při mnoha chybách z různých adres se pokusy jen zpomalí.
+- Token Telegramu se nikdy nedostane do logu ani do textu chyby.
+- Web posílá bezpečnostní hlavičky (stránku nejde vložit do cizího rámu).
+- Firmware včelí váhy: heslo Wi-Fi pro nastavení se losuje při každém spuštění a ukáže se na displeji (dřív pevné „vcelivaha“). Přijímač si čísla zpráv pamatuje i po restartu, takže starou zachycenou zprávu nejde přehrát. Opakované zprávy potvrzuje nejvýš jednou za 2 s. Po uložení nastavení přijímače se čísla zpráv vynulují (třeba po nahrání nového firmwaru do uzlu). **Firmware je potřeba znovu nahrát do obou desek.**
+
 ## 1.40.1 – 23. 12. 2026
 
 - Kalendář plodin (sezóny, prahy půdy a nočních minim) je nově v souboru `garden.toml`, takže se dá upravit bez zásahu do kódu. Hodnoty zůstávají stejné a jsou to pořád návrhy, neověřené na zahradě. Když soubor chybí nebo je špatný, použije se původní seznam a zapíše se chyba do logu.

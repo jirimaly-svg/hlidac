@@ -44,7 +44,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `weather.py` | volitelně 1× za hodinu stáhne počasí pro obec (Open-Meteo, tabulka `weather`, s vlastní stanicí Ecowitt zůstává zálohou a zdrojem předpovědi) a vyhodnotí, jestli déšť, sníh, vítr nebo mráz zhoršují LTE (srovnání se stejnými hodinami dne za klidu); vysílač a počasí na trase k němu v `weather_path.py`, hlubší rozbor (zpoždění po dešti, námraza, sezóna, přepínání buněk) v `weather_deep.py` |
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |
 | `astro.py` | východ a západ slunce, délka dne, fáze Měsíce a úplňky pro polohu z nastavení počasí; místní výpočet bez internetu (NOAA, Meeus) |
-| `garden.py` | zahrada a včelín: víkendová okna pro úly a dny pro výsev podle nočních minim z předpovědi; zimní připomínky; deník prací (`garden_log`) |
+| `garden.py` | zahrada a včelín: víkendová okna pro úly a dny pro výsev podle nočních minim z předpovědi; výchozí kalendář plodin `data/garden.toml`, úpravy uživatele v `settings.garden_crops` (`garden.crops`); zimní připomínky; deník prací (`garden_log`) |
 | `garden_notify.py` | denní upozornění na zahradu a včelín přes `notify.py` (zapíná se `garden_enabled`, nejvýš jednou denně) |
 | `domain_digest.py` | denní souhrn nových domén (jedno upozornění na zařízení a den, z `device_domains.first_seen`); škodlivé domény hlásí hned `store.py`; nepřečtená upozornění starší 30 dní označí jako přečtená |
 | `ecowitt.py` | volitelný HTTP příjem z meteostanice Ecowitt (protokol Customized/Ecowitt), jen z LAN a jen od schválené stanice; hodinové souhrny do `weather` (`source='ecowitt'`), trend tlaku |
@@ -132,16 +132,18 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
      po dostavbě PC automatické kopírování záloh na PC.
    - **5a – příjem čidel (hotovo):** `hlidac/sensors.py`, JSON `{sensor, token, values, battery_v, rssi}`, jen z LAN,
      schválení čidla a token jen v DB; upozornění mimo rozsah, náhlá změna, nehlásí, slabá baterie (viz tabulka modulů).
-   - **5e – Ecowitt GW2000 (kód hotový, na hardwaru neověřeno):** venkovní WS69 na plotě (~1,5 m) + brána GW2000 + WH31
-     jsou objednané. Venkovní stanice jde přes `ecowitt.py`, přídavná čidla (WN31/WH31, WN34, půda) a baterie přes
-     `ecowitt.extra_sensors` → `sensors.ingest_internal` do vrstvy 5a. Směr větru, UV a záření z WS69 se ukládají
-     do `ecowitt_raw`, UV a záření i do čidel, směr větru jen v surových datech. Limity brány: venkovní stanice,
+   - **5e – Ecowitt GW2000 (připojeno a posílá data od 21. 12. 2026):** venkovní WS69 na plotě (~1,5 m) + brána GW2000 + WH31.
+     V Hlídači potvrzené (23. 12.): teplota, vlhkost, UV, záření a stav baterie venkovní jednotky; vlastní stránka brány
+     ukazuje i vítr a směr. Srážky, teploměry WH31 a zobrazení větru v Hlídači (od 1.39.1) zatím potvrzené nejsou. Venkovní stanice jde přes `ecowitt.py`, přídavná čidla (WN31/WH31, WN34, půda) a baterie přes
+     `ecowitt.extra_sensors` → `sensors.ingest_internal` do vrstvy 5a. Do čidel jdou od 1.39.1 i vítr, nárazy a intenzita
+     srážek (`wind_kmh`, `gust_kmh`, `rain_rate_mm`), dále UV a záření; směr větru je jen v `ecowitt_raw` a na stránce
+     Počasí. Od 1.40.0 stránka Počasí počítá rosný bod a VPD (`ecowitt.dew_point_c`, `vpd_kpa`; neukládá se). Limity brány: venkovní stanice,
      srážkoměr a čidlo blesků po 1 kusu; 8× WN30/WN31, 8× WN34, 16 půdních čidel.
    - **5c – udírna Borniak UWD-NW-70 WiFi (aplikace Borcook; jen průzkum, v kódu žádná integrace):** průzkum bez kódu – režim A ukáže domény
      v detailu zařízení, dostupnost hlídá `activity.py`, porty jednorázově ručně `nmap`. Lokální rozhraní →
      napojení přes 5a (jen čtení); jen cloud → ovládání zůstává v Borcooku. Výjimka z budoucího blokování pro
      udírnu a bránu Ecowitt.
-   - **5d – včelí váha (firmware hotový, na hardwaru neověřeno):** 4–6 úlů cca 150 m od domu, stavba vlastní.
+   - **5d – včelí váha (firmware hotový; desky doma v testech, vážení neověřeno):** 4–6 úlů cca 150 m od domu, stavba vlastní.
      Uzel u úlů a přijímač doma jsou Heltec WiFi LoRa 32 V4.3 (od 12. 12. 2026, původně XIAO ESP32S3 + Wio-SX1262),
      napájení jeden Li-ion 18650, bez soláru. Přijímač posílá HTTP do 5a, zprávy LoRa jsou podepsané (HMAC).
      Přijímač přidává ke každému čidlu metriku `lora_dbm` (RSSI) a v Testu dosahu posílá čidlo `lora-test`
@@ -226,4 +228,4 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
      vedeného jen uvnitř a antény pod střechou bez venkovního stožáru je přínos malý.
    - **Fáze nejsou lineární:** podfáze 5a–5j a režimy A/B se dělají podle potřeby a podle toho, jaký hardware
      přijde – čísla jsou označení, ne pořadí. Platné pořadí je v řádku níže a v [TYM.md](TYM.md).
-   - **Pořadí:** 5a (hotovo) → 5e (kód hotový, čeká na hardware) → 5c (průzkum) → 5d (prototyp 1–2 úly, čeká na desky a tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně; 5i body 1–3 hotové; 5j po zapojení AP.
+   - **Pořadí:** 5a (hotovo) → 5e (běží od 21. 12., zbývá ověřit srážky, WH31 a vítr) → 5c (průzkum) → 5d (prototyp 1–2 úly, desky doma, čeká na tenzometry) → zbytek úlů; 5b kdykoli; 5g hotovo; 5h po zapojení tuneru; 5f volitelně; 5i body 1–3 hotové; 5j po zapojení AP.
