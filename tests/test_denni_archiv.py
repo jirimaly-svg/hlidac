@@ -238,3 +238,55 @@ def test_reakce_se_pocitaji_trvale(tmp_path):
         client.post(f"/alerts/{aid}/ack", data={"feedback": "noise"}, follow_redirects=False)
     rows = archiv.series(svc.db, "feedback", "new_device:noise")
     assert len(rows) == 1 and rows[0]["n"] == 1
+
+
+# ------------------------------------------------------------------ varování před mrazem (frost.py)
+def _forecast(db, now, temps):
+    with db.session() as conn:
+        for i, t in enumerate(temps, start=1):
+            conn.execute("INSERT INTO weather_forecast(ts, temp_c, fetched) VALUES(?,?,?)", (int(now) + i * 3600, t, int(now)))
+
+
+def _types(db):
+    with db.session() as conn:
+        return [r[0] for r in conn.execute("SELECT type FROM alerts")]
+
+
+def test_mraz_z_predpovedi_jednou_za_noc(db):
+    from hlidac import frost
+    now = datetime(2027, 5, 10, 17, 0).timestamp()
+    db.set_setting("garden_enabled", "1")
+    _forecast(db, now, [12, 10, 8, 6, 5, 4, 3, 2, 1, 0.5, 0, -1, -1, 0, 1, 2, 4, 7, 10])
+    assert frost.check(db, now) == ["forecast"]
+    assert _types(db) == ["frost"]
+    assert frost.check(db, now + 3600) == []                    # stejná noc, předpověď se nezhoršila
+    assert len(_types(db)) == 1
+
+
+def test_mraz_znovu_az_pri_zhorseni_a_ne_bez_zapnuti_ani_v_zime(db):
+    from hlidac import frost
+    now = datetime(2027, 5, 10, 17, 0).timestamp()
+    _forecast(db, now, [0] * 12)
+    assert frost.check(db, now) == []                           # zahrada vypnutá
+    db.set_setting("garden_enabled", "1")
+    assert frost.check(db, now) == ["forecast"]
+    with db.session() as conn:
+        conn.execute("UPDATE weather_forecast SET temp_c=-4")
+    assert frost.check(db, now + 600) == ["forecast"]           # zhoršení o 3 °C a víc
+    summer = datetime(2027, 1, 10, 17, 0).timestamp()
+    with db.session() as conn:
+        conn.execute("DELETE FROM weather_forecast")
+    _forecast(db, summer, [0] * 12)
+    assert frost.check(db, summer) == []
+
+
+def test_mraz_ze_stanice_v_noci_a_projde_klidem(db):
+    import json
+    from hlidac import frost, notify
+    now = datetime(2027, 10, 5, 23, 30).timestamp()
+    db.set_setting("garden_enabled", "1")
+    db.set_setting("ecowitt_last", json.dumps({"ts": now - 30, "temp_c": 0.4, "humidity": 90}))
+    assert frost.check(db, now) == ["live"]
+    assert frost.check(db, now + 1800) == []
+    assert notify.quiet_exception({"type": "frost", "severity": "warn"})
+    assert notify.wanted({"type": "frost", "severity": "warn"}, notify.load_settings(db))

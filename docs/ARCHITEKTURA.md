@@ -45,6 +45,7 @@ zařízení ──DNS──► dns_sensor (dnslib, UDP+TCP :53) ──přeposlá
 | `forecast.py` | archiv předpovědí (1–48 h předem), přesnost proti skutečnosti, oprava předpovědi podle vlastní stanice (průměrná chyba podle předstihu a části dne), výhled kvality LTE na 48 h |
 | `astro.py` | východ a západ slunce, délka dne, fáze Měsíce a úplňky pro polohu z nastavení počasí; místní výpočet bez internetu (NOAA, Meeus) |
 | `archiv.py` | trvalý denní archiv (`daily_archive`, od 1.43.0): z podrobných dat čidel, LTE, spotřeby dat a výpadků proudu zapíše za každý uplynulý den min / medián / max / průměr dřív, než je údržba smaže; nikdy se nemaže, odebrání čidla smaže jeho řádky |
+| `frost.py` | varování před mrazem (od 1.43.0), jen s upozorněním na zahradu: z předpovědi večer před nocí (≤ 2 °C, jednou za noc) a ze stanice v noci (≤ 1 °C, projde nočním klidem); upozornění typu `frost` |
 | `garden.py` | zahrada a včelín: víkendová okna pro úly a dny pro výsev podle nočních minim z předpovědi; výchozí kalendář plodin `data/garden.toml`, úpravy uživatele v `settings.garden_crops` (`garden.crops`); zimní připomínky; deník prací (`garden_log`) |
 | `garden_notify.py` | denní upozornění na zahradu a včelín přes `notify.py` (zapíná se `garden_enabled`, nejvýš jednou denně) |
 | `domain_digest.py` | denní souhrn nových domén (jedno upozornění na zařízení a den, z `device_domains.first_seen`); škodlivé domény hlásí hned `store.py`; nepřečtená upozornění starší 30 dní označí jako přečtená |

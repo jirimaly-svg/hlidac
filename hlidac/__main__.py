@@ -253,6 +253,11 @@ class Services:
                 except Exception:
                     log.exception("Upozornění na zahradu selhalo")
                 try:
+                    from . import frost
+                    frost.check(self.db)
+                except Exception:
+                    log.exception("Varování před mrazem selhalo")
+                try:
                     from . import ecowitt, forecast
                     if ecowitt.enabled(self.db):
                         ecowitt.aggregate(self.db)

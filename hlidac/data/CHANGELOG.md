@@ -8,6 +8,7 @@ Nejnovější verze je nahoře.
 - **Trvalý denní archiv.** Podrobná data se po čase mažou (čidla po 400 dnech, měření LTE po 2 letech) a smazané se už nedají dopočítat. Hlídač proto každý den zapíše do databáze pár čísel (nejmenší, prostřední a největší hodnota) pro čidla a váhy, signál a odezvu LTE, spotřebu dat a výpadky proudu. Tahle čísla se nemažou, takže půjde srovnávat sezóny i po letech. Nic se kvůli tomu nemění na stránkách; archiv se začne plnit sám a zapíše i dosud uložené dny.
 - U upozornění přibyla tlačítka **Užitečné** a **Planý poplach**. Hlídač si trvale zapamatuje součet reakcí podle typu upozornění, aby šlo později doladit, co se posílá.
 - Když odebereš čidlo i s daty, smaže se i jeho archiv.
+- **Varování před mrazem** (jen když máš na stránce Počasí zapnuté upozornění na zahradu, od března do listopadu). Odpoledne a večer Hlídač napíše, že v noci hrozí mráz nebo přízemní mrazík (předpověď do 2 °C, protože u země bývá chladněji). V noci navíc hlídá skutečnou teplotu z tvé meteostanice (do 1 °C) a pošle upozornění i během nočního klidu. Jednou za noc.
 
 ## 1.42.0 – 23. 12. 2026
 
