@@ -246,7 +246,7 @@ def test_databaze_verze_13_dostane_sloupce_a_tabulku(tmp_path):
         assert {"soil_temp_c", "soil_moisture"} <= cols
         assert c.execute("SELECT temp_c FROM weather_forecast").fetchone()[0] == 5.0
         assert c.execute("SELECT COUNT(*) FROM garden_log").fetchone()[0] == 0
-        assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 14
+        assert c.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
         # návrat na 1.38.0: starý zápis předpovědi bez sloupců půdy projde
         c.execute("DELETE FROM weather_forecast")
         c.execute("INSERT INTO weather_forecast(ts, temp_c, humidity, precip_mm, snow_cm, code, wind_kmh, "

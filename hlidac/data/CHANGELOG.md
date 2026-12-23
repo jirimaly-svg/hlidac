@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.0 – 23. 12. 2026
+
+- **Trvalý denní archiv.** Podrobná data se po čase mažou (čidla po 400 dnech, měření LTE po 2 letech) a smazané se už nedají dopočítat. Hlídač proto každý den zapíše do databáze pár čísel (nejmenší, prostřední a největší hodnota) pro čidla a váhy, signál a odezvu LTE, spotřebu dat a výpadky proudu. Tahle čísla se nemažou, takže půjde srovnávat sezóny i po letech. Nic se kvůli tomu nemění na stránkách; archiv se začne plnit sám a zapíše i dosud uložené dny.
+- U upozornění přibyla tlačítka **Užitečné** a **Planý poplach**. Hlídač si trvale zapamatuje součet reakcí podle typu upozornění, aby šlo později doladit, co se posílá.
+- Když odebereš čidlo i s daty, smaže se i jeho archiv.
+
 ## 1.42.0 – 23. 12. 2026
 
 - Přehled už netvrdí „Internet funguje“, když se internet právě neměří. Napíše, že se neměří, a nabídne odkaz na zapnutí.

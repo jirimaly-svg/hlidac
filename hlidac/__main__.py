@@ -200,6 +200,11 @@ class Services:
         while not self._stop.wait(delay):
             delay = 3600
             try:
+                from . import archiv
+                archiv.run(self.db, stop=self._stop)       # nejdřív zapsat denní archiv, teprve pak se budou mazat staré údaje
+            except Exception:
+                log.exception("Denní archiv selhal")
+            try:
                 deleted = apply_retention(self.db, self.cfg.retention_days)
                 if deleted:
                     log.info("Retence: smazáno %d starých DNS záznamů", deleted)

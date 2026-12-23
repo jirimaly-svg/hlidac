@@ -26,7 +26,7 @@
         {% if a.detail_obj.mac %}<span class="mono">{{ a.detail_obj.mac }}</span>{% endif %}
         {% if a.type == 'router_firmware' and (a.detail_obj['stažení'] or '').startswith('https://www.tp-link.com/') %}<a href="{{ a.detail_obj['stažení'] }}" target="_blank" rel="noopener noreferrer">stránka s firmwarem</a>{% endif %}
       </td>
-      <td class="num">{% if not a.acknowledged %}<form class="inline" method="post" action="/alerts/{{ a.id }}/ack"><button class="btn small">Přečteno</button></form>{% endif %}</td>
+      <td class="num">{% if not a.acknowledged %}<form class="inline" method="post" action="/alerts/{{ a.id }}/ack"><button class="btn small" name="feedback" value="useful" title="Upozornění bylo k věci">Užitečné</button> <button class="btn small" name="feedback" value="noise" title="Planý poplach: příště by se nemuselo posílat">Planý poplach</button> <button class="btn small">Přečteno</button></form>{% elif a.feedback %}<span class="small muted">{{ 'užitečné' if a.feedback == 'useful' else 'planý poplach' }}</span>{% endif %}</td>
     </tr>
     {% endfor %}
   </table>
