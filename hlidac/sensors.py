@@ -307,7 +307,11 @@ def forget(db, sensor_id: int, keep_data: bool = False) -> None:
         if keep_data:
             conn.execute("UPDATE sensors SET status='pending', token_hash='' WHERE id=?", (sensor_id,))
         else:
+            row = conn.execute("SELECT key FROM sensors WHERE id=?", (sensor_id,)).fetchone()
             conn.execute("DELETE FROM sensors WHERE id=?", (sensor_id,))
+            if row:
+                from . import archiv
+                archiv.forget_sensor(conn, row[0])
 
 
 def mute(db, sensor_id: int, hours: float, now: float | None = None) -> None:

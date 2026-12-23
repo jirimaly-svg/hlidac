@@ -200,6 +200,11 @@ class Services:
         while not self._stop.wait(delay):
             delay = 3600
             try:
+                from . import archiv
+                archiv.run(self.db, stop=self._stop)       # nejdřív zapsat denní archiv, teprve pak se budou mazat staré údaje
+            except Exception:
+                log.exception("Denní archiv selhal")
+            try:
                 deleted = apply_retention(self.db, self.cfg.retention_days)
                 if deleted:
                     log.info("Retence: smazáno %d starých DNS záznamů", deleted)
@@ -247,6 +252,11 @@ class Services:
                     garden_notify.daily(self.db)
                 except Exception:
                     log.exception("Upozornění na zahradu selhalo")
+                try:
+                    from . import frost
+                    frost.check(self.db)
+                except Exception:
+                    log.exception("Varování před mrazem selhalo")
                 try:
                     from . import ecowitt, forecast
                     if ecowitt.enabled(self.db):

@@ -254,9 +254,14 @@ def register(app: FastAPI, ctx) -> None:
         return render(request, "alerts.html", alerts=rows, show_all=bool(all))
 
     @app.post("/alerts/{alert_id}/ack")
-    def alert_ack(request: Request, alert_id: int):
+    def alert_ack(request: Request, alert_id: int, feedback: str = Form("")):
+        from .. import archiv
         with db.session() as conn:
-            conn.execute("UPDATE alerts SET acknowledged=1 WHERE id=?", (alert_id,))
+            row = conn.execute("SELECT type, feedback FROM alerts WHERE id=?", (alert_id,)).fetchone()
+            fb = feedback if feedback in ("useful", "noise") else None
+            conn.execute("UPDATE alerts SET acknowledged=1, feedback=COALESCE(?, feedback) WHERE id=?", (fb, alert_id))
+            if row and fb and not row[1]:            # počítá se první reakce, ne opakované klikání
+                archiv.count_feedback(conn, row[0], fb)
         return RedirectResponse(request.headers.get("referer") or "/alerts", status_code=303)
 
     @app.post("/alerts/ack-all")

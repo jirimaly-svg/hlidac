@@ -161,7 +161,7 @@ def in_quiet(st: NotifySettings, ts: float | None = None) -> bool:
 # Co jde do mobilu i během nočního klidu: výpadek internetu, nové zařízení v síti, neobvyklé odesílání
 # dat, SMS (ověřovací kódy) a všechno vážné (úroveň „high“: škodlivá doména, DNS/Hlídač neběží,
 # podpětí, vážná změna routeru). Ostatní počká na ranní souhrn.
-QUIET_EXCEPT = ("lte_outage", "new_device", "upload", "sms")
+QUIET_EXCEPT = ("lte_outage", "new_device", "upload", "sms", "frost")
 
 
 def quiet_exception(alert: dict) -> bool:
@@ -195,6 +195,8 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return True     # na Linuxu (služba bez ikony) je mobil jediná cesta, jak se to dozvědět
     if t == "router_firmware":
         return True     # kontrolu firmwaru si uživatel výslovně zapnul, chodí jednou na verzi
+    if t == "frost":
+        return True     # mráz hlídá jen ten, kdo si zapnul upozornění na zahradu (frost.py)
     if t == "weather_warning":
         return True     # varování z předpovědi si uživatel výslovně zapnul (stránka Počasí)
     if t == "health":
@@ -229,6 +231,7 @@ SHORT_TITLES = {
     "router_password": "Router odmítl heslo",
     "router_firmware": "Nový firmware pro router",
     "weather_warning": "Počasí",
+    "frost": "Mráz",
     "upload": "Neobvyklé odesílání dat",
     "night_activity": "Aktivita v noci",
     "device_silent": "Zařízení přestalo komunikovat",

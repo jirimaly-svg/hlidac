@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     severity      TEXT NOT NULL,             -- info | warn | high
     title         TEXT NOT NULL,
     detail        TEXT,
-    acknowledged  INTEGER NOT NULL DEFAULT 0
+    acknowledged  INTEGER NOT NULL DEFAULT 0,
+    feedback      TEXT                       -- useful | noise (reakce uživatele, od verze 15)
 );
 CREATE INDEX IF NOT EXISTS ix_alerts_ts ON alerts(ts);
 CREATE INDEX IF NOT EXISTS ix_alerts_device ON alerts(device_id);
@@ -356,6 +357,18 @@ CREATE TABLE IF NOT EXISTS power_outages (  -- výpadky proudu (health.py, od 1.
     related       TEXT                       -- JSON seznam navazujících výpadků [{"druh", "text"}], NULL = žádné
 );
 
+CREATE TABLE IF NOT EXISTS daily_archive (    -- trvalý denní archiv (archiv.py, od verze 15); nikdy se nemaže
+    day           TEXT NOT NULL,              -- RRRR-MM-DD (místní čas)
+    source        TEXT NOT NULL,              -- sensor | lte | lte_traffic | power
+    key           TEXT NOT NULL,              -- např. "3:weight_kg", "rsrp", "bytes"
+    n             INTEGER NOT NULL,           -- z kolika měření
+    min           REAL,
+    median        REAL,
+    max           REAL,
+    avg           REAL,
+    PRIMARY KEY (source, key, day)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS settings (
     key           TEXT PRIMARY KEY,
     value         TEXT
@@ -390,6 +403,8 @@ MIGRATIONS = [
     # 14: nová tabulka garden_log (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
     (14, "weather_forecast", "soil_temp_c", "REAL", None),     # teplota půdy z předpovědi (zahrada)
     (14, "weather_forecast", "soil_moisture", "REAL", None),   # vlhkost půdy z předpovědi
+    # 15: nová tabulka daily_archive (v SCHEMA, CREATE TABLE IF NOT EXISTS) - starší verze ji ignoruje
+    (15, "alerts", "feedback", "TEXT", None),                  # reakce na upozornění: useful | noise
     (13, "wifi_map_points", "layer", "TEXT NOT NULL DEFAULT 'wifi'", None),   # vrstva mapy (wifi | lora)
 ]
 
