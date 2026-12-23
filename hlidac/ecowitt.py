@@ -31,6 +31,7 @@ import hashlib
 import ipaddress
 import json
 import logging
+import math
 import threading
 import time
 import urllib.parse
@@ -342,6 +343,23 @@ def forget(db) -> None:
     db.set_setting("ecowitt_pending", "")
 
 
+def dew_point_c(temp_c, humidity):
+    """Rosný bod (°C) z teploty a relativní vlhkosti – Magnusův vzorec. None, když chybí vstup."""
+    if temp_c is None or humidity is None or not 0 < humidity <= 100:
+        return None
+    a, b = 17.62, 243.12
+    gamma = math.log(humidity / 100) + a * temp_c / (b + temp_c)
+    return _round(b * gamma / (a - gamma), 1)
+
+
+def vpd_kpa(temp_c, humidity):
+    """Deficit tlaku sytých par (kPa): kolik vodní páry vzduchu ještě zbývá do nasycení. None, když chybí vstup."""
+    if temp_c is None or humidity is None or not 0 <= humidity <= 100:
+        return None
+    es = 0.6108 * math.exp(17.27 * temp_c / (temp_c + 237.3))     # tlak nasycených par (Tetens)
+    return _round(es * (1 - humidity / 100), 2)
+
+
 def status(db, now: float | None = None) -> dict:
     now = now or time.time()
 
@@ -353,6 +371,9 @@ def status(db, now: float | None = None) -> dict:
         return v if isinstance(v, dict) else None
 
     last = js("ecowitt_last")
+    if last:   # rosný bod a VPD se počítají z teploty a vlhkosti, nic se neukládá navíc
+        last = dict(last, dew_point_c=dew_point_c(last.get("temp_c"), last.get("humidity")),
+                    vpd_kpa=vpd_kpa(last.get("temp_c"), last.get("humidity")))
     pending = js("ecowitt_pending")
     if pending:
         pending = {k: v for k, v in pending.items() if k != "passkey"}

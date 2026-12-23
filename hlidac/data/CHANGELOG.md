@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.40.0 – 23. 12. 2026
+
+- Nová: na stránce Počasí v tabulce Dům přibyly **rosný bod** (teplota, na kterou musí vzduch vychladnout, aby se vodní pára srážela) a **VPD** (deficit sytých par, kolik vlhkosti vzduch ještě pojme). Počítají se z teploty a vlhkosti stanice, žádné nové čidlo ani zápis do databáze.
+
 ## 1.39.1 – 23. 12. 2026
 
 - Oprava: na kartě meteostanice Ecowitt (Čidla) se nově ukazuje rychlost větru, nárazy a intenzita srážek. Na stránce Počasí přibyl řádek **směr větru** (stupně a světová strana) u údajů z domu.
