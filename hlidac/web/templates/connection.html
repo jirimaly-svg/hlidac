@@ -19,6 +19,7 @@
      toc=toc) %}{{ m.period_tabs('/connection', hours) }}{% endcall %}
 
 {% if msg %}<div class="info-banner">{{ msg }}</div>{% endif %}
+<p class="small muted" style="margin: 0 0 12px">Rozmýšlíš o Starlinku? <a href="/porovnani">Porovnání LTE a Starlinku</a>.</p>
 {% if mon.router_break_active %}
 <div class="info-banner small">Hlídač se do <strong>{{ mon.router_break_until|ts('%H:%M') }}</strong> k routeru nepřihlásí,
   správa routeru je volná pro tebe. Ukončit přestávku: <a href="/router#do-routeru">Router</a>.</div>
