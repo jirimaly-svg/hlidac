@@ -3,6 +3,14 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.4 – 24. 12. 2026
+
+- **Graf čidel (i meteostanice) ukazuje posledních 24 hodin** ať je přehledný (dřív to bylo sedm dní). Nad grafem se dá přepnout na 24 hodin, 48 hodin nebo 7 dní. Starší hodnoty se dál ukládají a jdou stáhnout do Excelu (CSV pod grafem).
+
+## 1.43.3 – 24. 12. 2026
+
+- **Po aktualizaci routeru zmizí hláška o staré verzi firmwaru:** stránka Router i kontrola firmwaru teď berou nainstalovanou verzi z posledního čtení routeru (jednou za hodinu), ne ze včerejší kontroly. Po změně verze v routeru se stav porovná hned, ne až za den.
+
 ## 1.43.2 – 23. 12. 2026
 
 - **Menu je kratší:** z levého panelu zmizely „LTE, nebo Starlink?“ a „Co je nového“. Porovnání se Starlinkem najdeš odkazem na stránce Připojení, změny verzí přes číslo verze nahoře a odkaz na stránce Aktualizace. Obě stránky jsou i na stránce „Kde co najdu“ a staré adresy fungují dál.

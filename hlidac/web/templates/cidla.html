@@ -36,6 +36,11 @@
     {% endfor %}
   </div>
   {% if charts.get(r.id) %}
+  <p class="small muted" style="margin:0 0 4px">Graf za:
+    {% for h, l in [(24, '24 hodin'), (48, '48 hodin'), (168, '7 dní')] %}
+    {% if graf == h %}<strong>{{ l }}</strong>{% else %}<a href="/cidla?graf={{ h }}">{{ l }}</a>{% endif %}{% if not loop.last %} · {% endif %}
+    {% endfor %}
+    · starší hodnoty jsou uložené a jdou stáhnout do CSV níže</p>
   <div class="chart-box"><canvas id="sensor-chart-{{ r.id }}"></canvas></div>
   <script>drawSensor("sensor-chart-{{ r.id }}", {{ charts[r.id]|tojson }}, {{ metrics|tojson }}, {{ outages|tojson }});</script>
   {% endif %}

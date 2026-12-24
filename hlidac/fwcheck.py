@@ -138,14 +138,35 @@ def check(db, ts: float | None = None) -> dict:
 def daily_check(db, ts: float | None = None) -> dict | None:
     """Jednou denně, jen když je kontrola zapnutá. Upozornění jen jednou na každou novou verzi."""
     ts = ts or time.time()
-    if not enabled(db) or ts - float(db.get_setting("fwcheck_checked") or 0) < CHECK_EVERY:
+    if not enabled(db):
         return None
+    if ts - float(db.get_setting("fwcheck_checked") or 0) < CHECK_EVERY:
+        # router se mezitím aktualizoval: zkontrolovat hned, ne až za den
+        old = (json.loads(db.get_setting("fwcheck_state") or "null") or {}).get("installed")
+        now = _installed_now(db)
+        if not (now and old and now != old):
+            return None
     db.set_setting("fwcheck_checked", str(int(ts)))
     return check(db, ts)
 
 
+def _installed_now(db) -> dict | None:
+    from . import routercheck
+    return parse_installed(((routercheck.load(db) or {}).get("firmware") or {}).get("version"))
+
+
 def load_state(db) -> dict | None:
+    """Poslední kontrola; nainstalovaná verze se bere z posledního čtení routeru (hodinově),
+    takže po aktualizaci routeru nezůstane na stránce stará verze až do další denní kontroly."""
     try:
-        return json.loads(db.get_setting("fwcheck_state") or "null")
+        state = json.loads(db.get_setting("fwcheck_state") or "null")
     except ValueError:
         return None
+    if not state:
+        return state
+    now = _installed_now(db)
+    if now and now != state.get("installed"):
+        state["installed"] = now
+        if state.get("latest"):
+            state["newer"] = is_newer(state["latest"], now)
+    return state
