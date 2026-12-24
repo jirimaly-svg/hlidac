@@ -104,6 +104,20 @@ def test_up_to_date_and_unknown_installed(svc, web):
     assert fwcheck.check(svc.db, 2)["newer"] is False and not _alerts(svc)
 
 
+def test_po_aktualizaci_routeru_se_hned_zmeni_stav(svc, web):
+    _router(svc)
+    svc.db.set_setting("fwcheck_enabled", "1")
+    assert fwcheck.daily_check(svc.db, 100_000)["newer"] is True
+    # uživatel router aktualizoval; hodinové čtení routeru uložilo novou verzi
+    _router(svc, dict(ROUTER_FW, version="1.9.0 0.9.1 v0001.0 Build 260805 Rel.1n"))
+    st = fwcheck.load_state(svc.db)
+    assert st["installed"] == {"version": "1.9.0", "build": "260805"} and st["newer"] is False
+    n = len(web["urls"])
+    assert fwcheck.daily_check(svc.db, 100_500)["newer"] is False   # nečeká se celý den
+    assert len(web["urls"]) == n + 1
+    assert fwcheck.daily_check(svc.db, 100_600) is None             # a pak zase jednou denně
+
+
 def test_errors_are_stored_not_raised(svc, web):
     _router(svc)
     web["fail"] = urllib.error.URLError("offline")
