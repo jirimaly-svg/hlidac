@@ -48,7 +48,9 @@ def test_export_zahodi_stare_hodnoty_a_cizi_cidla(svc):
                      (sid, "weight_kg", int(time.time()) - 10 * 86400, 30.0))
         text = sensors.export_csv(conn, sid, hours=48)
         vse = sensors.export_csv(conn, sid, hours=24 * 30)
-    assert "41,5" in text and "99" not in text and "30" not in text.replace("41,5", "")
+    # Porovnává se jen sloupec s hodnotou, ne celý text: čas řádku může obsahovat „30“ nebo „99“.
+    hodnoty = [r.split(";")[1] for r in text.strip().split("\r\n")[1:]]
+    assert hodnoty == ["41,5"]
     assert len(vse.strip().split("\r\n")) == 3
 
 
