@@ -323,22 +323,23 @@ def register(app: FastAPI, ctx) -> None:
 
     # ------------------------------------------------------------ vlastní čidla (fáze 5a)
     @app.get("/cidla", response_class=HTMLResponse)
-    def sensors_page(request: Request, msg: str | None = None):
+    def sensors_page(request: Request, msg: str | None = None, graf: int = 24):
         from .. import netutil, sensors
         st = sensors.status(db)
         st["running"] = bool(getattr(svc, "sensors", None) and svc.sensors.running)
         rows = sensors.listing(db)
         charts, notes = {}, {}
+        graf = graf if graf in (24, 48, 168) else 24   # výchozí 24 h; 7 dní byl dřívější výchozí stav, víc ne (Pi)
         with db.session() as conn:
             for r in rows:
                 if r["status"] == "ok":
                     notes[r["id"]] = sensors.notes(conn, r["id"])
-                    charts[r["id"]] = sensors.chart_series(conn, r["id"], r["values"])
+                    charts[r["id"]] = sensors.chart_series(conn, r["id"], r["values"], graf)
         my_ip = netutil.local_ip()
         my_net = ".".join(my_ip.split(".")[:3]) + ".0/24" if my_ip else "192.168.1.0/24"
         return render(request, "cidla.html", msg=msg, st=st, rows=rows, charts=charts, notes=notes,
                       outages=health.outage_spans(db),
-                      quick_notes=sensors.QUICK_NOTES, my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
+                      graf=graf, quick_notes=sensors.QUICK_NOTES, my_ip=my_ip, my_net=my_net, metrics=sensors.METRICS)
 
     @app.get("/cidla/{sensor_id}/export.csv")
     def sensors_export(sensor_id: int, hours: int = 24 * 7):
