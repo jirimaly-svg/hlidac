@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.7 – 25. 12. 2026
+
+- **Přihlášení k routeru MR600 s novým firmwarem, druhý pokus:** po 1.43.6 router klíč přijal, ale odmítl samotné přihlášení (chyba 71234), protože nový firmware šifruje i přihlášení a další požadavky jinak (AES-GCM, podpis na křivce P-256). Hlídač to nově dělá stejně jako webová stránka routeru. Starší firmware funguje dál beze změny. Čtení údajů po přihlášení je zatím odhad podle staršího postupu: jestli to na tvém routeru projde, ukážou až logy. Internet a DNS to neovlivňuje.
+
 ## 1.43.6 – 25. 12. 2026
 
 - **Přihlášení k routeru Archer MR600 s novým firmwarem:** po aktualizaci firmwaru se Hlídač k routeru nemohl přihlásit (chyba „Unknown error ecc_key!“), takže přestalo fungovat čtení signálu LTE, seznam zařízení z routeru, SMS a záloha nastavení routeru. Nový firmware používá jinou šifrovací křivku (P-256). Hlídač ji nově pozná sám; starší firmware (P-224) funguje dál. Internet a DNS to nikdy neovlivnilo. Jestli se přihlášení po aktualizaci opravdu povede, se ukáže až na tvém routeru.

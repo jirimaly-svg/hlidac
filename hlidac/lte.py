@@ -226,7 +226,7 @@ def is_auth_error(exc: BaseException) -> bool:
 def redact(text: str) -> str:
     """Do logu nepatří přihlašovací údaje: knihovna routeru je u některých chyb spojení vloží do adresy
     (`/cgi/login?data=…&sign=…`, jméno a heslo jen šifrované klíčem odvozeným z času)."""
-    return re.sub(r"\b(data|sign)=[^&\s'\")]+", r"\1=…", text)
+    return re.sub(r"\b(data|sign|tag|iv)=[^&\s'\")]+", r"\1=…", text)
 
 
 def router_error_text(exc: BaseException) -> str:
@@ -328,7 +328,13 @@ class RouterSignal:
                 self._cls, self.model = None, None
             raise RouterLoginError(text) from exc
         try:
-            lte = client.get_lte_status()
+            try:
+                lte = client.get_lte_status()
+            except Exception as exc:
+                if getattr(client, "_p256", False):
+                    # přihlášení prošlo, čtení ne (nový firmware, odhadnutý formát): ať platí odklad, ne pokus každou minutu
+                    raise RouterLoginError(f"přihlášení prošlo, čtení ne: {exc}") from exc
+                raise
             snr = lte.snr / 10 if lte.snr is not None else None  # router hlásí desetiny dB
             out = {"rsrp": lte.rsrp, "rsrq": lte.rsrq, "snr": snr, "lte_total": lte.total_statistics,
                    "rx_speed": lte.cur_rx_speed, "tx_speed": lte.cur_tx_speed, "clients": None, "stats": None}
