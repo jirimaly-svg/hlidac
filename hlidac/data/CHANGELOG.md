@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.5 – 25. 12. 2026
+
+- **Graf meteostanice je přehlednější:** místo jednoho grafu s osmi čarami jsou čtyři pod sebou – teplota a vlhkost, vítr a nárazy, srážky, sluneční záření a UV. Každý má vlastní osu od nuly. Čidla bez těchto veličin (váha úlu, teploty) mají graf jako dřív.
+
 ## 1.43.4 – 24. 12. 2026
 
 - **Graf čidel (i meteostanice) ukazuje posledních 24 hodin** ať je přehledný (dřív to bylo sedm dní). Nad grafem se dá přepnout na 24 hodin, 48 hodin nebo 7 dní. Starší hodnoty se dál ukládají a jdou stáhnout do Excelu (CSV pod grafem).

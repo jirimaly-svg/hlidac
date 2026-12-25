@@ -462,51 +462,95 @@ function drawSensor(canvasId, series, labels, outages) {
   // čidlo, které měří jen Wi-Fi: ukáže se aspoň signál
   if (!keys.length) keys = Object.keys(series).filter((k) => ["rssi", "wifi_dbm", "lora_dbm"].includes(k) && series[k].length);
   keys = keys.sort((a, b) => rank(a) - rank(b));
-  const all = [...new Set(keys.flatMap((k) => series[k].map((p) => p[0])))].sort((a, b) => a - b);
-  const datasets = keys.map((k, i) => {
-    const m = new Map(series[k]);
-    return { type: "line", label: (labels[k] && labels[k][0]) || k, data: all.map((t) => (m.has(t) ? m.get(t) : null)),
-      borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], pointRadius: 0,
-      borderWidth: 1.5, spanGaps: true, yAxisID: i === 0 ? "y" : "y" + i };
-  });
-  const scales = { x: { ticks: { maxTicksLimit: 10 }, grid: { display: false } } };
   // nejmenší rozsah osy: bez něj graf roztáhne skok o rozlišení čidla (vlhkost 60 ↔ 61 %) přes celou výšku
   const MIN_SPAN = { humidity: 10, temp_c: 2, temp_chamber_c: 5, temp_meat_c: 5, pressure_hpa: 10, weight_kg: 2 };
-  keys.forEach((k, i) => {
-    const sc = { display: i < 2, position: i === 0 ? "left" : "right",
-      grid: { display: i === 0 }, title: { display: true, text: (labels[k] && labels[k][1]) || k } };
-    const vals = series[k].map((p) => p[1]).filter((v) => v !== null && v !== undefined);
-    if (MIN_SPAN[k] && vals.length) {
-      const lo = Math.min(...vals), hi = Math.max(...vals);
-      if (hi - lo < MIN_SPAN[k]) {
-        const mid = (lo + hi) / 2;
-        sc.suggestedMin = mid - MIN_SPAN[k] / 2;
-        sc.suggestedMax = mid + MIN_SPAN[k] / 2;
-        if (k === "humidity") { sc.suggestedMin = Math.max(0, sc.suggestedMin); sc.suggestedMax = Math.min(100, sc.suggestedMax); }
-      }
-    }
-    scales[i === 0 ? "y" : "y" + i] = sc;
-  });
-  // výpadky proudu: šedý pruh od posledního měření před výpadkem po první po něm (v době výpadku data nejsou)
-  const pruhy = (outages || []).map((o) => {
-    if (all.length < 2 || o[1] < all[0] || o[0] > all[all.length - 1]) return null;
-    let l = -1, r = -1;
-    all.forEach((t, i) => { if (t < o[0]) l = i; if (r < 0 && t > o[1]) r = i; });
-    return [Math.max(l, 0), r < 0 ? all.length - 1 : r];
-  }).filter((x) => x && x[1] > x[0]);
-  const vypadky = { id: "vypadkyProudu", beforeDatasetsDraw(ch) {
-    const xs = ch.scales.x, a = ch.chartArea, c = ch.ctx;
-    c.save();
-    pruhy.forEach((p) => {
-      const x0 = xs.getPixelForValue(p[0]), x1 = xs.getPixelForValue(p[1]);
-      c.fillStyle = "rgba(134,142,150,0.22)"; c.fillRect(x0, a.top, Math.max(x1 - x0, 2), a.bottom - a.top);
-      if (x1 - x0 > 60) { c.fillStyle = "#495057"; c.font = "11px sans-serif"; c.fillText("výpadek proudu", x0 + 4, a.top + 12); }
+  // meteostanice: veličiny s různými jednotkami se nekreslí do jednoho grafu, ale po skupinách pod sebou
+  const WEATHER = [["Vítr", ["wind_kmh", "gust_kmh"]], ["Srážky", ["rain_rate_mm"]], ["Sluneční záření a UV", ["solar_wm2", "uv"]]];
+  const isWeather = keys.some((k) => WEATHER.some((g) => g[1].includes(k)));
+  let groups = [[null, keys]];
+  if (isWeather) {
+    const used = new Set(WEATHER.flatMap((g) => g[1]));
+    groups = [["Teplota a vlhkost", keys.filter((k) => !used.has(k))]]
+      .concat(WEATHER.map((g) => [g[0], keys.filter((k) => g[1].includes(k))])).filter((g) => g[1].length);
+  }
+  const build = (canvas, gkeys) => {
+    const all = [...new Set(gkeys.flatMap((k) => series[k].map((p) => p[0])))].sort((a, b) => a - b);
+    // veličiny se stejnou jednotkou (vítr a nárazy) sdílejí osu
+    const unit = (k) => (labels[k] && labels[k][1]) || "";
+    const axisOf = {};
+    const axes = [];
+    gkeys.forEach((k) => {
+      const u = unit(k) || k;
+      if (!(u in axisOf)) { axisOf[u] = axes.length === 0 ? "y" : "y" + axes.length; axes.push([u, []]); }
+      axes[Object.keys(axisOf).indexOf(u)][1].push(k);
     });
-    c.restore();
-  } };
-  new Chart(el, { data: { labels: all.map(fmt), datasets }, plugins: [vypadky],
-    options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } }, scales } });
+    const datasets = gkeys.map((k, i) => {
+      const m = new Map(series[k]);
+      return { type: "line", label: (labels[k] && labels[k][0]) || k, data: all.map((t) => (m.has(t) ? m.get(t) : null)),
+        borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], pointRadius: 0,
+        borderWidth: 1.5, spanGaps: true, yAxisID: axisOf[unit(k) || k] };
+    });
+    const scales = { x: { ticks: { maxTicksLimit: 10 }, grid: { display: false } } };
+    axes.forEach((ax, i) => {
+      const k = ax[1][0];
+      const sc = { display: i < 2, position: i === 0 ? "left" : "right", grid: { display: i === 0 },
+        title: { display: true, text: unit(k) || (labels[k] && labels[k][0]) || k } };
+      if (isWeather && ["rain_rate_mm", "wind_kmh", "gust_kmh", "solar_wm2", "uv"].includes(k)) sc.beginAtZero = true;
+      const vals = ax[1].flatMap((kk) => series[kk].map((p) => p[1])).filter((v) => v !== null && v !== undefined);
+      if (MIN_SPAN[k] && vals.length) {
+        const lo = Math.min(...vals), hi = Math.max(...vals);
+        if (hi - lo < MIN_SPAN[k]) {
+          const mid = (lo + hi) / 2;
+          sc.suggestedMin = mid - MIN_SPAN[k] / 2;
+          sc.suggestedMax = mid + MIN_SPAN[k] / 2;
+          if (k === "humidity") { sc.suggestedMin = Math.max(0, sc.suggestedMin); sc.suggestedMax = Math.min(100, sc.suggestedMax); }
+        }
+      }
+      scales[i === 0 ? "y" : "y" + i] = sc;
+    });
+    // výpadky proudu: šedý pruh od posledního měření před výpadkem po první po něm (v době výpadku data nejsou)
+    const pruhy = (outages || []).map((o) => {
+      if (all.length < 2 || o[1] < all[0] || o[0] > all[all.length - 1]) return null;
+      let l = -1, r = -1;
+      all.forEach((t, i) => { if (t < o[0]) l = i; if (r < 0 && t > o[1]) r = i; });
+      return [Math.max(l, 0), r < 0 ? all.length - 1 : r];
+    }).filter((x) => x && x[1] > x[0]);
+    const vypadky = { id: "vypadkyProudu", beforeDatasetsDraw(ch) {
+      const xs = ch.scales.x, a = ch.chartArea, c = ch.ctx;
+      c.save();
+      pruhy.forEach((p) => {
+        const x0 = xs.getPixelForValue(p[0]), x1 = xs.getPixelForValue(p[1]);
+        c.fillStyle = "rgba(134,142,150,0.22)"; c.fillRect(x0, a.top, Math.max(x1 - x0, 2), a.bottom - a.top);
+        if (x1 - x0 > 60) { c.fillStyle = "#495057"; c.font = "11px sans-serif"; c.fillText("výpadek proudu", x0 + 4, a.top + 12); }
+      });
+      c.restore();
+    } };
+    new Chart(canvas, { data: { labels: all.map(fmt), datasets }, plugins: [vypadky],
+      options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } }, scales } });
+  };
+  if (groups.length < 2) { build(el, groups[0][1]); return; }
+  // více grafů pod sebou: první použije stávající plátno, další se přidají za něj
+  const box = el.parentNode;
+  let after = box;
+  groups.forEach((g, i) => {
+    let canvas = el, cb = box;
+    if (i > 0) {
+      cb = document.createElement("div");
+      cb.className = "chart-box";
+      canvas = document.createElement("canvas");
+      cb.appendChild(canvas);
+      after.parentNode.insertBefore(cb, after.nextSibling);
+    }
+    cb.style.height = "190px";
+    cb.style.marginTop = "10px";
+    const h = document.createElement("div");
+    h.className = "small muted";
+    h.textContent = g[0];
+    cb.parentNode.insertBefore(h, cb);
+    after = cb;
+    build(canvas, g[1]);
+  });
 }
 
 // ---------------------------------------------------------------- mapa pokrytí Wi-Fi (/mapa-wifi)
