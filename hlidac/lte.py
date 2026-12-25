@@ -218,7 +218,15 @@ def auth_pause_key(url: str, password: str) -> str:
 def is_auth_error(exc: BaseException) -> bool:
     """Chyba špatného hesla (kód 71233 u routerů MR). Obecná hláška rozpoznávání modelu („Login failed!
     Please check…“) sem nepatří – ta přijde i u správného hesla, když model nepozná, a zkouší se pak další modely."""
-    return "wrong password" in str(exc).lower()
+    text = str(exc).lower()
+    # MR600 s novějším firmwarem hlásí špatné heslo jen kódem, bez slov „wrong password“
+    return "wrong password" in text or re.search(r"error code:\s*71233\b", text) is not None
+
+
+def redact(text: str) -> str:
+    """Do logu nepatří přihlašovací údaje: knihovna routeru je u některých chyb spojení vloží do adresy
+    (`/cgi/login?data=…&sign=…`, jméno a heslo jen šifrované klíčem odvozeným z času)."""
+    return re.sub(r"\b(data|sign)=[^&\s'\")]+", r"\1=…", text)
 
 
 def router_error_text(exc: BaseException) -> str:
@@ -228,8 +236,9 @@ def router_error_text(exc: BaseException) -> str:
     low = raw.lower()
     if "500 internal server error" in low:
         return "router dočasně nevydal údaje o signálu (chyba 500)"
-    if "wrong password" in low:
-        return "router odmítl heslo – oprav ho v nastavení Hlídače"
+    if "wrong password" in low or re.search(r"error code:\s*71233\b", low):
+        return ("router odmítl heslo, nebo se s novým firmwarem změnil způsob přihlášení "
+                "– nejdřív zkus heslo ručně ve správě routeru")
     if "login failed" in low or "71234" in low:
         return "router odmítl přihlášení (je do něj přihlášený někdo jiný, nebo se změnilo heslo)"
     if "timed out" in low or "timeout" in low:
@@ -266,13 +275,15 @@ class RouterSignal:
         """Rozpozná ovladač s nejvýš MAX_LOGINS pokusy o přihlášení. Obecný provider knihovny
         se nepoužívá: zkouší přihlášení u mnoha rodin routerů a router by se mohl zablokovat."""
         import tplinkrouterc6u as t
+        from .mr600_ecc import client_class
         if self.model and getattr(t, self.model, None) is not None:
-            return getattr(t, self.model)  # známý model; přihlášení ověří až read()
+            return client_class(self.model, getattr(t, self.model))  # známý model; přihlášení ověří až read()
         logins, last = 0, None
         for name in self.CLIENTS:
             cls = getattr(t, name, None)
             if cls is None:
                 continue
+            cls = client_class(name, cls)
             if logins >= self.MAX_LOGINS:
                 break
             try:
@@ -311,7 +322,11 @@ class RouterSignal:
         except Exception as exc:
             if is_auth_error(exc):
                 raise RouterAuthError(str(exc)) from exc
-            raise RouterLoginError(str(exc)) from exc
+            text = str(exc)
+            if "rsa_key" in text and "eccPubKey_X_HEX" in text:
+                # router už vydává ECC klíč (nový firmware), uložený model čeká RSA: příště se rozpozná znovu
+                self._cls, self.model = None, None
+            raise RouterLoginError(text) from exc
         try:
             lte = client.get_lte_status()
             snr = lte.snr / 10 if lte.snr is not None else None  # router hlásí desetiny dB
@@ -641,7 +656,7 @@ class LteMonitor:
                 errors.append("chybí knihovna tplinkrouterc6u")
             except RouterAuthError as exc:
                 # žádné sig.failed(): rozpoznávání modelu by zkoušelo další přihlášení
-                log.warning("Router odmítl heslo, čtení routeru pozastaveno: %s", " ".join(str(exc).split())[:300])
+                log.warning("Router odmítl heslo, čtení routeru pozastaveno: %s", redact(" ".join(str(exc).split()))[:300])
                 self.db.set_setting("lte_auth_paused", auth_pause_key(st.router_url, st.password))
                 self.router_auth_paused = True
                 router_err = f"router: {router_error_text(exc)}"
@@ -650,7 +665,7 @@ class LteMonitor:
                     from .store import add_alert
                     with self.db.session() as conn:
                         add_alert(conn, "router_password", "warn",
-                                  "Router odmítl heslo – Hlídač přestal číst router, aby ho nezablokoval",
+                                  "Router odmítl heslo (nebo změnil způsob přihlášení) – Hlídač přestal číst router, aby ho nezablokoval",
                                   detail={"router": st.router_url})
                 except Exception:
                     log.exception("Upozornění na špatné heslo k routeru nejde uložit")
@@ -662,12 +677,12 @@ class LteMonitor:
                     delay = LOGIN_BACKOFF[min(self._login_failures - 2, len(LOGIN_BACKOFF) - 1)]
                     self._login_next = time.time() + delay
                 log.warning("Přihlášení k routeru selhalo (%d× v řadě): %s", self._login_failures,
-                            " ".join(str(exc).split())[:300])
+                            redact(" ".join(str(exc).split()))[:300])
                 router_err = f"router: {router_error_text(exc)}"
                 errors.append(router_err)
             except Exception as exc:
                 sig.failed()  # po opakovaných chybách se model rozpozná znovu
-                log.warning("Čtení routeru selhalo: %s", " ".join(str(exc).split())[:2000])
+                log.warning("Čtení routeru selhalo: %s", redact(" ".join(str(exc).split()))[:2000])
                 router_err = f"router: {router_error_text(exc)}"
                 errors.append(router_err)
         lat, loss, jit = ping(st.ping_host, 10)
