@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.6 – 25. 12. 2026
+
+- **Přihlášení k routeru Archer MR600 s novým firmwarem:** po aktualizaci firmwaru se Hlídač k routeru nemohl přihlásit (chyba „Unknown error ecc_key!“), takže přestalo fungovat čtení signálu LTE, seznam zařízení z routeru, SMS a záloha nastavení routeru. Nový firmware používá jinou šifrovací křivku (P-256). Hlídač ji nově pozná sám; starší firmware (P-224) funguje dál. Internet a DNS to nikdy neovlivnilo. Jestli se přihlášení po aktualizaci opravdu povede, se ukáže až na tvém routeru.
+
 ## 1.43.5 – 25. 12. 2026
 
 - **Graf meteostanice je přehlednější:** místo jednoho grafu s osmi čarami jsou čtyři pod sebou – teplota a vlhkost, vítr a nárazy, srážky, sluneční záření a UV. Každý má vlastní osu od nuly. Čidla bez těchto veličin (váha úlu, teploty) mají graf jako dřív.
