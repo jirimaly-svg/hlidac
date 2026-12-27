@@ -116,6 +116,8 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
 
 ## Další fáze
 
+Návrhy poradce k celému systému (27. 12. 2026) a jejich stav: [NAVRHY_PORADCE.md](NAVRHY_PORADCE.md).
+
 2. Trendy a agregace (hotovo: `stats_hourly`, `stats_domains_daily`, souhrny `summary.py`), anomálie – noční provoz, zařízení, která „mlčí“ (možné DoH), neobvyklé odesílání (hotovo: `activity.py`, `outbound.py`), export CSV (čidla hotovo od 1.32.0, ostatní data nehotovo)
 3. Linux box: **hotovo, běží na Raspberry Pi 3B+** (nativní služba systemd s návratem verzí: `install.sh`, `releases.sh`, `hlidac-guard.sh`). Režim brány (conntrack) je nenaprogramovaný a na Raspberry Pi nepatří; objemy dat a volitelné blokování hotové
 4. (nehotovo, čeká na herní PC; Ollama poběží jen tam, ne na Raspberry Pi; **rozhodnuto 19. 12. 2026:** Hlídač běží dál na Raspberry Pi a Hub je nadstavba, která data jen čte a vyhodnocuje; strana Hlídače je hotová v 1.31.0: token jen pro čtení a `/api/hub/*`, posouzeno poradcem) Ollama a DeepSeek: AI pracuje nad funkcemi z `queries.py` (vystavené přes API a OpenAPI pro Open WebUI),
@@ -127,8 +129,8 @@ Přesné schéma je v `hlidac/db.py` (verze schématu v `PRAGMA user_version`, m
    - **Kde Hlídač běží (platí od 7. 12. 2026, nainstalováno 10. 12. 2026):** celý na vlastním Raspberry Pi 3B+
      (IP 192.168.1.101; 64bitový Raspberry Pi OS Lite, bez monitoru, SSH), stále zapnutém; Secondary DNS v routeru
      prázdné. Původní plán s herním PC (záložní DNS = router) je překonaný: herní PC Hlídač neprovozuje, později
-     jen lokální AI (fáze 4) přes API a AI-Agent-Hub (později `hlidac/hub/`); Hlídač na něm nikdy nezávisí, data
-     tečou jen PC → RPi. Postup instalace a obnovy: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
+     jen lokální AI (fáze 4) přes API a AI-Agent-Hub (později `hlidac/hub/`); Hlídač na něm nikdy nezávisí, Hub
+     data jen čte (opačným směrem jde jen kopie záloh na PC). Postup instalace a obnovy: [PRECHOD_NA_RASPBERRY.md](PRECHOD_NA_RASPBERRY.md).
      CI kontroluje, že všechny balíky z `requirements.lock` mají sestavení pro aarch64 (workflow `aarch64`, job `raspberry`, jen při změně knihoven a jednou týdně).
      Šifrování hesel a tokenů v DB **zrušeno** (14. 12. 2026, dřív priorita P2 auditu): klíč by ležel na stejné
      kartě; šifrované jsou zálohy, které kartu opouštějí (`sifra.py`).
