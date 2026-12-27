@@ -416,3 +416,19 @@ def test_zalohovat_ted_kopiruje_ve_vlakne(svc, flashka, monkeypatch):
             break
         time.sleep(0.05)
     assert any(n.endswith(".sifr") for n in files_in(flashka))
+
+
+def test_zmeskana_kopie_se_dozene(svc, flashka):
+    with logged_in(svc) as c:
+        set_copy(c, flashka)
+    pryc = flashka.with_name(flashka.name + "-pryc")
+    flashka.rename(pryc)                                   # cíl nedostupný (vypnuté PC)
+    path = svc.backup_if_due(force=True)
+    pryc.rename(flashka)
+    svc.copy_missed_backup()
+    copy = flashka / (path.name + ".sifr")
+    assert copy.is_file()
+    assert not svc.db.get_setting("backup_copy_error")
+    stamp = copy.stat().st_mtime_ns
+    svc.copy_missed_backup()                               # podruhé se nepřepisuje
+    assert copy.stat().st_mtime_ns == stamp

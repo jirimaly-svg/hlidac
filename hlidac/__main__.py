@@ -211,7 +211,9 @@ class Services:
             except Exception:
                 log.exception("Údržba selhala")
             try:
-                self.backup_if_due(copy_wait=False)    # zaseknutá flashka nesmí zastavit údržbu
+                # zaseknutá flashka nesmí zastavit údržbu; když se záloha teď nedělala, dohnat zmeškanou kopii
+                if not self.backup_if_due(copy_wait=False):
+                    self.copy_missed_backup(wait=False)
             except Exception:
                 log.exception("Kontrola zálohy selhala")
             if not self.cfg.trial:      # zkušební verze běží jen občas a upozornění má vypnutá
@@ -290,18 +292,31 @@ class Services:
         self._copy_backup(path, copy_wait)
         return path
 
-    def _copy_backup(self, path, wait: bool) -> None:
+    def copy_missed_backup(self, wait: bool = True) -> None:
+        """Cíl kopie nemusí být dostupný pořád (vypnuté PC, vytažená flashka): když v něm nejnovější
+        záloha chybí, zkopíruje ji dodatečně."""
+        from . import backup
+        regular = [b for b in backup.list_backups(self.cfg.home) if b["kind"] == "hlidac"]
+        if regular:
+            self._copy_backup(self.cfg.home / backup.DIR_NAME / regular[0]["name"], wait, only_missing=True)
+
+    def _copy_backup(self, path, wait: bool, only_missing: bool = False) -> None:
         """Volitelná šifrovaná kopie na flashku. Chyba jen do Stavu, záloha na kartě platí. Zaseknuté USB
         (zápis visí) drží jen vlákno kopie; další kopie se do té doby nespustí."""
         from . import backup
         if not (self.db.get_setting(backup.S_COPY_DIR) or "").strip():
             return
         if not self._copy_lock.acquire(blocking=False):
+            if only_missing:        # kopie právě běží, není co hlásit
+                return
             self.db.set_setting(backup.S_COPY_ERROR, "předchozí kopie ještě běží (zaseknutá flashka?)")
             return
 
         def run():
             try:
+                # dotaz na cíl patří do vlákna: nedostupný síťový disk ho může na chvíli zdržet
+                if only_missing and backup.has_copy(self.db, path):
+                    return
                 backup.copy_after_backup(self.db, path, self.cfg.db_path, self.cfg.backup_keep)
             except Exception:
                 log.exception("Kopie zálohy do adresáře selhala")
