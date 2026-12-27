@@ -375,6 +375,15 @@ def prune_copies(dest: Path, keep: int, protect: str | None = None) -> int:
     return removed
 
 
+def has_copy(db, src: Path) -> bool:
+    """Je už šifrovaná kopie zálohy `src` v nastaveném adresáři? Nedostupný adresář = není."""
+    dest = (db.get_setting(S_COPY_DIR) or "").strip()
+    try:
+        return bool(dest) and (Path(dest) / (Path(src).name + sifra.SUFFIX)).is_file()
+    except OSError:
+        return False
+
+
 def copy_after_backup(db, src: Path, db_path: Path, keep: int) -> str | None:
     """Po denní záloze: kopie do nastaveného adresáře, je-li zapnutá. Výsledek zapíše do settings,
     vrací chybu (None = kopie proběhla, nebo je vypnutá). Nikdy nevyhodí výjimku."""

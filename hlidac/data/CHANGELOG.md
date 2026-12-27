@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.43.8 – 27. 12. 2026
+
+- **Zmeškaná kopie zálohy se dožene:** když v době denní zálohy nebyl cíl kopie dostupný (vypnuté PC, vytažená flashka), Hlídač to nově zkouší každou hodinu znovu a nejnovější zálohu zkopíruje, jakmile to jde. Do té doby Stav systému ukazuje chybu kopie.
+
 ## 1.43.7 – 25. 12. 2026
 
 - **Přihlášení k routeru MR600 s novým firmwarem, druhý pokus:** po 1.43.6 router klíč přijal, ale odmítl samotné přihlášení (chyba 71234), protože nový firmware šifruje i přihlášení a další požadavky jinak (AES-GCM, podpis na křivce P-256). Hlídač to nově dělá stejně jako webová stránka routeru. Starší firmware funguje dál beze změny. Čtení údajů po přihlášení je zatím odhad podle staršího postupu: jestli to na tvém routeru projde, ukážou až logy. Internet a DNS to neovlivňuje.
