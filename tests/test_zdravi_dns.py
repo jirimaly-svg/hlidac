@@ -208,3 +208,16 @@ def test_stara_hlaska_o_pomalem_dns_zustava():
                                                        "backups": {"downloaded": NOW}}, NOW))
     over = {"proces": {"rss": 400_000_000}, "prahy": {"rss_mb": 300}, "backups": {"downloaded": NOW}}
     assert any("400 MB" in i for i in sysinfo.issues(over, NOW))
+
+
+def test_rozpad_po_hodinach(svc):
+    hour = (NOW // 3600) * 3600
+    with svc.db.session() as conn:
+        _q(conn, "a.cz", 40, ts=hour - 7200 + 10, n=9)
+        _q(conn, "a.cz", 3000, rcode="SERVFAIL", ts=hour - 7200 + 20)
+        _q(conn, "a.cz", 700, ts=hour - 3600 + 10, n=4)
+        r = dns_rozbor.analyze(conn, NOW - 86400, timeout_s=3.0)
+    assert [h["ts"] for h in r["hours"]] == [hour - 7200, hour - 3600]
+    first, second = r["hours"]
+    assert (first["count"], first["timeouts"], first["timeout_pct"], first["p50"]) == (10, 1, 10.0, 40)
+    assert (second["count"], second["timeouts"], second["p95"]) == (4, 0, 700)

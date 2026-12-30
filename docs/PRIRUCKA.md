@@ -459,6 +459,9 @@ Od verze 1.17.0 Hlídač dotaz, na který router do 1 s neodpoví, pošle router
 paket tak nečeká celé 3 s; celkově se nečeká déle než dřív. Rozbor ukazuje, kolikrát se to od startu stalo
 a kolikrát pak odpověď přišla dřív než za 3 s. Vypnout jde v `hlidac.toml`: v sekci `[dns]` řádek `opakovat = false` a restart.
 
+Tabulka **Po hodinách** ukazuje totéž pro jednotlivé hodiny, takže je vidět, jestli pomalé DNS přichází jen
+v určitou dobu (zahlcené LTE), nebo trvá pořád.
+
 ## Blokování reklam a sledování
 
 Volitelné, ve výchozím stavu vypnuté. Zablokovaná doména dostane od Hlídače adresu 0.0.0.0; při jakékoli chybě
