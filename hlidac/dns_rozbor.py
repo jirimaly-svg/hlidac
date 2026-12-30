@@ -8,8 +8,8 @@ Co měří ``dns_queries.latency_ms`` (zapisuje ``dns_sensor.py``, tady se jen �
 Chybí v ní jen práce Hlídače před přeposláním (rozhodnutí o blokování) a po něm.
 
 Počítá se v hodinové údržbě (``health.hourly``), výsledek se ukládá do settings (``dns_rozbor``).
-Levně i na Raspberry Pi 3B+: dva průchody 24 h přes index ``ix_q_ts`` s GROUP BY do košů po 10 ms
-(z desítek tisíc dotazů zbudou řádky „doména × kód × koš“), percentily se dopočítají z histogramů.
+Levně i na Raspberry Pi 3B+: tři průchody 24 h přes index ``ix_q_ts`` s GROUP BY do košů po 10 ms
+(z desítek tisíc dotazů zbudou řádky „doména/zařízení/hodina × kód × koš“), percentily se dopočítají z histogramů.
 """
 from __future__ import annotations
 
@@ -134,6 +134,15 @@ def analyze(conn, since: int, timeout_s: float = 3.0, upstream_ms: int | None = 
     cls = sorted(({"ip": ip, **h.summary(), "fail": cl_fail.get(ip, 0)} for ip, h in clients.items()),
                  key=lambda x: x["count"], reverse=True)[:TOP_CLIENTS]
 
+    hours: dict[int, Hist] = defaultdict(Hist)
+    hr_to: dict[int, int] = defaultdict(int)
+    for hour, rcode, lat, c in conn.execute(
+            f"SELECT q.ts / 3600 AS h, q.rcode, {b} AS b, COUNT(*) FROM dns_queries q "
+            f"WHERE q.ts >= ? AND q.latency_ms IS NOT NULL GROUP BY h, q.rcode, b", (since,)):
+        hours[hour].add(lat, c)
+        if _group(rcode, lat, timeout_ms) == "timeout":
+            hr_to[hour] += c
+
     out = {
         "since": since, "timeout_ms": int(timeout_s * 1000), "total": total, "measured": measured,
         "blocked": blocked,
@@ -145,6 +154,8 @@ def analyze(conn, since: int, timeout_s: float = 3.0, upstream_ms: int | None = 
         "domains": doms[:TOP_DOMAINS],
         "suffixes": sufs[:TOP_SUFFIXES],
         "clients": cls,
+        "hours": [{"ts": h * 3600, **hours[h].summary(), "timeouts": hr_to.get(h, 0),
+                   "timeout_pct": _pct(hr_to.get(h, 0), hours[h].n)} for h in sorted(hours)],
         "qtypes": sorted(({"qtype": t, **h.summary(), "fail": qt_fail.get(t, 0)} for t, h in qt.items()),
                          key=lambda x: (x["fail"], x["count"]), reverse=True),
         "upstream_ms": upstream_ms, "upstream_src": upstream_src,

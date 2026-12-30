@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.44.0 – 30. 12. 2026
+
+- **DNS po hodinách:** na stránce Stav v části „Proč je DNS pomalé“ je nová rozbalovací tabulka. Pro každou hodinu z posledních 24 ukazuje počet dotazů, medián, 95 % a kolik dotazů zůstalo bez odpovědi. Je z ní vidět, jestli DNS zpomaluje jen v některou dobu (třeba večer), nebo pořád. Naplní se při nejbližším hodinovém přepočtu.
+
 ## 1.43.8 – 27. 12. 2026
 
 - **Zmeškaná kopie zálohy se dožene:** když v době denní zálohy nebyl cíl kopie dostupný (vypnuté PC, vytažená flashka), Hlídač to nově zkouší každou hodinu znovu a nejnovější zálohu zkopíruje, jakmile to jde. Do té doby Stav systému ukazuje chybu kopie.
