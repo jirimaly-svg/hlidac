@@ -273,7 +273,7 @@ class Recorder:
     # -- vnitřek
     # Události se sbírají FLUSH_SECONDS a zapíšou najednou. Dřív se zapisovalo každou sekundu, a každý
     # zápis do SQLite přepíše celé stránky na SD kartu (3,2 GB za den). DNS odpovědi to nezdrží.
-    FLUSH_SECONDS = 15.0
+    FLUSH_SECONDS = 60.0
     MAX_BATCH = 5000
 
     def _next_batch(self) -> list[QueryEvent]:

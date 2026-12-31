@@ -161,6 +161,10 @@ class Services:
                 check_startup_gap(self.db)
             except Exception:
                 log.exception("Kontrola mezery v běhu selhala")
+        try:
+            self.db.hold()                  # méně zápisů na SD kartu
+        except Exception:
+            log.exception("Spojení s databází se nepodařilo podržet (jen víc zápisů na kartu)")
         self.health.start()
         self.recorder.start()
         self.dns.start()
@@ -193,6 +197,7 @@ class Services:
             if s:
                 s.stop()
         self.recorder.stop()
+        self.db.release()
 
     def _maintenance(self) -> None:
         # první údržba krátce po startu (po restartu či aktualizaci nemusí Hlídač běžet celou hodinu), pak každou hodinu

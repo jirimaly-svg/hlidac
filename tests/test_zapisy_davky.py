@@ -48,7 +48,23 @@ def test_pri_vypinani_se_davka_zapise_hned():
     assert time.monotonic() - t < 2
 
 
-def test_vychozi_interval_v_produkci_je_15_s():
+def test_vychozi_interval_v_produkci_je_60_s():
     import importlib
     src = (importlib.util.find_spec("hlidac.store").origin)
-    assert "FLUSH_SECONDS = 15.0" in open(src, encoding="utf-8").read()
+    assert "FLUSH_SECONDS = 60.0" in open(src, encoding="utf-8").read()
+
+
+def test_drzene_spojeni_neprelevá_wal_po_kazde_session(tmp_path):
+    from hlidac.db import Database
+    db = Database(tmp_path / "h.db")
+    db.init()
+    wal = tmp_path / "h.db-wal"
+    db.set_setting("a", "1")
+    assert not wal.exists()          # bez drženého spojení se WAL po zavření přelije a smaže
+    db.hold()
+    db.set_setting("a", "2")
+    assert wal.exists() and wal.stat().st_size > 0
+    assert db.get_setting("a") == "2"
+    db.release()
+    assert not wal.exists()
+    assert db.get_setting("a") == "2"

@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.46.1 – 31. 12. 2026
+
+- **Méně zápisů na SD kartu:** Hlídač drží databázi otevřenou a DNS dotazy ukládá jednou za minutu místo
+  každých 15 sekund. Nové dotazy se proto ukážou až do minuty a při výpadku proudu může chybět poslední
+  minuta až dvě.
+
 ## 1.46.0 – 31. 12. 2026
 
 - Záloha na PC: herní PC si může samo stahovat šifrovanou zálohu Hlídače (po zapnutí a jednou denně,

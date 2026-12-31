@@ -26,6 +26,6 @@ def _no_ipv6_from_host(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def _rychly_zapis_davek(monkeypatch):
-    """Produkce sbírá DNS události 15 s (méně zápisů na SD); testy čekají na zápis kratší dobu."""
+    """Produkce sbírá DNS události 60 s (méně zápisů na SD); testy čekají na zápis kratší dobu."""
     from hlidac.store import Recorder
     monkeypatch.setattr(Recorder, "FLUSH_SECONDS", 0.1)
