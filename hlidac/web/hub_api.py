@@ -13,7 +13,7 @@ import time
 
 from fastapi import FastAPI, HTTPException
 
-from .. import __version__, queries, sensors, traffic, weather
+from .. import __version__, forecast, queries, sensors, traffic, weather
 
 SKRYTE_TYPY = {"sms"}              # upozornění s obsahem SMS se k Hubu nedostane ani jako titulek
 MAX_BODU = 1500                    # nejvíc bodů jedné řady (delší řady se prořeďují)
@@ -134,6 +134,16 @@ def register(app: FastAPI, ctx) -> None:
                         "related": rel})
         return out
 
+    def predpoved() -> list[dict]:
+        """Předpověď po dnech od dneška (opravená podle stanice, když už to jde). Bez souřadnic."""
+        if not weather.enabled(db):
+            return []
+        with db.session() as conn:
+            rows = forecast.correct(weather.forecast_rows(conn), forecast.load_model(db))
+        dnes = time.strftime("%Y-%m-%d")
+        klice = ("day", "tmin", "tmax", "tmin_adj", "tmax_adj", "precip", "snow", "gust", "prob", "desc")
+        return [{k: d.get(k) for k in klice} for d in weather.forecast_days(rows) if d["day"] >= dnes][:3]
+
     def pocasi(days: int) -> dict:
         with db.session() as conn:
             effect = weather.lte_effect(conn, days)
@@ -195,6 +205,13 @@ def register(app: FastAPI, ctx) -> None:
     def hub_power(days: int = 90):
         return vypadky_proudu(_meze(days, 1, 730))
 
+    def mereni_stanice():
+        """Vlastní stanice po hodinách za 72 h: z toho Hub počítá místní předpověď."""
+        with db.session() as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT ts, temp_c, humidity, pressure_hpa, wind_kmh, gust_kmh, precip_mm FROM weather "
+                "WHERE source='ecowitt' AND ts>? ORDER BY ts", (int(time.time()) - 72 * 3600,))]
+
     @app.get("/api/hub/snapshot")
     def hub_snapshot():
         """Jeden souhrn pro vyhodnocení (Hub se má ptát nejvýš jednou za 5–15 minut)."""
@@ -206,5 +223,6 @@ def register(app: FastAPI, ctx) -> None:
             return {"generated": int(time.time()), "status": stav(), "summary": summary,
                     "lte": lte_sum, "traffic": prenos, "alerts": upozorneni(24, False, 30),
                     "sensors": cidla(), "power_outages": vypadky_proudu(30),
-                    "weather": {"current": weather.current(db)}}
+                    "weather": {"current": weather.current(db), "forecast": predpoved(),
+                                "station_hours": mereni_stanice()}}
         return cache.get("snapshot", 60, spocti)

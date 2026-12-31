@@ -214,3 +214,27 @@ def test_prihlaseny_uzivatel_ctou_hub_i_bez_tokenu(svc, admin):
 
 def test_bez_hesla_do_gui_se_hub_nedostane_k_nicemu(svc):
     assert TestClient(_app(svc)).get("/api/hub/status", follow_redirects=False).status_code in (303, 401)
+
+
+def test_snapshot_nese_predpoved_po_dnech_bez_souradnic(svc, admin):
+    token = _token(admin)
+    svc.db.set_setting("weather_enabled", "1")
+    zitra = int(time.time()) + 86400
+    with svc.db.session() as conn:
+        conn.execute("INSERT INTO weather_forecast (ts, temp_c, precip_mm, gust_kmh, code, fetched) VALUES (?,?,?,?,?,?)",
+                     (zitra, -4.0, 1.5, 40.0, 3, int(time.time())))
+    w = hub_client(svc, token).get("/api/hub/snapshot").json()["weather"]
+    den = w["forecast"][0]
+    assert den["tmin"] == -4.0 and den["precip"] == 1.5 and den["gust"] == 40.0
+    assert "lat" not in str(w["forecast"])
+
+
+def test_snapshot_nese_hodiny_vlastni_stanice(svc, admin):
+    token = _token(admin)
+    ted = int(time.time())
+    with svc.db.session() as conn:
+        for ts, zdroj in ((ted - 3600, "ecowitt"), (ted - 3600, "open-meteo"), (ted - 80 * 3600, "ecowitt")):
+            conn.execute("INSERT INTO weather (ts, source, temp_c, pressure_hpa) VALUES (?,?,?,?)",
+                         (ts, zdroj, 1.5, 1012.0))
+    hodiny = hub_client(svc, token).get("/api/hub/snapshot").json()["weather"]["station_hours"]
+    assert [(h["ts"], h["temp_c"], h["pressure_hpa"]) for h in hodiny] == [(ted - 3600, 1.5, 1012.0)]
