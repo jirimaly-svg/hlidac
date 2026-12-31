@@ -5,7 +5,7 @@ Nejnovější verze je nahoře.
 
 ## 1.47.0 – 31. 12. 2026
 
-- **Předpověď pro Hub:** Hub na herním PC teď dostane i předpověď na tři dny (opravenou podle tvé stanice, až bude
+- **Předpověď pro Hub:** Hub na herním PC teď dostane i hodinová měření tvé stanice za 72 hodin a předpověď na tři dny (opravenou podle tvé stanice, až bude
   mít dost dat) a může ji popsat slovy. Upozornění na mráz a počasí dál posílá Hlídač sám.
 
 ## 1.46.2 – 31. 12. 2026

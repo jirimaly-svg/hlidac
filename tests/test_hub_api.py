@@ -227,3 +227,14 @@ def test_snapshot_nese_predpoved_po_dnech_bez_souradnic(svc, admin):
     den = w["forecast"][0]
     assert den["tmin"] == -4.0 and den["precip"] == 1.5 and den["gust"] == 40.0
     assert "lat" not in str(w["forecast"])
+
+
+def test_snapshot_nese_hodiny_vlastni_stanice(svc, admin):
+    token = _token(admin)
+    ted = int(time.time())
+    with svc.db.session() as conn:
+        for ts, zdroj in ((ted - 3600, "ecowitt"), (ted - 3600, "open-meteo"), (ted - 80 * 3600, "ecowitt")):
+            conn.execute("INSERT INTO weather (ts, source, temp_c, pressure_hpa) VALUES (?,?,?,?)",
+                         (ts, zdroj, 1.5, 1012.0))
+    hodiny = hub_client(svc, token).get("/api/hub/snapshot").json()["weather"]["station_hours"]
+    assert [(h["ts"], h["temp_c"], h["pressure_hpa"]) for h in hodiny] == [(ted - 3600, 1.5, 1012.0)]

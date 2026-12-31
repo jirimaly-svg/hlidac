@@ -205,6 +205,13 @@ def register(app: FastAPI, ctx) -> None:
     def hub_power(days: int = 90):
         return vypadky_proudu(_meze(days, 1, 730))
 
+    def mereni_stanice():
+        """Vlastní stanice po hodinách za 72 h: z toho Hub počítá místní předpověď."""
+        with db.session() as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT ts, temp_c, humidity, pressure_hpa, wind_kmh, gust_kmh, precip_mm FROM weather "
+                "WHERE source='ecowitt' AND ts>? ORDER BY ts", (int(time.time()) - 72 * 3600,))]
+
     @app.get("/api/hub/snapshot")
     def hub_snapshot():
         """Jeden souhrn pro vyhodnocení (Hub se má ptát nejvýš jednou za 5–15 minut)."""
@@ -216,5 +223,6 @@ def register(app: FastAPI, ctx) -> None:
             return {"generated": int(time.time()), "status": stav(), "summary": summary,
                     "lte": lte_sum, "traffic": prenos, "alerts": upozorneni(24, False, 30),
                     "sensors": cidla(), "power_outages": vypadky_proudu(30),
-                    "weather": {"current": weather.current(db), "forecast": predpoved()}}
+                    "weather": {"current": weather.current(db), "forecast": predpoved(),
+                                "station_hours": mereni_stanice()}}
         return cache.get("snapshot", 60, spocti)
