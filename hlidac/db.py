@@ -427,6 +427,22 @@ def migrate(conn, old_version: int) -> list[str]:
 class Database:
     def __init__(self, path: Path | str):
         self.path = str(path)
+        self._holder: sqlite3.Connection | None = None
+
+    def hold(self) -> None:
+        """Drží po dobu běhu jedno nečinné spojení. Bez něj je každá session() poslední spojení
+        a SQLite při zavření přelije WAL do hlavního souboru (checkpoint) a WAL smaže - na SD kartě
+        zbytečné zápisy po každé dávce. S ním přelévá jen po naplnění WAL (wal_autocheckpoint)."""
+        if self._holder is None:
+            conn = self.connect()
+            # spojení musí do databáze aspoň jednou sáhnout; dočtený SELECT nedrží zámek
+            conn.execute("SELECT 1 FROM settings LIMIT 1").fetchall()
+            self._holder = conn
+
+    def release(self) -> None:
+        conn, self._holder = self._holder, None
+        if conn is not None:
+            conn.close()
 
     def connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
