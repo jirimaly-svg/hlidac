@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.46.0 – 31. 12. 2026
+
+- Záloha na PC: herní PC si může samo stahovat šifrovanou zálohu Hlídače (po zapnutí a jednou denně,
+  drží jich 8). Zapneš ji na stránce Zálohy. Potvrzené uložení se počítá jako záloha mimo kartu.
+
 ## 1.45.0 – 31. 12. 2026
 
 - **Grafy herního PC:** na stránce Čidla má PC čtyři samostatné grafy (teploty, ventilátory, vytížení, příkon) místo jednoho nečitelného a hodnoty mají české názvy s jednotkami. Naměřená data se nemění.

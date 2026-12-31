@@ -499,9 +499,12 @@ neobnoví: nejdřív ji aktualizuj, nebo zálohu stáhni se zaškrtnutým „bez
 
 **Záloha mimo kartu.** Zálohy ve `zalohy` leží na stejné SD kartě jako databáze. Stránka **Stav systému** proto ukazuje,
 jedním řádkem, kdy byla záloha naposledy mimo kartu (podrobnosti na stránce Zálohy), a když je to víc než 7 dní (nebo nikdy), pošle Hlídač upozornění
-„Stav Hlídače“ – nejvýš jednou za týden. Mimo kartu se záloha dostane dvěma způsoby:
+„Stav Hlídače“ – nejvýš jednou za týden. Mimo kartu se záloha dostane třemi způsoby:
 
 - **stažením** (Zálohy → Stáhnout),
+- **stahováním na PC**: Zálohy → Záloha na PC → Zapnout a vydat token, pak na PC skript
+  `deploy/instalace-zaloh.sh` z repozitáře AI-Agent-Hub. PC si po zapnutí a jednou denně stáhne šifrovanou
+  zálohu a drží jich 8; jako záloha mimo kartu se počítá až po potvrzeném uložení,
 - **kopií na flashku**: v poli „Kopírovat zálohy také do adresáře“ zadej `/media/hlidac-zaloha` a heslo do Hlídače.
   Po každé denní záloze se tam uloží jen šifrovaná kopie `.db.gz.sifr` (nikdy nešifrovaná databáze) a drží se
   posledních 7. Šifruje se heslem do Hlídače platným v době vzniku kopie – při obnově ho vyplň jako „heslo zálohy“.

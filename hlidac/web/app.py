@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from .. import __version__, hubtoken, version_label, lte, traffic, wifi
+from .. import __version__, hubtoken, version_label, lte, traffic, wifi, zaloha_pc
 from ..categorize import CATEGORIES, PRIVACY_CATEGORIES
 
 WEB_DIR = Path(__file__).parent
@@ -380,6 +380,8 @@ def create_app(svc) -> FastAPI:
         if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request):
             return JSONResponse({"detail": "Požadavek nepřišel ze stránky Hlídače"}, status_code=403)
         bearer = _bearer(request)
+        if bearer is not None and path == zaloha_pc.PATH:
+            return await zaloha_guard(request, call_next, bearer)
         if bearer is not None and not path.startswith(PUBLIC_PATHS):
             return await hub_token_guard(request, call_next, bearer)
         if not path.startswith(PUBLIC_PATHS):
@@ -415,6 +417,30 @@ def create_app(svc) -> FastAPI:
             hubtoken.touch(db)
         except Exception:                     # chyba v ověření nikdy nesmí skončit výjimkou v middleware
             log.exception("Ověření tokenu Hubu selhalo")
+            return JSONResponse({"detail": "Ověření tokenu se nepodařilo"}, status_code=503)
+        return await call_next(request)
+
+    zaloha_limiter = LoginLimiter()   # vlastní: špatný token Hubu (stejná IP) nezablokuje zálohy
+
+    async def zaloha_guard(request: Request, call_next, token: str):
+        """Token pro stahování zálohy na PC: jen GET na jedinou cestu, z domácí sítě nebo Tailscale."""
+        client = client_addr(request)
+        try:
+            wait = zaloha_limiter.wait_seconds(client)
+            if wait:
+                return JSONResponse({"detail": "Příliš mnoho chybných pokusů"}, status_code=429,
+                                    headers={"Retry-After": str(wait)})
+            if not hubtoken.client_ok(db, client, key_ip=None):
+                return JSONResponse({"detail": "Z této adresy token neplatí"}, status_code=403)
+            if not zaloha_pc.verify(db, token):
+                zaloha_limiter.failed(client)
+                log.warning("Neplatný token zálohy z adresy %s", client)
+                return JSONResponse({"detail": "Neplatný token"}, status_code=401)
+            if request.method != "GET":
+                return JSONResponse({"detail": "Token zálohy dovoluje jen stažení"}, status_code=403)
+            request.state.zaloha_ok = True
+        except Exception:                     # chyba v ověření nikdy nesmí skončit výjimkou v middleware
+            log.exception("Ověření tokenu zálohy selhalo")
             return JSONResponse({"detail": "Ověření tokenu se nepodařilo"}, status_code=503)
         return await call_next(request)
 
@@ -467,6 +493,7 @@ def create_app(svc) -> FastAPI:
         if db.get_setting("backup_copy_key"):
             db.set_setting("backup_copy_key", "")
             db.set_setting("backup_copy_error", "nastav kopii znovu s heslem (heslo do Hlídače bylo nastaveno znovu)")
+        zaloha_pc.revoke(db)    # totéž pro stahování na PC: nový token se vydá na stránce Zálohy
         request.session.clear()
         request.session["sid"] = sessions.create()
         return RedirectResponse("/", status_code=303)
