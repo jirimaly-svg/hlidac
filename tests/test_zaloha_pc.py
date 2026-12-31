@@ -9,7 +9,9 @@ import pytest
 
 from hlidac import backup, hubtoken, sifra, zaloha_pc
 from hlidac.__main__ import Services
-from tests.test_hub_api import _app
+from hlidac.web import app as webapp
+
+_app = webapp.create_app
 
 PW = "dlouhe-heslo-123456"
 LAN = ("192.168.1.50", 1)
