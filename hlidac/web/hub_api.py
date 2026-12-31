@@ -13,7 +13,7 @@ import time
 
 from fastapi import FastAPI, HTTPException
 
-from .. import __version__, queries, sensors, traffic, weather
+from .. import __version__, forecast, queries, sensors, traffic, weather
 
 SKRYTE_TYPY = {"sms"}              # upozornění s obsahem SMS se k Hubu nedostane ani jako titulek
 MAX_BODU = 1500                    # nejvíc bodů jedné řady (delší řady se prořeďují)
@@ -134,6 +134,16 @@ def register(app: FastAPI, ctx) -> None:
                         "related": rel})
         return out
 
+    def predpoved() -> list[dict]:
+        """Předpověď po dnech od dneška (opravená podle stanice, když už to jde). Bez souřadnic."""
+        if not weather.enabled(db):
+            return []
+        with db.session() as conn:
+            rows = forecast.correct(weather.forecast_rows(conn), forecast.load_model(db))
+        dnes = time.strftime("%Y-%m-%d")
+        klice = ("day", "tmin", "tmax", "tmin_adj", "tmax_adj", "precip", "snow", "gust", "prob", "desc")
+        return [{k: d.get(k) for k in klice} for d in weather.forecast_days(rows) if d["day"] >= dnes][:3]
+
     def pocasi(days: int) -> dict:
         with db.session() as conn:
             effect = weather.lte_effect(conn, days)
@@ -206,5 +216,5 @@ def register(app: FastAPI, ctx) -> None:
             return {"generated": int(time.time()), "status": stav(), "summary": summary,
                     "lte": lte_sum, "traffic": prenos, "alerts": upozorneni(24, False, 30),
                     "sensors": cidla(), "power_outages": vypadky_proudu(30),
-                    "weather": {"current": weather.current(db)}}
+                    "weather": {"current": weather.current(db), "forecast": predpoved()}}
         return cache.get("snapshot", 60, spocti)
