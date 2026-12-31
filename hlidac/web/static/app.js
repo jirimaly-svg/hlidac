@@ -467,8 +467,16 @@ function drawSensor(canvasId, series, labels, outages) {
   // meteostanice: veličiny s různými jednotkami se nekreslí do jednoho grafu, ale po skupinách pod sebou
   const WEATHER = [["Vítr", ["wind_kmh", "gust_kmh"]], ["Srážky", ["rain_rate_mm"]], ["Sluneční záření a UV", ["solar_wm2", "uv"]]];
   const isWeather = keys.some((k) => WEATHER.some((g) => g[1].includes(k)));
+  // herní PC: procenta, stupně, otáčky a watty mají každé svůj graf
+  const PC = [["Teploty (°C)", "°C"], ["Ventilátory (ot/min)", "ot/min"], ["Vytížení (%)", "%"], ["Příkon (W)", "W"]];
+  const isPc = keys.includes("procesor_pct");
   let groups = [[null, keys]];
-  if (isWeather) {
+  if (isPc) {
+    const pcUnit = (k) => (k.endsWith("_rpm") ? "ot/min" : (labels[k] && labels[k][1]) || "");
+    groups = PC.map((g) => [g[0], keys.filter((k) => pcUnit(k) === g[1])])
+      .concat([["Ostatní", keys.filter((k) => !PC.some((g) => g[1] === pcUnit(k)))]])
+      .filter((g) => g[1].length);
+  } else if (isWeather) {
     const used = new Set(WEATHER.flatMap((g) => g[1]));
     groups = [["Teplota a vlhkost", keys.filter((k) => !used.has(k))]]
       .concat(WEATHER.map((g) => [g[0], keys.filter((k) => g[1].includes(k))])).filter((g) => g[1].length);
@@ -496,6 +504,9 @@ function drawSensor(canvasId, series, labels, outages) {
       const sc = { display: i < 2, position: i === 0 ? "left" : "right", grid: { display: i === 0 },
         title: { display: true, text: unit(k) || (labels[k] && labels[k][0]) || k } };
       if (isWeather && ["rain_rate_mm", "wind_kmh", "gust_kmh", "solar_wm2", "uv"].includes(k)) sc.beginAtZero = true;
+      if (isPc) {
+        if (unit(k) === "°C") { sc.suggestedMin = 20; sc.suggestedMax = 80; } else sc.beginAtZero = true;
+      }
       const vals = ax[1].flatMap((kk) => series[kk].map((p) => p[1])).filter((v) => v !== null && v !== undefined);
       if (MIN_SPAN[k] && vals.length) {
         const lo = Math.min(...vals), hi = Math.max(...vals);

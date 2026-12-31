@@ -3,6 +3,10 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.45.0 – 31. 12. 2026
+
+- **Grafy herního PC:** na stránce Čidla má PC čtyři samostatné grafy (teploty, ventilátory, vytížení, příkon) místo jednoho nečitelného a hodnoty mají české názvy s jednotkami. Naměřená data se nemění.
+
 ## 1.44.0 – 30. 12. 2026
 
 - **DNS po hodinách:** na stránce Stav v části „Proč je DNS pomalé“ je nová rozbalovací tabulka. Pro každou hodinu z posledních 24 ukazuje počet dotazů, medián, 95 % a kolik dotazů zůstalo bez odpovědi. Je z ní vidět, jestli DNS zpomaluje jen v některou dobu (třeba večer), nebo pořád. Naplní se při nejbližším hodinovém přepočtu.

@@ -91,6 +91,15 @@ METRICS = {
     # televizní signál DVB-T2 (tv.py, čidla tv-k<kanál>)
     "lock": ("naladěno", ""), "signal_dbm": ("síla signálu", "dBm"), "signal_pct": ("síla signálu", "%"),
     "cn_db": ("odstup signálu od šumu", "dB"), "ucb": ("neopravitelné chyby", ""), "quality": ("kvalita (0–3)", ""),
+    # herní PC (čidlo herni-pc posílá Hub)
+    "procesor_pct": ("procesor", "%"), "pamet_pct": ("paměť", "%"), "grafika_pct": ("grafika", "%"),
+    "pamet_grafiky_pct": ("grafická paměť", "%"), "disk_pct": ("zaplnění disku", "%"),
+    "teplota_procesoru": ("teplota procesoru", "°C"), "teplota_grafiky": ("teplota grafiky", "°C"),
+    "teplota_grafiky_max": ("nejteplejší místo grafiky", "°C"), "prikon_grafiky_w": ("příkon grafiky", "W"),
+    "ventilator_grafiky_rpm": ("ventilátor grafiky", "ot/min"),
+    "ventilator_procesoru_rpm": ("ventilátor procesoru", "ot/min"),
+    "ventilator_skrin1_rpm": ("ventilátor skříně 1", "ot/min"),
+    "ventilator_skrin2_rpm": ("ventilátor skříně 2", "ot/min"),
 }
 TV_PREFIX = "tv-k"             # čidla televizního signálu (tv.py)
 
