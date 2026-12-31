@@ -26,9 +26,6 @@ TOP_SUFFIXES = 8
 TOP_CLIENTS = 5
 LOCAL_SUFFIXES = {"loc", "local", "lan", "home", "internal", "localdomain", "intranet", "corp", "arpa"}
 GROUPS = ("NOERROR", "NXDOMAIN", "SERVFAIL", "timeout", "jiné")
-GROUP_LABELS = {"NOERROR": "odpověď (NOERROR)", "NXDOMAIN": "neexistuje (NXDOMAIN)",
-                "SERVFAIL": "chyba (SERVFAIL)", "timeout": "bez odpovědi (timeout)", "jiné": "jiné kódy",
-                "BLOCKED": "zablokované (vyřizuje Hlídač)"}
 SLOW_MS = 300                     # stejné číslo jako upozornění na stránce Stav (sysinfo.DNS_SLOW_P95_MS)
 
 

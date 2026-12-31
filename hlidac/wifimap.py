@@ -20,7 +20,6 @@ from pathlib import Path
 IMAGE_NAME = "mapa-wifi.img"
 IMAGE_MAX_BYTES = 8 * 1024 * 1024
 IMAGE_MAX_SIDE = 2000            # větší obrázek se zmenší (karta Raspberry Pi, data do mobilu)
-METER_METRIC = "wifi_dbm"
 METER_MAX_AGE = 90               # s – starší hodnota z měřidla neodpovídá místu, kde uživatel stojí
 RSSI_MIN, RSSI_MAX = -100, -20
 NOTE_MAX = 80
