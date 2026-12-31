@@ -3,6 +3,12 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.46.2 – 31. 12. 2026
+
+- **Zpevnění zabezpečení:** příliš velký požadavek na přihlašovací stránku se odmítne dřív, než se uloží na kartu;
+  limit chybných pokusů nejde obejít podvrženou hlavičkou; `sudo hlidac-vratit` nenačítá soubory z aktuální složky.
+- Zrušená stránka `/api/docs`, která načítala skripty z cizího serveru. Popis rozhraní zůstává na `/openapi.json`.
+
 ## 1.46.1 – 31. 12. 2026
 
 - **Méně zápisů na SD kartu:** Hlídač drží databázi otevřenou a DNS dotazy ukládá jednou za minutu místo

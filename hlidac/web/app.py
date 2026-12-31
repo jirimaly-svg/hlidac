@@ -18,7 +18,7 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -37,6 +37,45 @@ PUBLIC_PATHS = ("/login", "/setup", "/static")
 # ("testclient" je adresa testovacího klienta, ze sítě nikdy nepřijde).
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 SESSION_DAYS = 14
+# Přihlášení a první nastavení jsou dostupné bez hesla: větší tělo by se jinak celé odložilo do /tmp
+# (na Raspberry Pi karta nebo RAM) ještě před ověřením hesla.
+LOGIN_BODY_MAX = 64 * 1024
+LOGIN_BODY_PATHS = ("/login", "/setup")
+
+
+class LoginBodyLimit:
+    """Strop těla POSTu na /login a /setup podle skutečně přijatých bajtů (ne jen Content-Length)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope.get("method") != "POST"
+                or scope.get("path", "").rstrip("/") not in LOGIN_BODY_PATHS):
+            return await self.app(scope, receive, send)
+        parts, size, more = [], 0, True
+        while more:
+            message = await receive()
+            if message["type"] != "http.request":
+                return None                     # klient se odpojil
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > LOGIN_BODY_MAX:
+                response = PlainTextResponse("Příliš velký požadavek.", status_code=413)
+                return await response(scope, receive, send)
+            parts.append(chunk)
+            more = message.get("more_body", False)
+        body, sent = b"".join(parts), False
+
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return await self.app(scope, replay, send)
+
 log = logging.getLogger(__name__)
 LOGIN_WINDOW = 15 * 60          # okno pro počítání neúspěšných pokusů (s)
 LOGIN_MAX_PER_CLIENT = 5        # pokusů z jedné adresy v okně
@@ -287,7 +326,7 @@ def asset_version() -> str:
 
 def create_app(svc) -> FastAPI:
     """svc: objekt se službami (db, cfg, categorizer, recorder, dns, discovery)."""
-    app = FastAPI(title="Hlídač", version=__version__, docs_url="/api/docs", redoc_url=None)
+    app = FastAPI(title="Hlídač", version=__version__, docs_url=None, redoc_url=None)
     from ..webserver import mark_app
     mark_app(app)
     db = svc.db
@@ -448,6 +487,7 @@ def create_app(svc) -> FastAPI:
     # Zkušební verze má vlastní cookie, aby se na localhostu nepřepisovala s plnou instalací
     app.add_middleware(SessionMiddleware, secret_key=secret, same_site="strict",
                        max_age=SESSION_DAYS * 86400, session_cookie="hlidac_zkusebni" if trial else "hlidac_session")
+    app.add_middleware(LoginBodyLimit)
 
     def render(request: Request, name: str, **ctx):
         with db.session() as conn:

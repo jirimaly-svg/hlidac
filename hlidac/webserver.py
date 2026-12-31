@@ -68,7 +68,8 @@ class WebServer:
             reason = "server skončil"
             try:
                 config = uvicorn.Config(self._make_app(), host=cfg.web_host, port=cfg.web_port,
-                                        log_level="warning", log_config=None)
+                                        log_level="warning", log_config=None,
+                                        proxy_headers=False)   # X-Forwarded-For nesmí obejít limit pokusů
                 self.server = uvicorn.Server(config)
                 if self._stop.is_set():
                     break

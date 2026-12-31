@@ -14,6 +14,7 @@
 # zkontroluje DNS i web a když ani ta nefunguje, vrátí zpět tu dosavadní.
 set -uo pipefail
 umask 022
+cd /   # root nikdy neimportuje Python z aktuální složky (sudo hlidac-vratit)
 
 REPO=jirimaly-svg/hlidac
 DATA_DIR=/var/lib/hlidac

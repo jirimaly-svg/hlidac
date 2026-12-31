@@ -633,7 +633,7 @@ Zprávy v routeru zůstávají beze změny.
 
 ## API
 
-Všechna data jsou dostupná i jako JSON (po přihlášení), dokumentace je na http://localhost:8080/api/docs.
+Všechna data jsou dostupná i jako JSON (po přihlášení), popis rozhraní je na http://localhost:8080/openapi.json.
 Na API se ve fázi 4 napojí lokální AI (Ollama + DeepSeek), např. `/api/devices/{id}/activity`
 pro otázku „Co dnes dělala moje televize?“.
 

@@ -24,7 +24,6 @@ BLOCKABLE = ("ads", "tracking", "telemetry", "malware")
 SET_CATEGORIES = "dns_block_categories"     # "ads,tracking"; prázdné = blokování vypnuté
 SET_ALLOW = "dns_block_allow"               # domény po řádcích
 SET_PAUSE = "dns_block_pause_until"         # unix čas
-BLOCK_TTL = 60
 # Hlídač se na RPi ptá DNS sám sebe: stažený seznam nesmí zablokovat jeho aktualizace, návrat verze,
 # stažení opraveného seznamu ani upozornění.
 BUILTIN_ALLOW = frozenset({
