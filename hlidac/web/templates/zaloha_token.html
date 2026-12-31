@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Token pro zálohu na PC{% endblock %}
+{% block content %}
+<h1>Token pro zálohu na PC</h1>
+<div class="sub">Zobrazí se jen teď. Hlídač si pamatuje jen jeho otisk.</div>
+<div class="panel">
+  <p><span class="mono" style="user-select:all;word-break:break-all">{{ token }}</span></p>
+  <p>Na PC spusť <span class="mono">sudo bash ~/AI-Agent-Hub/deploy/instalace-zaloh.sh</span> a token vlož, až se na
+    něj skript zeptá. Nepatří do příkazu, do chatu ani do gitu.</p>
+  <p class="small muted">Starý token tímto přestal platit.</p>
+  <p><a class="btn" href="/zalohy#pc">Hotovo</a></p>
+</div>
+{% endblock %}

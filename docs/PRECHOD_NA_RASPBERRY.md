@@ -297,27 +297,10 @@ Flashku tam připojte natrvalo přes `/etc/fstab` (v SSH na Raspberry Pi):
 
 Bez připojené flashky Hlídač do adresáře nic nezapíše (adresář je pak na SD kartě a to Hlídač pozná) a Stav systému ukáže chybu.
 
-### Kopie záloh na PC s Linuxem
+### Záloha na PC s Linuxem
 
-> **Neověřeno na hardwaru.** PC ještě Hlídač nezkoušel; po nastavení zkontrolujte na stránce Stav systému řádek
-> „Kopie do …“, jednou se zapnutým a jednou s vypnutým PC.
-
-Místo flashky jde do stejného adresáře připojit složku z PC (NFS). Používá se buď flashka, nebo PC, ne obojí.
-PC potřebuje v routeru rezervovanou IP.
-
-1. Na PC: `sudo apt install nfs-kernel-server`, pak
-   `sudo mkdir -p /srv/hlidac-zaloha && sudo chown 1000:1000 /srv/hlidac-zaloha && sudo chmod 700 /srv/hlidac-zaloha`.
-2. Na PC do `/etc/exports` přidat řádek (IP Raspberry Pi) a spustit `sudo exportfs -ra`:
-   `/srv/hlidac-zaloha 192.168.1.101(rw,sync,no_subtree_check,all_squash,anonuid=1000,anongid=1000)`
-3. Na Raspberry Pi: `sudo apt install nfs-common` a do `/etc/fstab` jeden řádek (IP počítače):
-   `IP_PC:/srv/hlidac-zaloha  /media/hlidac-zaloha  nfs  nofail,_netdev,x-systemd.automount,soft,timeo=100,retrans=2  0  0`
-4. `sudo systemctl daemon-reload && sudo systemctl restart remote-fs.target hlidac`, pak v Hlídači nastavit kopii
-   stejně jako u flashky (bod 4 výše).
-
-`nofail` je i tady povinné. Vypnuté PC nevadí: Stav systému ukáže chybu kopie a Hlídač ji dožene do hodiny po tom,
-co bude PC dostupné.
-
----
+PC si zálohu stahuje samo, na Raspberry Pi se nic nepřipojuje: viz
+[Příručka, „Záloha mimo kartu“](PRIRUCKA.md) (stahování na PC).
 
 ## G. Když Raspberry Pi selže
 

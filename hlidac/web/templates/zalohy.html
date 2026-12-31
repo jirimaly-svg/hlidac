@@ -78,6 +78,21 @@
     jako „heslo zálohy“. Po změně hesla jdou starší kopie otevřít jen starým heslem. Když flashka není připojená, nic se
     nezapíše (ani na kartu), jen to ukáže stránka Stav. Prázdné pole = kopie vypnutá.</p>
 
+  <h2 style="margin-top:16px" id="pc">Záloha na PC</h2>
+  <p>PC si po zapnutí a pak jednou denně samo stáhne nejnovější zálohu (šifrovanou heslem do Hlídače) a drží
+    jich 8. Hlídač na PC nezávisí.</p>
+  <p class="small">Stav: {% if not pc.active %}vypnuto.{% else %}{% if pc.confirmed %}PC má uloženou zálohu z {{ pc.confirmed|ts }}.{% else %}token je vydaný, PC zatím žádnou zálohu nepotvrdilo.{% endif %}
+    {% if not pc.key_ok %}<span style="color:var(--high)">Klíč nesedí k současnému heslu – vydej nový token.</span>{% endif %}{% endif %}</p>
+  <form method="post" action="/settings/pcbackup/token" class="row">
+    <label class="sr-only" for="pc-pw">Heslo do Hlídače</label>
+    <input id="pc-pw" type="password" name="password" placeholder="heslo do Hlídače" autocomplete="current-password" style="width:150px">
+    <button class="btn small">{{ 'Vydat nový token' if pc.active else 'Zapnout a vydat token' }}</button>
+    {% if pc.active %}<button class="btn small" formaction="/settings/pcbackup/revoke">Vypnout</button>{% endif %}
+  </form>
+  <p class="small muted">Kdo by soubor z PC získal, může heslo zkoušet uhádnout – a záloha obsahuje heslo k routeru
+    i token Telegramu. Použij dlouhé heslo do Hlídače (14 a více znaků). Zapomenuté heslo = zálohy nejdou otevřít.
+    Po obnově ze zálohy platí token z doby zálohy; zrušil-li jsi token kvůli úniku, zruš ho po obnově znovu.</p>
+
   <h2 style="margin-top:16px" id="obnova">Obnova ze zálohy / přenos na jiný počítač</h2>
   <form method="post" action="/settings/backup/restore" enctype="multipart/form-data" class="row"
         onsubmit="return confirm('Nahradit všechna data Hlídače obsahem zálohy? Současný stav se předtím uloží jako záloha.')">

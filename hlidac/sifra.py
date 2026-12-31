@@ -117,6 +117,11 @@ def encrypt_stream_key(src_path, blob: bytes) -> Iterator[bytes]:
     return _encrypt_header(src_path, header, _file_key(master, file_salt), _ZERO_PREFIX)
 
 
+def encrypted_len_key(size: int) -> int:
+    """Délka výstupu encrypt_stream_key pro soubor o `size` bajtech (délka bloku 4 B + značka 16 B)."""
+    return HEADER_LEN2 + size + (_LEN.size + TAG_LEN) * max(1, -(-size // CHUNK))
+
+
 def _encrypt(src_path, salt: bytes, key: bytes, prefix: bytes) -> Iterator[bytes]:
     header = MAGIC + _PARAMS.pack(VERSION, SCRYPT_N, SCRYPT_R, SCRYPT_P, salt, prefix)
     return _encrypt_header(src_path, header, key, prefix)

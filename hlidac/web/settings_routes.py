@@ -10,9 +10,10 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response,
+                               StreamingResponse)
 
-from .. import backup, fwcheck, hubtoken, notify, sifra, weby
+from .. import backup, fwcheck, hubtoken, notify, sifra, weby, zaloha_pc
 from ..categorize import CATEGORIES
 from ..lists import recategorize_all, update_source
 from . import kontext
@@ -49,7 +50,7 @@ def register(app: FastAPI, ctx) -> None:
     def backups_page(request: Request, msg: str | None = None):
         """Zálohy databáze, kopie do adresáře (flashka) a obnova (do 1.23.0 v Nastavení, stejná id
         oddílů). Formuláře posílají dál na /settings/backup/… (adresy ani ověření hesla se nemění)."""
-        resp = render(request, "zalohy.html", cfg=svc.cfg, msg=msg, **k.zalohy(),
+        resp = render(request, "zalohy.html", cfg=svc.cfg, msg=msg, **k.zalohy(), pc=zaloha_pc.status(db),
                       restored=getattr(svc, "restored", False), under_systemd=running_as_service())
         resp.headers["Cache-Control"] = "no-store"     # formuláře s heslem, adresář kopie
         return resp
@@ -214,6 +215,68 @@ def register(app: FastAPI, ctx) -> None:
         fname = name + sifra.SUFFIX
         return StreamingResponse(chunks, media_type="application/octet-stream",
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+    # ------------------------------------------------------------------ stahování na PC (1.46.0)
+    plna_stazeni: list[float] = []      # strop: web běží ve stejném procesu jako DNS
+
+    @app.get(zaloha_pc.PATH)
+    def backup_for_pc(request: Request):
+        if not getattr(request.state, "zaloha_ok", False):      # přihlášená relace nestačí
+            return JSONResponse({"detail": "Chybí token zálohy"}, status_code=401)
+        items = zaloha_pc.regular_backups(svc.cfg.home)
+        have = (request.headers.get("if-none-match") or "").strip().strip('"')
+        for b in items:
+            if b["name"] == have:
+                zaloha_pc.confirm(db, b["ts"])      # PC ji má uloženou
+        if not items:
+            return JSONResponse({"detail": "Zatím žádná záloha"}, status_code=404)
+        if items[0]["name"] == have:
+            return Response(status_code=304, headers={"ETag": f'"{have}"'})
+        blob = zaloha_pc.key_blob(db)
+        if not blob:
+            return JSONResponse({"detail": "Klíč nesedí k heslu – vydej na stránce Zálohy nový token"},
+                                status_code=409)
+        now = time.time()
+        plna_stazeni[:] = [t for t in plna_stazeni if now - t < 3600]
+        if len(plna_stazeni) >= 6:
+            return JSONResponse({"detail": "Příliš mnoho stažení"}, status_code=429,
+                                headers={"Retry-After": "3600"})
+        name = items[0]["name"]
+        path = backup.backup_path(svc.cfg.home, name)
+        try:
+            if not path:
+                raise FileNotFoundError(name)
+            length = sifra.encrypted_len_key(path.stat().st_size)
+            chunks = sifra.encrypt_stream_key(path, blob)
+        except Exception as e:      # noqa: BLE001 - smazaná mezitím, chybí knihovna; podrobnosti ven nesmí
+            log.warning("Zálohu pro PC nešlo připravit: %s", type(e).__name__)
+            return JSONResponse({"detail": "Zálohu teď nešlo připravit"}, status_code=503)
+        plna_stazeni.append(now)
+        return StreamingResponse(chunks, media_type="application/octet-stream",
+                                 headers={"ETag": f'"{name}"', "Content-Length": str(length),
+                                          "Cache-Control": "no-store"})
+
+    @app.post("/settings/pcbackup/token")
+    def pc_token_new(request: Request, password: str = Form("")):
+        err = check_password(request, password)
+        if err:
+            return _bak(f"Token se nevytvořil: {err} Zadej heslo do Hlídače.")
+        try:
+            token = zaloha_pc.generate(db, password)
+        except Exception as e:      # noqa: BLE001 - heslo ani podrobnosti ven nesmí
+            log.warning("Klíč pro zálohu na PC nešlo připravit: %s", type(e).__name__)
+            return _bak("Token se nevytvořil: klíč pro šifrování nešlo připravit")
+        resp = render(request, "zaloha_token.html", token=token)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    @app.post("/settings/pcbackup/revoke")
+    def pc_token_revoke(request: Request, password: str = Form("")):
+        err = check_password(request, password)
+        if err:
+            return _bak(f"Token se nezrušil: {err} Zadej heslo do Hlídače.")
+        zaloha_pc.revoke(db)
+        return _bak("Stahování na PC je vypnuté, token přestal platit. Soubory na PC zůstaly.")
 
     @app.post("/settings/backup/restore")
     def backup_restore(request: Request, file: UploadFile = File(...), gui_password: str = Form(""),
@@ -666,6 +729,11 @@ def register(app: FastAPI, ctx) -> None:
             except Exception as e:      # noqa: BLE001
                 log.warning("Klíč pro kopii záloh nešlo obnovit: %s", type(e).__name__)
                 db.set_setting(backup.S_COPY_KEY, "")
+        if zaloha_pc.active(db):                # stahování na PC se dál šifruje novým heslem
+            try:
+                zaloha_pc.rekey(db, new)
+            except Exception as e:      # noqa: BLE001 - klíč nesedí k heslu, takže se nevydá nic
+                log.warning("Klíč pro zálohu na PC nešlo obnovit: %s", type(e).__name__)
         sessions.drop_others(request.session.get("sid"))  # ostatní zařízení se musí přihlásit znovu
         return RedirectResponse("/settings?msg=Heslo+změněno+(ostatní+zařízení+byla+odhlášena)",
                                 status_code=303)

@@ -53,10 +53,10 @@ def parse_ip(text: str) -> str | None:
         return None
 
 
-def client_ok(db, ip: str) -> bool:
+def client_ok(db, ip: str, key_ip: str | None = KEY_IP) -> bool:
     """Token se přijímá jen z domácí sítě, z localhostu a z Tailscale (100.64.0.0/10);
     je-li zadaná adresa Hubu, jen z ní."""
-    only = db.get_setting(KEY_IP) or ""
+    only = (db.get_setting(key_ip) or "") if key_ip else ""
     if ip in LOCAL_NAMES:
         return not only
     try:
