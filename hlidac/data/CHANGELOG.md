@@ -3,6 +3,11 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.49.0 – 1. 1. 2027
+
+- **Hub dostane počasí po dnech:** tlak, nejnižší a nejvyšší teplotu a nejsilnější poryv z vlastní stanice. Hub z toho
+  na PC skládá stránku „Počasí a pohoda“. Hlídač sám se nijak jinak nemění.
+
 ## 1.48.0 – 1. 1. 2027
 
 - **Tiché selhání se ohlásí:** když se celá domácnost šest hodin neptá Hlídače na DNS, ačkoli se v tu dobu

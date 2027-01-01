@@ -149,6 +149,17 @@ def register(app: FastAPI, ctx) -> None:
             effect = weather.lte_effect(conn, days)
         return {"current": weather.current(db), "lte_effect": effect}
 
+    def pocasi_po_dnech(days: int) -> list[dict]:
+        """Vlastní stanice po dnech (místní čas): z toho Hub skládá stránku Počasí a pohoda."""
+        od = time.strftime("%Y-%m-%d", time.localtime(time.time() - days * 86400))
+        with db.session() as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT date(ts,'unixepoch','localtime') AS day, COUNT(*) AS hours, "
+                "ROUND(AVG(pressure_hpa),1) AS pressure_avg, MIN(pressure_hpa) AS pressure_min, "
+                "MAX(pressure_hpa) AS pressure_max, MIN(temp_c) AS temp_min, MAX(temp_c) AS temp_max, "
+                "MAX(gust_kmh) AS gust_max FROM weather WHERE source='ecowitt' AND "
+                "date(ts,'unixepoch','localtime')>=? GROUP BY day ORDER BY day", (od,))]
+
     # ---------------------------------------------------------------- cesty
     @app.get("/api/hub/status")
     def hub_status():
@@ -200,6 +211,11 @@ def register(app: FastAPI, ctx) -> None:
     def hub_weather(days: int = 90):
         days = _meze(days, 7, 365)
         return cache.get(f"weather:{days}", 300, lambda: pocasi(days))
+
+    @app.get("/api/hub/weather/daily")
+    def hub_weather_daily(days: int = 62):
+        days = _meze(days, 1, 366)
+        return cache.get(f"weather_daily:{days}", 300, lambda: pocasi_po_dnech(days))
 
     @app.get("/api/hub/power/outages")
     def hub_power(days: int = 90):

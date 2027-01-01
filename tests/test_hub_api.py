@@ -238,3 +238,18 @@ def test_snapshot_nese_hodiny_vlastni_stanice(svc, admin):
                          (ts, zdroj, 1.5, 1012.0))
     hodiny = hub_client(svc, token).get("/api/hub/snapshot").json()["weather"]["station_hours"]
     assert [(h["ts"], h["temp_c"], h["pressure_hpa"]) for h in hodiny] == [(ted - 3600, 1.5, 1012.0)]
+
+
+def test_pocasi_po_dnech_jen_ze_stanice(svc, admin):
+    now = int(time.time())
+    with svc.db.session() as conn:
+        for ts, source, tlak, teplota in ((now, "ecowitt", 1010.0, 1.0), (now - 1, "ecowitt", 1000.0, -3.0),
+                                          (now - 2, "open-meteo", None, 40.0)):
+            conn.execute("INSERT INTO weather(ts, source, temp_c, pressure_hpa, gust_kmh) VALUES(?,?,?,?,?)",
+                         (ts, source, teplota, tlak, 30.0))
+    r = hub_client(svc, _token(admin)).get("/api/hub/weather/daily")
+    assert r.status_code == 200
+    dny = r.json()
+    assert sum(d["hours"] for d in dny) == 2          # Open-Meteo se nepočítá
+    assert max(d["temp_max"] for d in dny) == 1.0 and min(d["pressure_min"] for d in dny) == 1000.0
+    assert hub_client(svc).get("/api/hub/weather/daily").status_code in (401, 403)
