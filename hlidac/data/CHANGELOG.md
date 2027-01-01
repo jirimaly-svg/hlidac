@@ -3,6 +3,19 @@
 Číslo verze je jen pro přehled. Aktualizace se řídí ověřenou větví `stabilni` na GitHubu.
 Nejnovější verze je nahoře.
 
+## 1.48.0 – 1. 1. 2027
+
+- **Tiché selhání se ohlásí:** když se celá domácnost šest hodin neptá Hlídače na DNS, ačkoli se v tu dobu
+  obvykle ptá (aspoň v 5 ze 7 předchozích dnů), přijde jedno upozornění „Domácnost se neptá na DNS“. Zůstává v hlavním
+  přehledu, dokud se domácnost zase neptá. Jediné ptající se zařízení ticho zakryje. Zařízení, která obcházejí DNS,
+  hlásí dál jako dřív.
+- **Hlavní stránka hlásí, co se rozbilo:** když se nedaří posílat upozornění na Telegram nebo ntfy, když poslední
+  záloha selhala, když je předpověď počasí stará (nebo se nestáhla), nebo když se router třikrát za sebou nepřečte (předpověď se v době výpadku internetu neřeší).
+  Chyba odesílání zmizí až po první úspěšně odeslané zprávě. Vypnutá funkce se nehlásí.
+- **Noční výhled v denním souhrnu** (nové nastavení na stránce Upozornění, výchozí vypnuté): denní souhrn přidá
+  nejnižší noční teplotu, srážky, vítr a to, jestli ráno může být námraza na autě. Když předpověď chybí nebo je stará,
+  napíše to.
+
 ## 1.47.0 – 31. 12. 2026
 
 - **Předpověď pro Hub:** Hub na herním PC teď dostane i hodinová měření tvé stanice za 72 hodin a předpověď na tři dny (opravenou podle tvé stanice, až bude

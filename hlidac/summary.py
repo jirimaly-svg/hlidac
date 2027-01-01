@@ -5,7 +5,9 @@ device_traffic, lte_traffic, lte_measurements), takže jde ukázat i za starší
 Jednou týdně (pondělí ráno) se pošle do mobilu, na stránce Týdenní souhrny jsou poslední týdny.
 
 Volitelný denní souhrn (výchozí vypnutý): jednou denně v nastavenou hodinu za dnešek od půlnoci
-do odeslání. Za zmeškané dny se nic zpětně neposílá.
+do odeslání. Za zmeškané dny se nic zpětně neposílá. Volba „noční výhled“ (výchozí vypnutá) přidá
+do denního souhrnu noc od teď do 8:00 z uložené předpovědi (weather_forecast); když je předpověď
+stará nebo chybí, napíše to.
 """
 from __future__ import annotations
 
@@ -163,6 +165,10 @@ DAILY_HOUR = 20
 DAILY_TOP_DEVICES = 3
 DAILY_TOP_DOMAINS = 2
 DIGEST_MAX = 5                             # kolik méně důležitých upozornění vypsat jmenovitě
+NIGHT_END_HOUR = 8                         # noční výhled končí ráno v 8:00
+NIGHT_FROST_C = 1.0                        # nejníž v noci ≤ tohle a sucho → ráno možná námraza na autě
+NIGHT_DRY_MM = 0.5                         # méně srážek za noc se počítá jako sucho
+NIGHT_STALE = 3 * 3600                     # starší předpověď se nepoužije (Hlídač ji stahuje zhruba po hodině)
 
 
 def day_bounds(ts: float | None = None) -> tuple[int, int]:
@@ -235,6 +241,46 @@ def _kg(x: float, sign: bool = False) -> str:
     return s.replace(".", ",").replace("-", "−") + " kg"
 
 
+def night_outlook(conn, now: float) -> dict:
+    """Noc od `now` do 8:00 z uložené předpovědi. Jen čte. Když chybí nebo je stará: {"ok": False}."""
+    d = datetime.fromtimestamp(now)
+    morning = d.replace(hour=NIGHT_END_HOUR, minute=0, second=0, microsecond=0)
+    if morning.timestamp() <= now:
+        morning += timedelta(days=1)
+    end = int(morning.timestamp())
+    fetched = conn.execute("SELECT MAX(fetched) FROM weather_forecast").fetchone()[0] or 0
+    rows = conn.execute("SELECT temp_c, precip_mm, snow_cm, wind_kmh FROM weather_forecast "
+                        "WHERE ts>? AND ts<=? ORDER BY ts", (int(now), end)).fetchall()
+    temps = [r["temp_c"] for r in rows if r["temp_c"] is not None]
+    if not temps or now - fetched > NIGHT_STALE:
+        return {"ok": False}
+    precip = sum(r["precip_mm"] or 0 for r in rows)
+    snow = sum(r["snow_cm"] or 0 for r in rows)
+    wind = max((r["wind_kmh"] or 0 for r in rows), default=0)
+    return {"ok": True, "min_c": min(temps), "precip_mm": precip, "snow_cm": snow, "wind_kmh": wind,
+            "frost": min(temps) <= NIGHT_FROST_C and precip < NIGHT_DRY_MM and snow == 0}
+
+
+def _night_line(n: dict) -> str:
+    """Řádek o noci do denního souhrnu, česky. Bez předpovědi napíše, že chybí."""
+    if n.get("error"):
+        return "Noc do 8:00: výhled se nepodařilo spočítat"
+    if not n.get("ok"):
+        return "Noc do 8:00: předpověď chybí (stará nebo se nestáhla)"
+    parts = [f"nejníž {_cs(n['min_c'])} °C"]
+    parts.append(f"srážky {_cs(n['precip_mm'])} mm" if n["precip_mm"] >= 0.1 else "bez srážek")
+    if n["snow_cm"] >= 0.1:
+        parts.append(f"sníh {_cs(n['snow_cm'])} cm")
+    parts.append(f"vítr až {round(n['wind_kmh'])} km/h")
+    if n["frost"]:
+        parts.append("ráno možná námraza na autě")
+    return "Noc do 8:00: " + ", ".join(parts)
+
+
+def _cs(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",").replace("-", "−")
+
+
 def day_text(w: dict, short: bool = False) -> str:
     """Denní zpráva do mobilu, česky a stručně. short = bez jmen zařízení a domén."""
     lines = []
@@ -261,6 +307,8 @@ def day_text(w: dict, short: bool = False) -> str:
         lines.append(f"Neschválená zařízení v síti: {w['unknown_total']}")
     lines.append("Internet: " + (f"{_plural(w['outages'], 'výpadek', 'výpadky', 'výpadků')} ({w['outage_minutes']} min)"
                                  if w["outages"] else "bez výpadků"))
+    if w.get("night") is not None:
+        lines.append(_night_line(w["night"]))
     if w.get("hives"):
         if short:      # bez jmen úlů, jen změny
             lines.append("Úly za 24 h: " + ", ".join(_kg(h["delta"], True) for h in w["hives"]))
@@ -294,7 +342,7 @@ def daily_due(db, ts: float | None = None, hour: int = DAILY_HOUR) -> tuple[int,
 
 
 def maybe_send_daily(db, send_fn, short: bool, hour: int = DAILY_HOUR, info_digest: bool = False,
-                     ts: float | None = None) -> bool:
+                     night: bool = False, ts: float | None = None) -> bool:
     """Pošle denní souhrn, pokud je na řadě. Značka (dnešní datum) se zapíše až po odeslání
     (chyba sítě = zkusí se příště, ještě tentýž den). Vrací True, když se poslalo."""
     w = daily_due(db, ts, hour)
@@ -302,6 +350,13 @@ def maybe_send_daily(db, send_fn, short: bool, hour: int = DAILY_HOUR, info_dige
         return False
     with db.session() as conn:
         s = day(conn, *w, info_digest=info_digest)
+        if night:
+            try:
+                s["night"] = night_outlook(conn, w[1])
+            except Exception:       # chyba výhledu nesmí zastavit souhrn (jako _hives); není to chyba odesílání
+                import logging
+                logging.getLogger(__name__).exception("Noční výhled do souhrnu selhal")
+                s["night"] = {"error": True}
     send_fn(f"Hlídač: dnes {s['label']}", day_text(s, short))
     db.set_setting(DAILY_SENT_KEY, time.strftime("%Y-%m-%d", time.localtime(w[1])))
     return True

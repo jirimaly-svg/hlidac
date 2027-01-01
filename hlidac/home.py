@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import time
 
-from . import queries, traffic
+from . import activity, queries, traffic
 from .wifi import CONN_LABELS
 
 MEASURE_FRESH = 15 * 60       # s; starší měření LTE už neříká nic o „teď“
+WEATHER_STALE = 3 * 3600      # s; předpověď se stahuje zhruba po hodině - po třech hodinách je stará
 
 
 def _fmt_time(ts: int) -> str:
@@ -198,7 +199,31 @@ def build(conn, svc, now: int | None = None) -> dict:
                                "Signál a spotřeba dat se proto teď nečtou.",
                        "actions": [{"label": "Zadat nové heslo", "href": "/router#nastaveni", "primary": True}]})
 
-    prefs = dict(conn.execute("SELECT key, value FROM settings WHERE key IN ('notify_channel', 'backup_last')").fetchall())
+    prefs = dict(conn.execute(
+        "SELECT key, value FROM settings WHERE key IN ('notify_channel', 'backup_last', 'backup_error', "
+        "'weather_enabled', 'weather_fetched', 'weather_error', 'lte_enabled', 'activity_dns_quiet_on')").fetchall())
+
+    # --- domácnost se přestala ptát na DNS: hlásí se, dokud příznak platí; hned po novém provozu mizí
+    # (provoz za posledních 10 min = DB už ho má, i když kontrola v údržbě ještě příznak nesmazala)
+    if prefs.get("activity_dns_quiet_on") == "1" and not activity._household_queries(conn, now - 600, now + 1):
+        issues.append({"key": "dns_quiet", "level": "warn", "icon": "device",
+                       "title": f"Domácnost se už {activity.DNS_QUIET_HOURS} h neptá na DNS",
+                       "text": "Od žádného zařízení nepřišel dotaz přes Hlídač, ačkoli dřív přicházely. "
+                               "Zkontroluj DNS nastavení v routeru.",
+                       "actions": [{"label": "Upozornění", "href": "/alerts", "primary": True}]})
+
+    # --- router se nedaří číst (jen když je měření zapnuté; odmítnuté heslo řeší níž)
+    lte = getattr(svc, "lte", None)
+    if (prefs.get("lte_enabled") == "1" and lte is not None and not lte.router_auth_paused
+            and getattr(lte, "last_router_error", None)):
+        recent = conn.execute("SELECT rsrp, snr FROM lte_measurements ORDER BY ts DESC LIMIT 3").fetchall()
+    else:
+        recent = []
+    if len(recent) == 3 and all(r["rsrp"] is None and r["snr"] is None for r in recent):   # 3× za sebou bez signálu
+        issues.append({"key": "router_read", "level": "warn", "icon": "signal", "title": "Router se nedaří číst",
+                       "text": "Internet funguje, ale z routeru se nepřečetl signál LTE ani spotřeba dat. "
+                               "Zkontroluj adresu a heslo v nastavení routeru.",
+                       "actions": [{"label": "Nastavení routeru", "href": "/router#nastaveni", "primary": True}]})
 
     # --- čidla (váha úlu, teploměry): nepřečtené upozornění, že čidlo mlčí nebo má slabou baterii
     sens = conn.execute("SELECT type, title, ts FROM alerts WHERE acknowledged=0 AND ts>? "
@@ -211,16 +236,48 @@ def build(conn, svc, now: int | None = None) -> dict:
                        "badge": _fmt_time(r["ts"]), "text": r["title"],
                        "actions": [{"label": "Čidla", "href": "/cidla", "primary": True}, {"label": "Upozornění", "href": "/alerts"}]})
 
-    # --- záloha: když je poslední starší než týden
+    # --- záloha: poslední pokus selhal, nebo je poslední úspěšná starší než týden
     last_bak = int(prefs.get("backup_last") or 0) if (prefs.get("backup_last") or "").isdigit() else 0
-    if last_bak and now - last_bak > 7 * 86400:
+    bak_on = bool(getattr(getattr(svc, "cfg", None), "backup_enabled", True))
+    if prefs.get("backup_error") and bak_on:
+        issues.append({"key": "backup", "level": "warn", "icon": "lock", "title": "Poslední záloha selhala",
+                       "text": (f"Poslední úspěšná záloha je z {_fmt_time(last_bak)}. " if last_bak
+                                else "Záloha zatím nevyšla. ")
+                               + "Důvod je na stránce Zálohy.",
+                       "actions": [{"label": "Zálohy", "href": "/zalohy", "primary": True}]})
+    elif last_bak and now - last_bak > 7 * 86400:
         issues.append({"key": "backup", "level": "warn", "icon": "lock", "title": "Záloha je stará",
                        "text": f"Poslední záloha je z {_fmt_time(last_bak)}. Záloha je jediná pojistka proti smrti SD karty.",
                        "actions": [{"label": "Zálohy", "href": "/zalohy", "primary": True}]})
 
+    # --- odesílání upozornění (Telegram / ntfy): chyba zmizí až po úspěšně odeslané zprávě
+    send_err = getattr(getattr(svc, "notifier", None), "last_error", None)
+    chan = prefs.get("notify_channel") or ""
+    if send_err and chan in ("telegram", "ntfy"):
+        kanal = "Telegram" if chan == "telegram" else "ntfy"
+        issues.append({"key": "notify", "level": "warn", "icon": "device",
+                       "title": f"Upozornění na {kanal} se neodesílají",
+                       "text": f"Poslední pokus selhal: {send_err}. Upozornění zůstávají v Hlídači a pošlou se, "
+                               "až spojení projde.",
+                       "actions": [{"label": "Upozornění do mobilu", "href": "/settings#notify", "primary": True}]})
+
     # --- připojení
     _lte(conn, svc, now, issues, checks)
     checks.append(checks_dev)
+
+    # --- předpověď počasí (jen když je počasí zapnuté): stará nebo nestažená
+    internet_down = any(i["key"] == "internet" for i in issues)     # výpadek = předpověď teď neřeší nic
+    if prefs.get("weather_enabled") == "1" and not internet_down:
+        f_raw = prefs.get("weather_fetched") or ""
+        fetched = int(f_raw) if f_raw.isdigit() else 0
+        if not fetched or now - fetched > WEATHER_STALE:
+            text = (f"Předpověď se naposledy stáhla {_fmt_time(fetched)}." if fetched
+                    else "Předpověď se zatím nestáhla.")
+            if prefs.get("weather_error"):
+                text += " Poslední pokus selhal."
+            issues.append({"key": "weather", "level": "warn", "icon": "globe",
+                           "title": "Předpověď počasí je stará" if fetched else "Předpověď počasí chybí",
+                           "text": text, "actions": [{"label": "Počasí", "href": "/pocasi", "primary": True}]})
 
     # --- Hlídač
     channel = prefs.get("notify_channel") or ""

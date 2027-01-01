@@ -18,6 +18,19 @@ Zařízení přestalo komunikovat (jednou za hodinu):
     jinak by po vypnutém PC „ztichlo“ všechno.
   Jedno upozornění na jedno ztichnutí; když zmlkne víc zařízení najednou (MAX_SILENT_EACH),
   přijde jedno souhrnné - nejspíš se změnilo nastavení DNS nebo sítě, ne zařízení.
+
+Celá domácnost přestala na DNS (jednou za hodinu, ``check_dns_quiet``):
+  - od posledních DNS_QUIET_HOURS hodin nepřišel dotaz od žádného zařízení kromě Raspberry a localhostu,
+  - týden předtím (DNS_QUIET_BASELINE_DAYS) jich bylo aspoň DNS_QUIET_MIN_QUERIES od aspoň
+    DNS_QUIET_MIN_DEVICES zařízení (DNS tedy dřív běželo; bez toho nic nehlásí),
+  - Hlídač běží celé to okno (od startu služby uplynulo aspoň tolik hodin a neběžel v mezeře),
+  - jedno upozornění na epizodu; další až po novém dotazu od některého zařízení.
+  Stejné šestihodinové okno muselo mít provoz domácnosti aspoň v DNS_QUIET_MIN_DAYS dnech ze 7 předchozích
+  (ať to nehlásí každý pracovní den, když se domácnost v daném čase obvykle neptá).
+  Bere se jen DB (dns_queries se zapisují po dávkách po 60 s - proti šestihodinovému oknu to nevadí).
+  Obcházení DNS jednotlivým zařízením (Soukromé DNS, DoH) řeší queries.dns_bypass, tohle je úplné ticho.
+  Omezení: jediné zařízení, které se dál ptá (třeba chytrá zásuvka nebo kamera na DNS Hlídače), ticho
+  celé domácnosti zakryje - upozornění pak nepřijde, i když ostatní mlčí.
 """
 from __future__ import annotations
 
@@ -47,6 +60,18 @@ RUNNING_HOURS = 20
 REGULAR_WINDOW = 14
 REGULAR_DAYS = 10
 MAX_SILENT_EACH = 3
+
+H = 3600
+SETTING_DNS_HOUR = "activity_dns_quiet_checked"   # poslední vyhodnocená hodina (unix)
+SETTING_DNS_ALIVE = "activity_dns_quiet_alive"    # poslední hodina, kdy kontrola běžela
+SETTING_DNS_RUN = "activity_dns_quiet_run"        # od které hodiny Hlídač běží bez mezery
+SETTING_DNS_ON = "activity_dns_quiet_on"          # "1" = ticho už je nahlášené (po novém dotazu se smaže)
+DNS_QUIET_HOURS = 6
+DNS_QUIET_BASELINE_DAYS = 7
+DNS_QUIET_MIN_QUERIES = 200
+DNS_QUIET_MIN_DEVICES = 2
+DNS_QUIET_MIN_DAYS = 5                            # z 7 předchozích dnů musel mít stejný čas provoz
+ALIVE_GAP = 2 * H                                 # delší mezera v hodinových značkách = Hlídač neběžel
 
 
 def _get(conn, key: str) -> str:
@@ -185,6 +210,66 @@ def check_silent(conn, ts: int | None = None) -> int:
     return len(silent)
 
 
+# ---------------------------------------------------------------- ticho celé domácnosti
+
+def _household_queries(conn, start: int, end: int) -> int:
+    """Má aspoň jeden dotaz od zařízení jiného než Raspberry (is_self) a localhostu v [start, end)?"""
+    return conn.execute(
+        "SELECT 1 FROM dns_queries q JOIN devices d ON d.id = q.device_id "
+        "WHERE q.ts>=? AND q.ts<? AND d.is_self=0 LIMIT 1", (start, end)).fetchone() is not None
+
+
+def _household_usual(conn, start: int, end: int) -> tuple[int, int]:
+    """(dotazů, zařízení) od jiných než Raspberry za [start, end) podle hodinových souhrnů."""
+    n, devs = conn.execute(
+        "SELECT COALESCE(SUM(s.queries), 0), COUNT(DISTINCT s.device_id) FROM stats_hourly s "
+        "JOIN devices d ON d.id = s.device_id WHERE s.bucket>=? AND s.bucket<? AND d.is_self=0 AND s.queries>0",
+        (start, end)).fetchone()
+    return int(n or 0), int(devs or 0)
+
+
+def check_dns_quiet(conn, ts: int | None = None) -> int:
+    """Jednou za hodinu: domácnost se DNS_QUIET_HOURS hodin neptá Hlídače, ačkoli se předtím ptala.
+    Vrací počet vytvořených upozornění (0 nebo 1)."""
+    from .store import add_alert
+    ts = ts or now()
+    hour = (ts // H) * H
+    if _get(conn, SETTING_DNS_HOUR) == str(hour):
+        return 0
+    _set(conn, SETTING_DNS_HOUR, str(hour))
+    prev = int(_get(conn, SETTING_DNS_ALIVE) or 0)
+    _set(conn, SETTING_DNS_ALIVE, str(hour))
+    if not prev or hour - prev > ALIVE_GAP:
+        _set(conn, SETTING_DNS_RUN, str(hour))       # Hlídač (znovu) běží od této hodiny
+    run_start = int(_get(conn, SETTING_DNS_RUN) or hour)
+    since = hour - DNS_QUIET_HOURS * H
+    if _household_queries(conn, since, ts + 1):
+        _set(conn, SETTING_DNS_ON, "")              # provoz je zpět: příští ticho se zase nahlásí
+        return 0
+    if _get(conn, SETTING_DNS_ON) == "1" or run_start > since:
+        return 0                                    # už nahlášeno, nebo Hlídač neběžel celé okno
+    n, devs = _household_usual(conn, since - DNS_QUIET_BASELINE_DAYS * 86400, since)
+    if n < DNS_QUIET_MIN_QUERIES or devs < DNS_QUIET_MIN_DEVICES:
+        return 0                                    # DNS dřív nepoužívala celá domácnost - ticho nic neznamená
+    days = sum(1 for k in range(1, 8)
+               if _household_usual(conn, since - k * 86400, hour - k * 86400)[0] > 0)
+    if days < DNS_QUIET_MIN_DAYS:
+        return 0                                    # tenhle čas se obvykle neptá - ticho tu není nic neobvyklého
+    add_alert(conn, "dns_quiet", "warn",
+              f"Domácnost se už {DNS_QUIET_HOURS} h neptá Hlídače na DNS: zařízení buď nemají Hlídač jako DNS, "
+              "nebo DNS přestalo fungovat",
+              detail={"hours": DNS_QUIET_HOURS, "devices": devs, "queries_week": n}, ts=ts)
+    _set(conn, SETTING_DNS_ON, "1")
+    return 1
+
+
 def check(conn, ts: int | None = None) -> int:
-    """Obě kontroly; každá se sama hlídá, aby proběhla jen jednou (noc / hodina)."""
-    return check_night(conn, ts) + check_silent(conn, ts)
+    """Všechny kontroly; každá se sama hlídá, aby proběhla jen jednou (noc / hodina).
+    Výjimka jedné kontroly nesmí zahodit upozornění ostatních (každá běží ve vlastním try)."""
+    total = 0
+    for fn in (check_night, check_silent, check_dns_quiet):
+        try:
+            total += fn(conn, ts)
+        except Exception:
+            log.exception("Kontrola aktivity (%s) selhala", fn.__name__)
+    return total
