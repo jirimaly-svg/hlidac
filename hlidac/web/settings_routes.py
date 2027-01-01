@@ -434,13 +434,19 @@ def register(app: FastAPI, ctx) -> None:
                         router: str = Form(""), sms_fwd: str = Form(""), health: str = Form(""),
                         health_url: str = Form(""), weekly: str = Form(""), upload: str = Form(""),
                         activity: str = Form(""), daily: str = Form(""), daily_hour: int = Form(20),
-                        info_digest: str = Form(""), sensors: str = Form(""),
+                        daily_night: str = Form(""), info_digest: str = Form(""), sensors: str = Form(""),
                         lte_degraded: str = Form(""), lte_rsrp_db: int = Form(6), lte_snr_db: int = Form(4),
                         quiet: str = Form(""), quiet_from: str = Form("22:00"), quiet_to: str = Form("07:00"),
                         outage_min: int = Form(3), data_daily_mb: int = Form(0),
                         gui_password: str = Form("")):
         old = notify.load_settings(db)
         channel = channel if channel in ("ntfy", "telegram") else ""
+        from urllib.parse import urlsplit
+        if ntfy_url.strip() and "@" in urlsplit(ntfy_url.strip()).netloc:
+            # Hlídač se k ntfy přihlašuje tokenem v hlavičce, ne jménem a heslem v adrese (to by se
+            # neodeslalo a heslo by bylo v nastavení i v chybách) - proto adresu s @ neuložit
+            return _back("Nic se neuložilo: adresa ntfy nesmí obsahovat přihlašovací údaje (znak @). "
+                         "Přihlášení je přístupový token v poli níže.")
         # Kam upozornění chodí (a zapnutí přeposílání SMS s ověřovacími kódy) mění jen ten, kdo
         # zná heslo: jinak by si kdokoli s otevřeným přihlášeným Hlídačem přesměroval zprávy k sobě.
         tg_token = tg_token.strip()
@@ -483,6 +489,7 @@ def register(app: FastAPI, ctx) -> None:
             "notify_activity": "1" if activity else "0",
             "notify_daily": "1" if daily else "0",
             "notify_daily_hour": str(max(0, min(daily_hour, 23))),
+            "notify_daily_night": "1" if daily_night else "0",
             "notify_info_digest": "1" if info_digest else "0",
             "notify_sensors": "1" if sensors else "0",
             "notify_lte_degraded": "1" if lte_degraded else "0",
@@ -503,6 +510,8 @@ def register(app: FastAPI, ctx) -> None:
             sets["notify_tg_token"] = tg_token.strip()
         for k, v in sets.items():
             db.set_setting(k, v)
+        if sensitive:
+            svc.notifier.last_error = None   # jiný kanál, token nebo adresa: stará chyba už neplatí
         if channel and not old.channel:
             svc.notifier.mark_current()   # starší upozornění už neposílat
         if daily and not old.daily and datetime.now().hour >= max(0, min(daily_hour, 23)):
@@ -520,6 +529,7 @@ def register(app: FastAPI, ctx) -> None:
             notify.send(st, "Hlídač: zkušební upozornění", "Upozornění do mobilu fungují.", "info")
         except Exception as exc:
             return _back(f"Zkušební upozornění se nepodařilo odeslat: {notify.describe_error(exc, st.channel)}")
+        svc.notifier.last_error = None   # úspěšně odeslaná zpráva: chyba odesílání už neplatí
         return _back("Zkušební upozornění odesláno – zkontroluj mobil")
 
     @app.post("/settings/notify/telegram-chat")
@@ -545,6 +555,7 @@ def register(app: FastAPI, ctx) -> None:
                          "a vepiš ho ručně.")
         db.set_setting("notify_tg_token", token)
         db.set_setting("notify_tg_chat", chat)
+        svc.notifier.last_error = None   # nový token a chat: stará chyba se týkala jiného nastavení
         old_channel = notify.load_settings(db).channel
         if old_channel == "ntfy":
             # fungující ntfy se vedlejším efektem hledání chatu nepřepíná

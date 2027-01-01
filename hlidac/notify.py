@@ -42,6 +42,7 @@ DEFAULTS = {
     "notify_weekly": "1",              # týdenní souhrn v pondělí ráno
     "notify_daily": "0",               # denní souhrn (výchozí vypnuto)
     "notify_daily_hour": "20",         # v kolik hodin místního času
+    "notify_daily_night": "0",         # v denním souhrnu i noční výhled (noční minimum, srážky, vítr, námraza)
     "notify_info_digest": "0",         # méně důležitá (info) jen v denním souhrnu, ne jednotlivě
     "notify_upload": "1",              # neobvykle mnoho odeslaných dat (neznámé zařízení chodí vždy)
     "notify_activity": "1",            # neobvyklá aktivita v noci, zařízení přestalo komunikovat
@@ -80,6 +81,7 @@ class NotifySettings:
     activity: bool = True
     daily: bool = False
     daily_hour: int = 20
+    daily_night: bool = False       # noční výhled v denním souhrnu (platí, jen když je souhrn zapnutý)
     info_digest: bool = False       # info upozornění jen v denním souhrnu (platí, jen když je souhrn zapnutý)
     sensors: bool = True
     lte_degraded: bool = True
@@ -121,6 +123,7 @@ def load_settings(db: Database) -> NotifySettings:
         activity=g("notify_activity") == "1",
         daily=g("notify_daily") == "1",
         daily_hour=min(23, num("notify_daily_hour")),
+        daily_night=g("notify_daily_night") == "1",
         info_digest=g("notify_info_digest") == "1",
         sensors=g("notify_sensors") == "1",
         lte_degraded=g("notify_lte_degraded") == "1",
@@ -207,7 +210,7 @@ def wanted(alert: dict, st: NotifySettings) -> bool:
         return st.upload or alert["severity"] == "high"
     if t in ("web_down", "web_up"):
         return True     # hlídání webů si uživatel výslovně zapnul (zadal adresy)
-    if t in ("night_activity", "device_silent"):
+    if t in ("night_activity", "device_silent", "dns_quiet"):
         return st.activity
     if t in SENSOR_TYPES:
         return st.sensors
@@ -235,6 +238,7 @@ SHORT_TITLES = {
     "upload": "Neobvyklé odesílání dat",
     "night_activity": "Aktivita v noci",
     "device_silent": "Zařízení přestalo komunikovat",
+    "dns_quiet": "Domácnost se neptá na DNS",
     "web_down": "Web neběží",
     "web_up": "Web zase běží",
     "sensor_silent": "Čidlo nehlásí",
@@ -349,6 +353,9 @@ def describe_error(exc: BaseException, channel: str = "") -> str:
     if isinstance(reason, ConnectionRefusedError) or isinstance(exc, urllib.error.URLError):
         return f"{who} není dostupný – je počítač připojený k internetu?"
     import re
+    if not isinstance(exc, OSError):
+        # neznámá výjimka (HTTPException, InvalidURL, ValueError…) může nést URL nebo token: jen typ
+        return f"neočekávaná chyba ({exc.__class__.__name__})"
     text = str(exc) or exc.__class__.__name__
     return re.sub(r"bot\d+:[A-Za-z0-9_-]+", "bot***", text)   # token bota nikdy do logu ani na stránku
 
@@ -446,6 +453,7 @@ class Notifier:
                                       short=st.detail == "short", ts=ts)
         except Exception as exc:
             self._weekly_retry = time.time() + 1800
+            self._fail(exc, st)
             log.warning("Týdenní souhrn nejde odeslat: %s", describe_error(exc, st.channel))
             return False
 
@@ -460,9 +468,10 @@ class Notifier:
         try:
             return summary.maybe_send_daily(self.db, lambda t, m: self._send(st, t, m, "info"),
                                             short=st.detail == "short", hour=st.daily_hour,
-                                            info_digest=st.info_digest, ts=ts)
+                                            info_digest=st.info_digest, night=st.daily_night, ts=ts)
         except Exception as exc:
             self._daily_retry = time.time() + 1800
+            self._fail(exc, st)
             log.warning("Denní souhrn nejde odeslat: %s", describe_error(exc, st.channel))
             return False
 
@@ -511,6 +520,7 @@ class Notifier:
             self._send(st, "Hlídač: během noci", msg, "info")
         except Exception as exc:
             self._quiet_retry = ts + 300
+            self._fail(exc, st)
             log.warning("Souhrn po nočním klidu nejde odeslat: %s", describe_error(exc, st.channel))
             return False
         # max_id zůstává: upozornění, která už jsou v souhrnu, se nezapočítají znovu
@@ -569,18 +579,22 @@ class Notifier:
             finally:
                 self.db.set_setting("notify_sms_sent", json.dumps(sorted(done)[-200:]))
         except Exception as exc:
-            self.last_error = f"{datetime.now():%d.%m. %H:%M}: {describe_error(exc, st.channel)}"
+            self._fail(exc, st)
             self._retry_after = time.time() + 300   # zkusíme znovu za 5 minut, nic se neztratí
             log.warning("Upozornění nejde odeslat: %s", describe_error(exc, st.channel))   # bez tokenu v logu
             return sent
         self.db.set_setting("notify_last_id", str(rows[-1]["id"]))
-        self.last_error = None
         return sent
 
     def _send(self, st, title, msg, severity) -> None:
         send(st, title, msg, severity)
         self._sent.append(time.time())
         self.last_sent = now()
+        self.last_error = None          # chyba zmizí až po skutečně odeslané zprávě, ne po prázdném průchodu
+
+    def _fail(self, exc: BaseException, st) -> None:
+        """Poznamená chybu odeslání pro hlavní stránku a mobil (bez tokenu: describe_error ho maže)."""
+        self.last_error = f"{datetime.now():%d.%m. %H:%M}: {describe_error(exc, st.channel)}"
 
 
 # ---------------------------------------------------------------- upozornění z měření

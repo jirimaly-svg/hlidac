@@ -24,7 +24,8 @@ ODDILY = ("notify", "zvenku", "weby")
 # zaškrtávací pole jako vypnutí – žádné nesmí ubýt ani se přesunout do jiného formuláře)
 POLE_NOTIFY = {"channel", "ntfy_url", "tg_token", "tg_chat", "detail", "new_device", "malware", "domains",
                "router", "sms_fwd", "health", "upload", "activity", "sensors", "lte_degraded", "lte_rsrp_db",
-               "lte_snr_db", "quiet", "quiet_from", "quiet_to", "weekly", "daily", "daily_hour", "info_digest",
+               "lte_snr_db", "quiet", "quiet_from", "quiet_to", "weekly", "daily", "daily_hour", "daily_night",
+               "info_digest",
                "outage_min", "data_daily_mb", "health_url", "gui_password"}
 
 
@@ -95,7 +96,7 @@ def _nastavit(svc, sms=True):
                  "notify_malware": "1", "notify_domains": "0", "notify_router": "1",
                  "notify_sms": "1" if sms else "0", "notify_health": "1", "notify_weekly": "1",
                  "notify_upload": "0", "notify_activity": "1", "notify_daily": "1", "notify_daily_hour": "0",
-                 "notify_info_digest": "1", "notify_sensors": "0", "notify_lte_degraded": "1",
+                 "notify_daily_night": "0", "notify_info_digest": "1", "notify_sensors": "0", "notify_lte_degraded": "1",
                  "notify_lte_rsrp_db": "9", "notify_lte_snr_db": "5", "notify_quiet": "1",
                  "notify_quiet_from": "23:15", "notify_quiet_to": "06:45", "notify_outage_min": "7",
                  "notify_data_daily_mb": "1500", "health_ping_url": HC,
